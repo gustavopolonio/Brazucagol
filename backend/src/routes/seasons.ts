@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { createSeason } from "@/services/season";
 import {
+  ensureSeasonPauseDeletionOnlyMovesPendingMatches,
   ensureSeasonPausesOnlyOnPendingMatches,
   scheduleSeasonMatches,
 } from "@/services/season/schedule";
@@ -223,9 +224,15 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
 
     try {
       const result = await db.transaction(async (tx) => {
-        const deleted = await deleteSeasonPauseById({ db: tx, seasonId, pauseId });
+        const [deletedPause] = await deleteSeasonPauseById({ db: tx, seasonId, pauseId });
 
-        if (deleted.length === 0) throw new Error("Pause not found.");
+        if (!deletedPause) throw new Error("Pause not found.");
+
+        await ensureSeasonPauseDeletionOnlyMovesPendingMatches({
+          db: tx,
+          seasonId,
+          pauseDate: deletedPause.date,
+        });
 
         const pauses = await getSeasonPausesBySeasonId({ db: tx, seasonId });
 

@@ -116,10 +116,29 @@ export async function getSeasonMatchesStatsBySeasonId({
   return rows[0] ?? null;
 }
 
+interface LockSeasonPendingMatchesProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+export async function lockSeasonPendingMatches({
+  db,
+  seasonId,
+}: LockSeasonPendingMatchesProps): Promise<void> {
+  // Waits for a round start in progress and prevents new ones until the transaction ends.
+  await db
+    .select({ id: matches.id })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(and(eq(competitions.seasonId, seasonId), eq(matches.status, "pending")))
+    .orderBy(asc(matches.id))
+    .for("update", { of: matches });
+}
+
 interface GetSeasonNonPendingMatchesByDateRangesProps {
   db: Transaction;
   seasonId: string;
-  ranges: Array<{ start: Date; end: Date }>;
+  ranges: Array<{ start: Date; end?: Date }>; // No end -> open-ended range
 }
 
 export async function getSeasonNonPendingMatchesByDateRanges({
@@ -130,7 +149,7 @@ export async function getSeasonNonPendingMatchesByDateRanges({
   if (ranges.length === 0) return [];
 
   const rangeConditions = ranges.map((range) =>
-    and(gte(matches.date, range.start), lt(matches.date, range.end))
+    and(gte(matches.date, range.start), range.end ? lt(matches.date, range.end) : undefined)
   );
 
   return db
