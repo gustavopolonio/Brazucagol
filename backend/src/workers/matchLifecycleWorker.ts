@@ -14,10 +14,13 @@ import {
 import { lockRoundMatchesForFinalize } from "@/repositories/matchFinalizationRepository";
 import {
   buildLeagueRoundId,
+  checkHourSeasonRecordForHourKey,
   checkRoundSeasonRecordForRoundId,
+  listCompletedHourKeys,
 } from "@/services/leaderboardService";
 import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
+import { toZonedHourKey } from "@/utils";
 
 const ROUND_REWARD_PROCESSED_TTL_SECONDS = 7 * 24 * 60 * 60;
 const ROUND_REWARD_RETRY_LOOKBACK_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
@@ -102,6 +105,7 @@ export async function finishDueRound({
       // season records must become visible together with them. If this fails, the round is not
       // finished and the next tick retries.
       await checkRoundSeasonRecords({ db: transaction, roundDate });
+      await checkFinalHoursSeasonRecords({ db: transaction, roundDate, currentTime });
 
       return { roundDate, matchesCount: lockedMatches.length };
     }
@@ -152,6 +156,33 @@ async function checkRoundSeasonRecords({
         seasonId: roundContext.seasonId,
         roundId: roundContext.cupRoundId,
       });
+    }
+  }
+}
+
+interface CheckFinalHoursSeasonRecordsProps {
+  db: Transaction;
+  roundDate: Date;
+  currentTime: Date;
+}
+
+// The snapshot worker only checks an hour while a match is in progress, so it can miss the last
+// hours of the round. The current hour is included because goals count until the round is finished.
+async function checkFinalHoursSeasonRecords({
+  db,
+  roundDate,
+  currentTime,
+}: CheckFinalHoursSeasonRecordsProps): Promise<void> {
+  const roundContexts = await getRoundSeasonContextsByDate({ db, roundDate });
+  const seasonIds = new Set(roundContexts.map((roundContext) => roundContext.seasonId));
+  const hourKeys = [
+    ...listCompletedHourKeys({ currentDate: currentTime, startedAt: roundDate }),
+    toZonedHourKey(currentTime),
+  ];
+
+  for (const seasonId of seasonIds) {
+    for (const hourKey of hourKeys) {
+      await checkHourSeasonRecordForHourKey({ db, seasonId, hourKey });
     }
   }
 }
