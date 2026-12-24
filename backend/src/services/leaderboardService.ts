@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import { db } from "@/lib/drizzle";
+import { db, type Transaction } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import {
   buildHourlyLeaderboardKey,
@@ -120,16 +120,11 @@ async function buildRecordLeadersSnapshot(
   }));
 }
 
-async function getLeaderboardSnapshotForKey(
-  leaderboardKey: string
-): Promise<LeaderboardSnapshot | null> {
-  try {
-    const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
-    return buildLeaderboardEntriesFromZset(rawEntries);
-  } catch (error) {
-    console.error(`Failed to read leaderboard snapshot for ${leaderboardKey}`, error);
-    return null;
-  }
+// Redis errors are thrown, not turned into an empty leaderboard: a season record check that could
+// not read the goals must fail instead of counting as done.
+async function getLeaderboardSnapshotForKey(leaderboardKey: string): Promise<LeaderboardSnapshot> {
+  const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
+  return buildLeaderboardEntriesFromZset(rawEntries);
 }
 
 export async function refreshLeaderboardSnapshot({
@@ -232,18 +227,35 @@ export async function checkHourSeasonRecordForHourKey(
   const snapshot = await getLeaderboardSnapshotForKey(hourLeaderboardKey);
   const leadersSnapshot = await buildRecordLeadersSnapshot(hourLeaderboardKey, snapshot);
 
-  await checkAndUpdateHourSeasonRecord(seasonId, leadersSnapshot);
+  await db.transaction((transaction) =>
+    checkAndUpdateHourSeasonRecord({
+      db: transaction,
+      seasonId,
+      leaderboardSnapshot: leadersSnapshot,
+    })
+  );
 }
 
-export async function checkRoundSeasonRecordForRoundId(
-  seasonId: string,
-  roundId: string
-): Promise<void> {
+interface CheckRoundSeasonRecordForRoundIdProps {
+  db: Transaction;
+  seasonId: string;
+  roundId: string;
+}
+
+export async function checkRoundSeasonRecordForRoundId({
+  db,
+  seasonId,
+  roundId,
+}: CheckRoundSeasonRecordForRoundIdProps): Promise<void> {
   const roundLeaderboardKey = buildRoundLeaderboardKey(roundId);
   const snapshot = await getLeaderboardSnapshotForKey(roundLeaderboardKey);
   const leadersSnapshot = await buildRecordLeadersSnapshot(roundLeaderboardKey, snapshot);
 
-  await checkAndUpdateRoundSeasonRecord(seasonId, leadersSnapshot);
+  await checkAndUpdateRoundSeasonRecord({
+    db,
+    seasonId,
+    leaderboardSnapshot: leadersSnapshot,
+  });
 }
 
 export async function getCurrentHourLeaderboardSnapshot(): Promise<LeaderboardSnapshot | null> {
