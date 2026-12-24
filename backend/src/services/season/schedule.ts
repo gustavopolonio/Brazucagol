@@ -6,6 +6,7 @@ import {
   getSeasonLeagueRoundsBySeasonId,
   getSeasonMatchesStatsBySeasonId,
   getSeasonNonPendingMatchesByDateRanges,
+  lockSeason,
   lockSeasonPendingMatches,
   updatePendingCupMatchDate,
   updatePendingLeagueMatchDate,
@@ -95,6 +96,10 @@ export async function ensureSeasonPauseDeletionOnlyMovesPendingMatches({
   seasonId,
   pauseDate,
 }: EnsureSeasonPauseDeletionOnlyMovesPendingMatchesProps) {
+  // Season row before matches, the same order as scheduleSeasonMatches, so concurrent reschedules
+  // of the season wait for each other instead of deadlocking.
+  await lockSeason({ db, seasonId });
+
   // Lock before checking so the lifecycle worker cannot start a round until the reschedule commits.
   await lockSeasonPendingMatches({ db, seasonId });
 
