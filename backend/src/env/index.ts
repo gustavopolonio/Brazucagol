@@ -35,6 +35,8 @@ const envSchema = z.object({
   // Workers
   MATCH_LIFECYCLE_WORKER_INTERVAL_MS: z.coerce.number().default(30000), // 30 sec
   AUTO_GOAL_WORKER_INTERVAL_MS: z.coerce.number().default(2000), // 2 sec
+  AUTO_GOAL_RETRY_DELAY_MS: z.coerce.number().int().positive().default(10000), // 10 sec
+  AUTO_GOAL_NO_MATCH_RETRY_DELAY_MS: z.coerce.number().int().positive().default(30000), // 30 sec
   PRESENCE_CLEANUP_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec
   LEADERBOARD_SNAPSHOT_INTERVAL_MS: z.coerce.number().default(10000), // 10 sec
   SEASON_LEADERBOARD_REWARD_WORKER_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec

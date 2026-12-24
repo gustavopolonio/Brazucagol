@@ -101,7 +101,25 @@ async function isPlayerStillDue(playerId: string, now: number): Promise<boolean>
   return scheduledTimestamp <= now;
 }
 
+// XX: never put back a player whose presence was cleared in the meantime
+async function rescheduleAutoGoal(playerId: string, nextTimestamp: number): Promise<void> {
+  await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, "XX", nextTimestamp, playerId);
+}
+
+async function rescheduleAutoGoalAfterError(
+  playerId: string,
+  nextTimestamp: number
+): Promise<void> {
+  try {
+    await rescheduleAutoGoal(playerId, nextTimestamp);
+  } catch (error) {
+    console.error(`Failed to reschedule auto-goal for player ${playerId}`, error);
+  }
+}
+
 async function processAutoGoalForPlayer(playerId: string, now: number): Promise<void> {
+  let timestampAfterScoredGoal: number | null = null;
+
   try {
     const isOffline = await isPlayerOffline(playerId, now);
 
@@ -221,12 +239,12 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
     });
 
     if (result.status === "scored") {
-      const nextAutoGoalTimestamp = getNextAutoGoalTimestamp(
+      timestampAfterScoredGoal = getNextAutoGoalTimestamp(
         currentTime.getTime(),
         result.cooldownTtlInSeconds
       );
 
-      await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, nextAutoGoalTimestamp, playerId);
+      await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, timestampAfterScoredGoal, playerId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId: result.matchId });
       try {
         await redisClient.publish(AUTO_GOAL_SCORED_CHANNEL, JSON.stringify(result.goalResult));
@@ -235,11 +253,19 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
       }
     }
 
+    if (result.status === "match_not_found") {
+      await rescheduleAutoGoal(playerId, Date.now() + env.AUTO_GOAL_NO_MATCH_RETRY_DELAY_MS);
+    }
+
     if (result.status === "clear_presence") {
       await clearGameplayPresence(playerId);
     }
   } catch (error) {
-    await clearGameplayPresence(playerId);
+    // An error after the goal was saved must not retry early, or the player would score twice
+    await rescheduleAutoGoalAfterError(
+      playerId,
+      timestampAfterScoredGoal ?? Date.now() + env.AUTO_GOAL_RETRY_DELAY_MS
+    );
     throw error;
   }
 }

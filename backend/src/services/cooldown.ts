@@ -18,28 +18,8 @@ type TryAcquireCooldownResult =
   | { acquired: false; ttlRemainingSeconds: number }
   | { acquired: false; cooldownUnavailable: true };
 
-interface InitializeCooldownIfMissingProps {
-  playerId: string;
-  actionType: GoalActionType;
-  ttlInSeconds: number;
-}
-
 export function buildCooldownKey({ playerId, actionType }: CooldownKeyProps) {
   return `cooldown:v1:${actionType}:${playerId}`;
-}
-
-export async function initializeCooldownIfMissing({
-  playerId,
-  actionType,
-  ttlInSeconds,
-}: InitializeCooldownIfMissingProps): Promise<void> {
-  const cooldownKey = buildCooldownKey({ playerId, actionType });
-
-  try {
-    await redisClient.set(cooldownKey, "init", "EX", ttlInSeconds, "NX");
-  } catch (error) {
-    console.error("Failed to initialize cooldown", error);
-  }
 }
 
 // Acquiring the right to perform the kick action
