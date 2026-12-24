@@ -1,5 +1,11 @@
 import { Transaction } from "@/lib/drizzle";
-import { addDaysKeepingRoundStart, isFiniteNumber, toRoundStartDate, toZonedDayKey } from "@/utils";
+import {
+  addDaysKeepingRoundStart,
+  isFiniteNumber,
+  toRoundStartDate,
+  toZonedDayKey,
+  toZonedDayRange,
+} from "@/utils";
 import {
   getSeasonCompetitionsBySeasonId,
   getSeasonCupRoundsBySeasonId,
@@ -58,11 +64,11 @@ export async function ensureSeasonPausesOnlyOnPendingMatches({
     }
   }
 
-  const pausesToCreateRanges = Array.from(pausesToCreateByDay.values()).map((pause) => {
-    const start = toRoundStartDate(pause.date);
-    const end = addDaysKeepingRoundStart({ date: start, daysToAdd: 1 });
-    return { start, end };
-  });
+  // The whole day, not just from the round start hour: matches stored before that hour changed
+  // from 18:00 to 19:00 must be found too.
+  const pausesToCreateRanges = Array.from(pausesToCreateByDay.values()).map((pause) =>
+    toZonedDayRange(pause.date)
+  );
 
   const nonPendingMatches = await getSeasonNonPendingMatchesByDateRanges({
     db,

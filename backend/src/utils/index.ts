@@ -112,6 +112,17 @@ export function toRoundStartDate(date: Date) {
   });
 }
 
+// Whole calendar day in ROUND_TIME_ZONE -> [local midnight, next local midnight)
+export function toZonedDayRange(date: Date) {
+  const { year, month, day } = getZonedParts(date);
+  const midnight = { hour: 0, minute: 0, second: 0 };
+
+  return {
+    start: zonedTimeToUtcDate({ year, month, day, ...midnight }),
+    end: zonedTimeToUtcDate({ year, month, day: day + 1, ...midnight }),
+  };
+}
+
 interface AddDaysKeepingRoundStartProps {
   date: Date;
   daysToAdd: number;
