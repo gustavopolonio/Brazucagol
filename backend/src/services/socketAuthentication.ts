@@ -15,7 +15,13 @@ export async function resolvePlayerIdFromSocketToken({
   }
 
   const headers = new Headers();
-  headers.set("cookie", `better-auth.session_token=${token}`);
+
+  try {
+    headers.set("cookie", `better-auth.session_token=${token}`);
+  } catch {
+    // Malformed token. Do not rethrow: the error message contains the token and would be logged.
+    return null;
+  }
 
   const session = await auth.api.getSession({ headers });
   console.log("SESSION FROM SOCKET:", session);

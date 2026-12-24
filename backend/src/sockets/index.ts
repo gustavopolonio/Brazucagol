@@ -27,22 +27,32 @@ export function startSocketServer(fastify: FastifyInstance) {
   startOnlinePlayersCountEmitter();
 
   io.on("connection", async (socket) => {
-    console.log("🔌 Socket attempting connection");
-    const isAuthenticated = await authenticateSocketConnection(socket);
+    try {
+      console.log("🔌 Socket attempting connection");
+      const isAuthenticated = await authenticateSocketConnection(socket);
 
-    if (!isAuthenticated) {
-      console.log("❌ Socket authentication failed");
-      return;
+      if (!isAuthenticated) {
+        console.log("❌ Socket authentication failed");
+        return;
+      }
+
+      console.log("✅ Socket authenticated", socket.data.playerId);
+
+      await handleSocketConnected(socket);
+      registerGameplayHandlers(socket);
+
+      socket.on("disconnect", () => {
+        handleSocketDisconnected(socket);
+      });
+    } catch (error) {
+      console.error(
+        "Failed to handle socket connection",
+        { socketId: socket.id, playerId: socket.data.playerId },
+        error
+      );
+      // Never keep a half-initialized socket: without handlers it would look connected but do nothing.
+      socket.disconnect();
     }
-
-    console.log("✅ Socket authenticated", socket.data.playerId);
-
-    await handleSocketConnected(socket);
-    registerGameplayHandlers(socket);
-
-    socket.on("disconnect", () => {
-      handleSocketDisconnected(socket);
-    });
   });
 
   return io;
