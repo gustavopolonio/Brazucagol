@@ -88,6 +88,10 @@ export async function buyStoreItemWithClubCoins({
       throw new Error("Store item not found.");
     }
 
+    if (!storeItem.isAvailableInStore) {
+      throw new Error("Store item is not available in store.");
+    }
+
     assertStoreItemAllowsCoins(
       storeItem.pricingType,
       "Store item cannot be purchased with club coins."

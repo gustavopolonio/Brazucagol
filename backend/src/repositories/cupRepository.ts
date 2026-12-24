@@ -44,7 +44,7 @@ export async function getCupMatches(cupId: string): Promise<CupMatchRow[]> {
     .from(matches)
     .innerJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
     .where(and(eq(matches.competitionId, cupId), eq(matches.type, "cup")))
-    .orderBy(desc(cupRounds.stage), asc(matches.createdAt));
+    .orderBy(desc(cupRounds.stage), asc(matches.bracketPosition), asc(matches.id));
 
   return cupMatches;
 }

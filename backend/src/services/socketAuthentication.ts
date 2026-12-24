@@ -47,7 +47,6 @@ export async function resolvePlayerIdFromSocketHandshake({
   }
 
   const session = await auth.api.getSession({ headers });
-  console.log("SESSION FROM SOCKET:", session);
 
   if (!session?.user?.id || !canAccessGameplay(session.user.role) || !session.user.hasPlayer) {
     return null;

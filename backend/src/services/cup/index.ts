@@ -73,10 +73,22 @@ export function buildFixedCupBracket({ clubIds }: BuildFixedCupBracketProps): Cu
 
     // Inject bye clubs (only once)
     if (byeClubs.length && previousRoundIndex === 0) {
-      for (const byeClub of byeClubs) {
+      // Each bye club faces a first round winner while there are winners left
+      const byeClubsFacingWinners = byeClubs.slice(0, previousRoundMatchesCount);
+      const byeClubsFacingEachOther = byeClubs.slice(previousRoundMatchesCount);
+
+      for (const byeClub of byeClubsFacingWinners) {
         roundMatches.push({
           clubHomeId: byeClub,
           awayFromMatchIndex: matchIndex++,
+        });
+      }
+
+      // More byes than first round matches: the remaining bye clubs (always an even number) face each other
+      for (let clubIndex = 0; clubIndex < byeClubsFacingEachOther.length; clubIndex += 2) {
+        roundMatches.push({
+          clubHomeId: byeClubsFacingEachOther[clubIndex],
+          clubAwayId: byeClubsFacingEachOther[clubIndex + 1],
         });
       }
 
@@ -148,13 +160,15 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
     const insertedMatchIds: string[] = [];
 
     // Persist matches of current round
-    for (const match of round.matches) {
+    for (let matchIndex = 0; matchIndex < round.matches.length; matchIndex++) {
+      const match = round.matches[matchIndex];
       const [createdMatch] = await db
         .insert(matches)
         .values({
           competitionId,
           cupRoundId,
           type: "cup",
+          bracketPosition: matchIndex,
 
           // Known clubs (first cup round or bye injection)
           clubHomeId: match.clubHomeId ?? null,

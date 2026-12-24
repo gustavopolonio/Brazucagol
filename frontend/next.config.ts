@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "escudosfc.com.br",
       },
+      {
+        protocol: "https",
+        hostname: "brazucagol-clubs-logo-test.s3.us-east-1.amazonaws.com",
+      },
     ],
   },
 };
