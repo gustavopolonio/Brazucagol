@@ -2,7 +2,7 @@ export function isFiniteNumber(value: number) {
   return Number.isFinite(value);
 }
 
-export const ROUND_START_HOUR_LOCAL = 18;
+export const ROUND_START_HOUR_LOCAL = 19;
 export const ROUND_TIME_ZONE = "America/Sao_Paulo";
 
 const DATE_TIME_PARTS_FORMATTER = new Intl.DateTimeFormat("en-US", {
