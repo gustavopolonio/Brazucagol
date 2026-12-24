@@ -6,9 +6,12 @@ import {
   getSeasonLeagueRoundsBySeasonId,
   getSeasonMatchesStatsBySeasonId,
   getSeasonNonPendingMatchesByDateRanges,
+  lockSeason,
+  lockSeasonPendingMatches,
   updatePendingCupMatchDate,
   updatePendingLeagueMatchDate,
   updateSeasonScheduleDates,
+  type SeasonMatchDateRow,
 } from "@/repositories/seasonRepository";
 
 export type SeasonPauseInput = {
@@ -37,6 +40,10 @@ export type SeasonRound = LeagueRound | CupRound;
 export type SeasonScheduledRound = SeasonRound & {
   date: Date;
 };
+
+function listMatchDays(matches: SeasonMatchDateRow[]): string[] {
+  return Array.from(new Set(matches.map((match) => toZonedDayKey(match.date)))).sort();
+}
 
 interface AssertSeasonPausesAllowedProps {
   db: Transaction;
@@ -71,11 +78,43 @@ export async function ensureSeasonPausesOnlyOnPendingMatches({
   });
 
   if (nonPendingMatches.length > 0) {
-    const conflictDays = Array.from(
-      new Set(nonPendingMatches.map((match) => toZonedDayKey(match.date)))
-    ).sort();
+    const conflictDays = listMatchDays(nonPendingMatches);
 
     throw new Error(`Pause date(s) have non-pending matches: ${conflictDays.join(", ")}.`);
+  }
+}
+
+interface EnsureSeasonPauseDeletionOnlyMovesPendingMatchesProps {
+  db: Transaction;
+  seasonId: string;
+  pauseDate: Date;
+}
+
+// Deleting a pause pulls every later round one day earlier, so none of them can have started.
+export async function ensureSeasonPauseDeletionOnlyMovesPendingMatches({
+  db,
+  seasonId,
+  pauseDate,
+}: EnsureSeasonPauseDeletionOnlyMovesPendingMatchesProps) {
+  // Season row before matches, the same order as scheduleSeasonMatches, so concurrent reschedules
+  // of the season wait for each other instead of deadlocking.
+  await lockSeason({ db, seasonId });
+
+  // Lock before checking so the lifecycle worker cannot start a round until the reschedule commits.
+  await lockSeasonPendingMatches({ db, seasonId });
+
+  const nonPendingMatches = await getSeasonNonPendingMatchesByDateRanges({
+    db,
+    seasonId,
+    ranges: [{ start: toRoundStartDate(pauseDate) }],
+  });
+
+  if (nonPendingMatches.length > 0) {
+    const conflictDays = listMatchDays(nonPendingMatches);
+
+    throw new Error(
+      `Pause cannot be deleted because matches on or after its date have already started or finished: ${conflictDays.join(", ")}.`
+    );
   }
 }
 
