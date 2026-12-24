@@ -22,6 +22,8 @@ import {
 import { LeaderboardEntry, LeaderboardSnapshot } from "@/types/leaderboard.types";
 import { toZonedHourKey } from "@/utils";
 
+const HOUR_IN_MILLISECONDS = 60 * 60 * 1000;
+
 interface UpdateLeaderboardsOnGoalProps {
   playerId: string;
   seasonId: string;
@@ -219,21 +221,64 @@ export async function refreshRoundLeaderboardSnapshot({
   });
 }
 
-export async function checkHourSeasonRecordForHourKey(
-  seasonId: string,
-  hourKey: string
-): Promise<void> {
+interface ListCompletedHourKeysProps {
+  currentDate: Date;
+  startedAt: Date | null;
+}
+
+// Completed hours, oldest first, whose leaderboard may still be in Redis (it expires
+// HOUR_LEADERBOARD_TTL_SECONDS after the last goal of the hour). Hours that ended before startedAt
+// are left out because their goals belong to an earlier round or season.
+export function listCompletedHourKeys({
+  currentDate,
+  startedAt,
+}: ListCompletedHourKeysProps): string[] {
+  const currentHourKey = toZonedHourKey(currentDate);
+  const currentHourStart =
+    Math.floor(currentDate.getTime() / HOUR_IN_MILLISECONDS) * HOUR_IN_MILLISECONDS;
+  const hoursToLookBack = Math.ceil(
+    (env.HOUR_LEADERBOARD_TTL_SECONDS * 1000) / HOUR_IN_MILLISECONDS
+  );
+  const hourKeys: string[] = [];
+
+  for (let hoursAgo = hoursToLookBack; hoursAgo >= 1; hoursAgo -= 1) {
+    const hourStart = currentHourStart - hoursAgo * HOUR_IN_MILLISECONDS;
+    const hourEnd = hourStart + HOUR_IN_MILLISECONDS;
+
+    if (startedAt && hourEnd <= startedAt.getTime()) {
+      continue;
+    }
+
+    const hourKey = toZonedHourKey(new Date(hourStart));
+
+    if (hourKey !== currentHourKey) {
+      hourKeys.push(hourKey);
+    }
+  }
+
+  return hourKeys;
+}
+
+interface CheckHourSeasonRecordForHourKeyProps {
+  db: Transaction;
+  seasonId: string;
+  hourKey: string;
+}
+
+export async function checkHourSeasonRecordForHourKey({
+  db,
+  seasonId,
+  hourKey,
+}: CheckHourSeasonRecordForHourKeyProps): Promise<void> {
   const hourLeaderboardKey = buildHourlyLeaderboardKey(hourKey);
   const snapshot = await getLeaderboardSnapshotForKey(hourLeaderboardKey);
   const leadersSnapshot = await buildRecordLeadersSnapshot(hourLeaderboardKey, snapshot);
 
-  await db.transaction((transaction) =>
-    checkAndUpdateHourSeasonRecord({
-      db: transaction,
-      seasonId,
-      leaderboardSnapshot: leadersSnapshot,
-    })
-  );
+  await checkAndUpdateHourSeasonRecord({
+    db,
+    seasonId,
+    leaderboardSnapshot: leadersSnapshot,
+  });
 }
 
 interface CheckRoundSeasonRecordForRoundIdProps {
