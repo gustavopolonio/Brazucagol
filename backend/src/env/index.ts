@@ -50,7 +50,6 @@ const envSchema = z.object({
   ROUND_LEADERBOARD_TTL_SECONDS: z.coerce.number().int().positive().default(604800), // 7 days
 
   // Probabilities
-  GOAL_PROBABILITY_AUTO: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_PENALTY: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_FREE_KICK: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_TRAIL: z.coerce.number().min(0).max(1),

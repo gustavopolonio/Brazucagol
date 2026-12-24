@@ -77,8 +77,9 @@ function getPlayerRoundStatsColumns(actionType: GoalActionType): {
   throw new Error(`Unsupported action type: ${actionType}`);
 }
 
-const GOAL_PROBABILITY_BY_ACTION: Record<GoalActionType, number> = {
-  auto: env.GOAL_PROBABILITY_AUTO,
+type ManualGoalActionType = Exclude<GoalActionType, "auto">;
+
+const GOAL_PROBABILITY_BY_ACTION: Record<ManualGoalActionType, number> = {
   penalty: env.GOAL_PROBABILITY_PENALTY,
   free_kick: env.GOAL_PROBABILITY_FREE_KICK,
   trail: env.GOAL_PROBABILITY_TRAIL,
@@ -90,7 +91,7 @@ const COIN_REWARD_BY_ACTION: Partial<Record<GoalActionType, number>> = {
   trail: 25,
 };
 
-function rollGoalScoringChance(actionType: GoalActionType) {
+function rollGoalScoringChance(actionType: ManualGoalActionType) {
   return Math.random() < GOAL_PROBABILITY_BY_ACTION[actionType];
 }
 
