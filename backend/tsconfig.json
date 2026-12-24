@@ -7,6 +7,12 @@
       "@/*": ["./src/*"]
     },
 
+    // Emit modern JavaScript for Node.js instead of the ES5 default
+    "target": "ES2022",
+
+    // Do not type-check declaration files (errors inside node_modules)
+    "skipLibCheck": true,
+
     // Treat files as modules even if it doesn't use import/export
     "moduleDetection": "force",
 
