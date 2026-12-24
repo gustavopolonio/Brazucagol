@@ -6,6 +6,11 @@ import {
   type PaymentOrderStatus,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import {
+  parseNullableRawSqlTimestamp,
+  parseRawSqlTimestamp,
+  type RawSqlRow,
+} from "@/utils/rawSqlRow";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -123,7 +128,18 @@ export async function getPaymentOrderByOrderNsuForUpdate({
     for update
   `);
 
-  return (result.rows[0] as PaymentOrderRow | undefined) ?? null;
+  const row = result.rows[0] as RawSqlRow<PaymentOrderRow> | undefined;
+  if (!row) {
+    return null;
+  }
+
+  return {
+    ...row,
+    checkoutRequestedAt: parseRawSqlTimestamp(row.checkoutRequestedAt),
+    paidAt: parseNullableRawSqlTimestamp(row.paidAt),
+    createdAt: parseRawSqlTimestamp(row.createdAt),
+    updatedAt: parseRawSqlTimestamp(row.updatedAt),
+  };
 }
 
 interface UpdatePaymentOrderCheckoutCreatedProps {
