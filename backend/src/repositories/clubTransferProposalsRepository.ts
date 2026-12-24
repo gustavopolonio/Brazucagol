@@ -5,6 +5,11 @@ import {
   type ClubTransferProposal,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import {
+  parseNullableRawSqlTimestamp,
+  parseRawSqlTimestamp,
+  type RawSqlRow,
+} from "@/utils/rawSqlRow";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -32,6 +37,17 @@ export type ExpiredPendingClubTransferProposalRow = Pick<
   | "status"
   | "resolvedAt"
 >;
+
+function mapRawClubTransferProposalRow(
+  row: RawSqlRow<ClubTransferProposalRow>
+): ClubTransferProposalRow {
+  return {
+    ...row,
+    expiresAt: parseRawSqlTimestamp(row.expiresAt),
+    createdAt: parseRawSqlTimestamp(row.createdAt),
+    resolvedAt: parseNullableRawSqlTimestamp(row.resolvedAt),
+  };
+}
 
 interface ListExpiredPendingClubTransferProposalsProps {
   db: Transaction | DbClient;
@@ -206,7 +222,9 @@ export async function getClubTransferProposalByIdForUpdate({
     for update
   `);
 
-  return (result.rows[0] as ClubTransferProposalRow | undefined) ?? null;
+  const row = result.rows[0] as RawSqlRow<ClubTransferProposalRow> | undefined;
+
+  return row ? mapRawClubTransferProposalRow(row) : null;
 }
 
 interface ListPendingClubTransferProposalsByTargetPlayerIdForUpdateProps {
@@ -240,7 +258,9 @@ export async function listPendingClubTransferProposalsByTargetPlayerIdForUpdate(
     for update
   `);
 
-  return result.rows as ClubTransferProposalRow[];
+  const rows = result.rows as RawSqlRow<ClubTransferProposalRow>[];
+
+  return rows.map(mapRawClubTransferProposalRow);
 }
 
 interface ResolveClubTransferProposalProps {
