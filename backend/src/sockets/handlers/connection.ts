@@ -6,8 +6,6 @@ import {
 import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
 
 export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
-  console.log("🔐 Socket auth payload:", socket.handshake.auth);
-
   const playerId = await resolvePlayerIdFromSocketHandshake({
     requestHeaders: socket.handshake.headers,
     fallbackToken: socket.handshake.auth?.token,

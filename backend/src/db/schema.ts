@@ -614,6 +614,7 @@ export const matches = pgTable(
 
     homeFromMatchId: uuid("home_from_match_id"), // Cup only (bracket)
     awayFromMatchId: uuid("away_from_match_id"), // Cup only (bracket)
+    bracketPosition: integer("bracket_position"), // Cup only (0-based match order inside the cup round)
 
     winnerClubId: uuid("winner_club_id").references(() => clubs.id),
 

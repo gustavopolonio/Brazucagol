@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyCors from "@fastify/cors";
-import { ZodError } from "zod";
 import { env } from "./env";
+import { errorHandler } from "./plugins/errorHandler";
 import { protectedRoutes } from "./plugins/protectedRoutes";
 import { authRoutes } from "./routes/auth";
 import { publicPlayersRoutes } from "./routes/players";
@@ -41,24 +41,7 @@ fastify.register(adminRoutes);
 
 startSocketServer(fastify);
 
-// Error 500 handler
-fastify.setErrorHandler((error, _, reply) => {
-  if (error instanceof ZodError) {
-    return reply.status(400).send({
-      error: "ValidationError",
-      message: "Invalid request data",
-      issues: error.issues.map((issue) => ({
-        path: issue.path.join("."),
-        message: issue.message,
-      })),
-    });
-  }
-
-  return reply.status(500).send({
-    error: "InternalServerError",
-    message: "Unexpected error",
-  });
-});
+fastify.setErrorHandler(errorHandler);
 
 fastify.listen({ port: env.PORT }, (err) => {
   if (err) throw err;
