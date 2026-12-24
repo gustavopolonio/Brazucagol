@@ -2,9 +2,10 @@ import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildRoundLeaderboardKey } from "@/redis/keys/leaderboard";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type RoundLeaderboardReward = {
   vipDurationSeconds: number;
@@ -126,14 +127,22 @@ function resolveRoundLeaderboardWinners(
   return winners;
 }
 
+export interface ProcessRoundLeaderboardRewardsParams {
+  roundId: string;
+  // Identifies the round across all seasons. Not the same as roundId for cups: cup rounds are
+  // shared by every cup competition, so a cup round id alone would block future cups.
+  periodKey: string;
+}
+
 export interface ProcessRoundLeaderboardRewardsResult {
   roundId: string;
   rewardedPlayersCount: number;
 }
 
-export async function processRoundLeaderboardRewards(
-  roundId: string
-): Promise<ProcessRoundLeaderboardRewardsResult> {
+export async function processRoundLeaderboardRewards({
+  roundId,
+  periodKey,
+}: ProcessRoundLeaderboardRewardsParams): Promise<ProcessRoundLeaderboardRewardsResult> {
   const leaderboardKey = buildRoundLeaderboardKey(roundId);
   const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, -1, "WITHSCORES");
   const leaderboardEntries = buildLeaderboardEntriesFromZset(rawEntries);
@@ -147,6 +156,17 @@ export async function processRoundLeaderboardRewards(
   }
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "round",
+      periodKey,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[leaderboard_reward] already paid periodKey=${periodKey}`);
+      return [];
+    }
+
     const rewardVipItemByPlacement = new Map<number, string>();
 
     for (const [placementKey, reward] of Object.entries(ROUND_LEADERBOARD_REWARDS)) {
@@ -203,9 +223,9 @@ export async function processRoundLeaderboardRewards(
     });
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -216,8 +236,8 @@ export async function processRoundLeaderboardRewards(
           placement: rewardedPlayer.placement,
           goals: rewardedPlayer.goals,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -229,7 +249,7 @@ export async function processRoundLeaderboardRewards(
           coinReward: rewardedPlayer.coinReward,
           vipDurationSeconds: rewardedPlayer.vipDurationSeconds,
         },
-      }),
+      },
     ])
   );
 

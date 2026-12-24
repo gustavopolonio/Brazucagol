@@ -1,12 +1,12 @@
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
-import { redisClient } from "@/lib/redis";
 import { finalizeRoundMatches } from "@/services/match/finalize";
 import { buildRoundLeaderboardRewardProcessedKey } from "@/redis/keys/leaderboard";
 import {
   getEarliestInProgressRoundDate,
   getEarliestPendingRoundDate,
   getRoundSeasonContextsByDate,
+  listFinishedRoundDates,
   lockMatchesByDate,
   markRoundFinished,
   markRoundInProgress,
@@ -16,9 +16,11 @@ import {
   buildLeagueRoundId,
   checkRoundSeasonRecordForRoundId,
 } from "@/services/leaderboardService";
+import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
 
 const ROUND_REWARD_PROCESSED_TTL_SECONDS = 7 * 24 * 60 * 60;
+const ROUND_REWARD_RETRY_LOOKBACK_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
 
 type RoundActionResult = {
   roundDate: Date | null;
@@ -154,25 +156,36 @@ async function processRoundLeaderboardRewardsForDate(roundDate: Date): Promise<v
       continue;
     }
 
-    const rewardProcessedKey = buildRoundLeaderboardRewardProcessedKey(roundId);
-    const rewardProcessed = await redisClient.set(
-      rewardProcessedKey,
-      "1",
-      "EX",
-      ROUND_REWARD_PROCESSED_TTL_SECONDS,
-      "NX"
-    );
-
-    if (rewardProcessed !== "OK") {
-      continue;
-    }
+    const periodKey =
+      roundContext.matchType === "league" ? roundId : `${roundContext.competitionId}:${roundId}`;
 
     try {
-      await processRoundLeaderboardRewards(roundId);
+      await processRewardBatchIfPending({
+        processedKey: buildRoundLeaderboardRewardProcessedKey(periodKey),
+        processedTtlSeconds: ROUND_REWARD_PROCESSED_TTL_SECONDS,
+        processRewards: () => processRoundLeaderboardRewards({ roundId, periodKey }),
+      });
     } catch (error) {
-      await redisClient.del(rewardProcessedKey);
-      throw error;
+      // Retried by retryRoundLeaderboardRewards. It must not block other rounds or the next start.
+      console.error(`Round leaderboard rewards failed roundId=${roundId}`, error);
     }
+  }
+}
+
+interface RetryRoundLeaderboardRewardsProps {
+  currentTime?: Date;
+}
+
+export async function retryRoundLeaderboardRewards({
+  currentTime = new Date(),
+}: RetryRoundLeaderboardRewardsProps = {}): Promise<void> {
+  const finishedRoundDates = await listFinishedRoundDates({
+    db,
+    finishedSince: new Date(currentTime.getTime() - ROUND_REWARD_RETRY_LOOKBACK_MILLISECONDS),
+  });
+
+  for (const roundDate of finishedRoundDates) {
+    await processRoundLeaderboardRewardsForDate(roundDate);
   }
 }
 
@@ -185,6 +198,7 @@ export async function runMatchLifecycleWorkerOnce() {
   }
 
   await startDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  await retryRoundLeaderboardRewards();
 }
 
 interface StartMatchLifecycleWorkerProps {
