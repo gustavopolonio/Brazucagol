@@ -25,3 +25,12 @@ export function emitToAll(event: string, payload: unknown) {
     // Socket.IO server not initialized; ignore emits in worker-only processes.
   }
 }
+
+export function disconnectPlayerSockets(playerId: string) {
+  try {
+    const io = getSocketServer();
+    io.in(`player:${playerId}`).disconnectSockets();
+  } catch {
+    // Socket.IO server not initialized; there are no sockets in worker-only processes.
+  }
+}
