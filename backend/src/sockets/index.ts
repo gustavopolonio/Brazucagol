@@ -11,6 +11,7 @@ import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
 import { startOnlinePlayersCountEmitter } from "@/sockets/emitters/onlinePlayersCountEmitter";
 import { startAutoGoalSubscriber } from "@/sockets/autoGoalSubscriber";
+import { startPlayerNotificationSubscriber } from "@/sockets/playerNotificationSubscriber";
 
 export function startSocketServer(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
@@ -24,6 +25,7 @@ export function startSocketServer(fastify: FastifyInstance) {
   setSocketServer(io);
   startLeaderboardSnapshotEmitter();
   startAutoGoalSubscriber();
+  startPlayerNotificationSubscriber();
   startOnlinePlayersCountEmitter();
 
   io.on("connection", async (socket) => {
