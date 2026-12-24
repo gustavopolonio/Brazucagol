@@ -4,8 +4,9 @@ import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { listSeasonRecordHoldersByRecordId } from "@/repositories/seasonRecordHoldersRepository";
 import { getSeasonRecord } from "@/repositories/seasonRecordsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonRecordReward = {
   vipDurationSeconds: number;
@@ -77,6 +78,17 @@ export async function processSeasonRecordRewards({
   const rewardReason = SEASON_RECORD_REWARD_REASON[type];
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "season_record",
+      periodKey: `${seasonId}:${type}`,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[season_record_reward] already paid seasonId=${seasonId} type=${type}`);
+      return [];
+    }
+
     const vipItem = await getStoreItemByTypeAndDurationSeconds({
       db: transaction,
       itemType: "vip",
@@ -112,9 +124,9 @@ export async function processSeasonRecordRewards({
     }));
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -125,8 +137,8 @@ export async function processSeasonRecordRewards({
           recordType: type,
           recordValue: seasonRecord.recordValue,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -139,7 +151,7 @@ export async function processSeasonRecordRewards({
           vipDurationSeconds: reward.vipDurationSeconds,
           vipQuantity: reward.vipQuantity,
         },
-      }),
+      },
     ])
   );
 

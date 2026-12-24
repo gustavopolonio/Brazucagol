@@ -25,8 +25,8 @@ export function buildHourLeaderboardRewardProcessedKey(hourKey: string) {
   return `leaderboard_reward:v1:hour_processed:${hourKey}`;
 }
 
-export function buildRoundLeaderboardRewardProcessedKey(roundId: string) {
-  return `leaderboard_reward:v1:round_processed:${roundId}`;
+export function buildRoundLeaderboardRewardProcessedKey(periodKey: string) {
+  return `leaderboard_reward:v1:round_processed:${periodKey}`;
 }
 
 export function buildSeasonLeaderboardRewardProcessedKey(seasonId: string) {
