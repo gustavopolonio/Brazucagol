@@ -174,6 +174,7 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         matchId: match.id,
       });
 
+      // Auto goals always score by design: there is no probability roll, every attempt is a goal
       const updatedPlayerRoundStats = await incrementPlayerRoundStatsColumns({
         db: transaction,
         playerId,
