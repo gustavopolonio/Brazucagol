@@ -141,6 +141,8 @@ function resolveSeasonLeaderboardWinners(
 export interface ProcessSeasonLeaderboardRewardsResult {
   seasonId: string;
   rewardedPlayersCount: number;
+  // False when there was nobody to reward, so no reward_payouts row exists.
+  isPaid: boolean;
 }
 
 export async function processSeasonLeaderboardRewards(
@@ -155,6 +157,7 @@ export async function processSeasonLeaderboardRewards(
     return {
       seasonId,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
@@ -265,5 +268,6 @@ export async function processSeasonLeaderboardRewards(
   return {
     seasonId,
     rewardedPlayersCount: rewardedPlayers.length,
+    isPaid: true,
   };
 }

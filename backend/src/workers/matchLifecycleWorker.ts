@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import { db } from "@/lib/drizzle";
+import { db, type Transaction } from "@/lib/drizzle";
 import { finalizeRoundMatches } from "@/services/match/finalize";
 import { buildRoundLeaderboardRewardProcessedKey } from "@/redis/keys/leaderboard";
 import {
@@ -98,6 +98,11 @@ export async function finishDueRound({
 
       await markRoundFinished({ db: transaction, roundDate });
 
+      // Same transaction on purpose: finished matches make the season rewards payable, so the
+      // season records must become visible together with them. If this fails, the round is not
+      // finished and the next tick retries.
+      await checkRoundSeasonRecords({ db: transaction, roundDate });
+
       return { roundDate, matchesCount: lockedMatches.length };
     }
 
@@ -112,7 +117,15 @@ export async function finishDueRound({
   });
 }
 
-async function checkRoundSeasonRecords(roundDate: Date): Promise<void> {
+interface CheckRoundSeasonRecordsProps {
+  db: Transaction;
+  roundDate: Date;
+}
+
+async function checkRoundSeasonRecords({
+  db,
+  roundDate,
+}: CheckRoundSeasonRecordsProps): Promise<void> {
   const roundContexts = await getRoundSeasonContextsByDate({ db, roundDate });
 
   for (const roundContext of roundContexts) {
@@ -121,19 +134,24 @@ async function checkRoundSeasonRecords(roundDate: Date): Promise<void> {
         continue;
       }
 
-      await checkRoundSeasonRecordForRoundId(
-        roundContext.seasonId,
-        buildLeagueRoundId({
+      await checkRoundSeasonRecordForRoundId({
+        db,
+        seasonId: roundContext.seasonId,
+        roundId: buildLeagueRoundId({
           competitionId: roundContext.competitionId,
           leagueRound: roundContext.leagueRound,
-        })
-      );
+        }),
+      });
 
       continue;
     }
 
     if (roundContext.cupRoundId) {
-      await checkRoundSeasonRecordForRoundId(roundContext.seasonId, roundContext.cupRoundId);
+      await checkRoundSeasonRecordForRoundId({
+        db,
+        seasonId: roundContext.seasonId,
+        roundId: roundContext.cupRoundId,
+      });
     }
   }
 }
@@ -193,7 +211,6 @@ export async function runMatchLifecycleWorkerOnce() {
   const finishedRound = await finishDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
 
   if (finishedRound.roundDate && finishedRound.matchesCount > 0) {
-    await checkRoundSeasonRecords(finishedRound.roundDate);
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
 

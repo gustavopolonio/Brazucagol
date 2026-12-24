@@ -1,4 +1,4 @@
-import { db } from "@/lib/drizzle";
+import { Transaction } from "@/lib/drizzle";
 import {
   clearSeasonRecordHolders,
   createSeasonRecord,
@@ -53,11 +53,23 @@ function resolveSnapshotLeaders(
   };
 }
 
-async function checkAndUpdateSeasonRecord(
-  seasonId: string,
-  type: SeasonRecordType,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
+interface CheckAndUpdateSeasonRecordByTypeProps {
+  // A transaction is required so readers never see a new record value with the old holders.
+  db: Transaction;
+  seasonId: string;
+  leaderboardSnapshot: LeaderboardSnapshot | null;
+}
+
+interface CheckAndUpdateSeasonRecordProps extends CheckAndUpdateSeasonRecordByTypeProps {
+  type: SeasonRecordType;
+}
+
+async function checkAndUpdateSeasonRecord({
+  db,
+  seasonId,
+  type,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordProps): Promise<void> {
   const snapshotLeaders = resolveSnapshotLeaders(leaderboardSnapshot);
 
   if (!snapshotLeaders) {
@@ -113,16 +125,18 @@ async function checkAndUpdateSeasonRecord(
   }
 }
 
-export async function checkAndUpdateHourSeasonRecord(
-  seasonId: string,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
-  await checkAndUpdateSeasonRecord(seasonId, "hour_goals", leaderboardSnapshot);
+export async function checkAndUpdateHourSeasonRecord({
+  db,
+  seasonId,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordByTypeProps): Promise<void> {
+  await checkAndUpdateSeasonRecord({ db, seasonId, type: "hour_goals", leaderboardSnapshot });
 }
 
-export async function checkAndUpdateRoundSeasonRecord(
-  seasonId: string,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
-  await checkAndUpdateSeasonRecord(seasonId, "round_goals", leaderboardSnapshot);
+export async function checkAndUpdateRoundSeasonRecord({
+  db,
+  seasonId,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordByTypeProps): Promise<void> {
+  await checkAndUpdateSeasonRecord({ db, seasonId, type: "round_goals", leaderboardSnapshot });
 }
