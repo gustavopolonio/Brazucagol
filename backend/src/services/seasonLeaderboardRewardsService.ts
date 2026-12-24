@@ -190,6 +190,8 @@ export async function processSeasonLeaderboardRewards(
       rewardVipItemByPlacement.set(placement, vipItem.id);
     }
 
+    const paidWinners: SeasonLeaderboardWinner[] = [];
+
     for (const winner of winners) {
       const reward = SEASON_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement);
@@ -204,8 +206,12 @@ export async function processSeasonLeaderboardRewards(
         amount: reward.coinReward,
       });
 
+      // The player was deleted. The others keep their placement and are still paid.
       if (!updatedPlayerCoins) {
-        throw new Error("Unable to grant season leaderboard coin reward.");
+        console.warn(
+          `[leaderboard_reward] skipped deleted player seasonId=${seasonId} playerId=${winner.playerId} placement=${winner.placement}`
+        );
+        continue;
       }
 
       await upsertPlayerItemQuantityIncrease({
@@ -214,9 +220,11 @@ export async function processSeasonLeaderboardRewards(
         itemId: vipItemId,
         quantityToIncrease: reward.vipQuantity,
       });
+
+      paidWinners.push(winner);
     }
 
-    return winners.map((winner) => {
+    return paidWinners.map((winner) => {
       const reward = SEASON_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement)!;
 
