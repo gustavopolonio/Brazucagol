@@ -35,3 +35,7 @@ export async function getCachedRoundLeaderboard(
   const cacheKey = buildLeaderboardCacheRoundKey(roundId);
   return loadCachedLeaderboard(cacheKey);
 }
+
+export async function deleteCachedSeasonLeaderboard(): Promise<void> {
+  await redisClient.del(LEADERBOARD_CACHE_SEASON_KEY);
+}

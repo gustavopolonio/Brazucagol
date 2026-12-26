@@ -33,6 +33,7 @@ export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
   "season_leaderboard",
   "season_record",
 ]);
+export const divisionMovementTypeEnum = pgEnum("division_movement_type", ["promoted", "relegated"]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
 export const itemPricingTypeEnum = pgEnum("item_pricing_type", [
   "coins_only",
@@ -184,13 +185,25 @@ export const levels = pgTable("levels", {
     .notNull(),
 });
 
-export const seasons = pgTable("seasons", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  name: varchar("name", { length: 50 }).notNull(),
-  startsAt: timestamp("starts_at", { withTimezone: true }),
-  endsAt: timestamp("ends_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const seasons = pgTable(
+  "seasons",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: varchar("name", { length: 50 }).notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    // Set only on seasons created by the season rollover. Unique, so a season is rolled over once.
+    previousSeasonId: uuid("previous_season_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.previousSeasonId],
+      foreignColumns: [table.id],
+    }).onDelete("set null"),
+    uniqueIndex("seasons_previous_season_unique").on(table.previousSeasonId),
+  ]
+);
 
 export const seasonPauses = pgTable(
   "season_pauses",
@@ -679,6 +692,29 @@ export const competitionClubs = pgTable(
   ]
 );
 
+// Clubs that changed division when a season was rolled over. Clubs that stayed have no row.
+export const clubDivisionMovements = pgTable(
+  "club_division_movements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    // The season that ended, whose final standings caused the movement
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    type: divisionMovementTypeEnum("type").notNull(),
+    fromDivisionNumber: integer("from_division_number").notNull(),
+    toDivisionNumber: integer("to_division_number").notNull(),
+    finalPosition: integer("final_position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("club_division_movements_season_club_unique").on(table.seasonId, table.clubId),
+  ]
+);
+
 export const clubMembers = pgTable(
   "club_members",
   {
@@ -841,6 +877,8 @@ export type ClubTransferProposal = typeof clubTransferProposals.$inferSelect;
 export type NewClubTransferProposal = typeof clubTransferProposals.$inferInsert;
 export type CompetitionClub = typeof competitionClubs.$inferSelect;
 export type NewCompetitionClub = typeof competitionClubs.$inferInsert;
+export type ClubDivisionMovement = typeof clubDivisionMovements.$inferSelect;
+export type NewClubDivisionMovement = typeof clubDivisionMovements.$inferInsert;
 export type ClubMember = typeof clubMembers.$inferSelect;
 export type NewClubMember = typeof clubMembers.$inferInsert;
 export type ClubChatMessage = typeof clubChatMessages.$inferSelect;
@@ -878,6 +916,7 @@ export const schema = {
   clubTransferProposals,
   matches,
   competitionClubs,
+  clubDivisionMovements,
   clubChatMessages,
   playerNotifications,
   playerRoundStats,

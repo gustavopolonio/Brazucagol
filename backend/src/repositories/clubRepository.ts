@@ -45,6 +45,12 @@ export async function getClubsByIds(clubIds: string[]): Promise<ClubPreviewRow[]
   return clubsQuery;
 }
 
+export type ClubNameRow = Pick<Club, "id" | "name">;
+
+export async function listActiveClubs(): Promise<ClubNameRow[]> {
+  return db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(isNull(clubs.deletedAt));
+}
+
 interface GetClubCoinsForUpdateProps {
   db: Transaction;
   clubId: string;
