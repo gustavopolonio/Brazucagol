@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prettier:format": "prettier --write .",
+    "db:push": "drizzle-kit push --config drizzle.config.ts",
     "seed:clubs": "tsx --env-file .env src/scripts/seed-clubs.ts",
     "seed:cup-rounds": "tsx --env-file .env src/scripts/seed-cup-rounds.ts",
     "seed:store-items": "tsx --env-file .env src/scripts/seed-store-items.ts",
