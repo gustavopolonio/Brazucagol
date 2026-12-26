@@ -159,9 +159,9 @@ interface GetNextSeasonStartProps {
   currentDate: Date;
 }
 
-// First round start after both the previous season end and now, and after the days without rounds
-// chosen by the admin. Rounds dated in the past would be started and finished right away by the
-// lifecycle worker, without being played.
+// First round start after both the previous season end and now, pushed forward by the extra days
+// without rounds chosen by the admin. Rounds dated in the past would be started and finished right
+// away by the lifecycle worker, without being played.
 function getNextSeasonStart({
   previousSeasonEndsAt,
   nextSeasonDelayDays,
@@ -175,13 +175,7 @@ function getNextSeasonStart({
       ? roundStart
       : addDaysKeepingRoundStart({ date: earliestDate, daysToAdd: 1 });
 
-  // A season ends on the day after its last round, which is already the first day without rounds.
-  const delayedRoundStart = addDaysKeepingRoundStart({
-    date: previousSeasonEndsAt,
-    daysToAdd: nextSeasonDelayDays,
-  });
-
-  return delayedRoundStart > nextRoundStart ? delayedRoundStart : nextRoundStart;
+  return addDaysKeepingRoundStart({ date: nextRoundStart, daysToAdd: nextSeasonDelayDays });
 }
 
 interface RolloverSeasonOptions {

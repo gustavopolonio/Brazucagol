@@ -194,7 +194,7 @@ export const seasons = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     // Set only on seasons created by the season rollover. Unique, so a season is rolled over once.
     previousSeasonId: uuid("previous_season_id"),
-    // Whole days without rounds between the end of this season and the start of the next one.
+    // Extra whole days without rounds before the next season, on top of its earliest possible start.
     nextSeasonDelayDays: integer("next_season_delay_days").default(0).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
