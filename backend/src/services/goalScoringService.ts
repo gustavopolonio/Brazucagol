@@ -21,6 +21,7 @@ import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { GoalActionType } from "@/types/goal.types";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import { publishMatchScoreUpdated } from "@/services/matchScore";
 
 type GoalAttemptResolved = {
   matchId: string;
@@ -273,6 +274,7 @@ export async function attemptGoalAction({
     });
 
     if (goalAttemptResult?.status === "scored") {
+      await publishMatchScoreUpdated(matchId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId });
     }
 

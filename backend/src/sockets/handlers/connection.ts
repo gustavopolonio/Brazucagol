@@ -4,6 +4,7 @@ import {
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
 import { resolvePlayerIdFromSocketToken } from "@/services/socketAuthentication";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
   console.log("🔐 Socket auth payload:", socket.handshake.auth);
@@ -28,7 +29,7 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
   }
 
   socket.join(`player:${playerId}`);
-  await handleGameplaySocketConnected(playerId);
+  await Promise.all([handleGameplaySocketConnected(playerId), syncPlayerClubRoom(playerId)]);
 }
 
 export function handleSocketDisconnected(socket: Socket): void {

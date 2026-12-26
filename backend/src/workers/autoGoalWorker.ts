@@ -17,6 +17,7 @@ import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import { publishMatchScoreUpdated } from "@/services/matchScore";
 import { AUTO_GOAL_SCHEDULE_KEY } from "@/redis/keys/gameplayPresence";
 import { AUTO_GOAL_SCORED_CHANNEL, buildAutoGoalClaimKey } from "@/redis/keys/autoGoal";
 import { getNextAutoGoalTimestamp, resolveCooldownTtlInSeconds } from "@/utils/gameplay";
@@ -246,6 +247,7 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
       );
 
       await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, timestampAfterScoredGoal, playerId);
+      await publishMatchScoreUpdated(result.matchId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId: result.matchId });
       try {
         await redisClient.publish(AUTO_GOAL_SCORED_CHANNEL, JSON.stringify(result.goalResult));

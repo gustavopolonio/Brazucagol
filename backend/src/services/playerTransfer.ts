@@ -16,6 +16,7 @@ import {
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
 import { createAndDeliverNotification } from "@/services/notification";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
 
@@ -155,6 +156,8 @@ export async function useTransferPassToJoinClub({
       deniedPendingProposals,
     };
   });
+
+  await syncPlayerClubRoom(transactionResult.playerId);
 
   await Promise.all(
     transactionResult.deniedPendingProposals.flatMap((deniedProposal) => [
