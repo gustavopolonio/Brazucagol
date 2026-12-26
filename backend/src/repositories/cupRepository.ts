@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   competitions,
@@ -207,4 +207,30 @@ export async function createThirdPlaceMatchIfMissing({
       clubAwayId,
     })
     .onConflictDoNothing();
+}
+
+interface LockUnfinishedClubCupMatchesProps {
+  db: Transaction;
+  competitionId: string;
+  clubId: string;
+}
+
+// The lock makes the start of the round wait, so a pending match stays pending until the commit.
+export async function lockUnfinishedClubCupMatches({
+  db,
+  competitionId,
+  clubId,
+}: LockUnfinishedClubCupMatchesProps): Promise<Pick<Match, "id" | "status">[]> {
+  return db
+    .select({ id: matches.id, status: matches.status })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.competitionId, competitionId),
+        eq(matches.type, "cup"),
+        ne(matches.status, "finished"),
+        or(eq(matches.clubHomeId, clubId), eq(matches.clubAwayId, clubId))
+      )
+    )
+    .for("share");
 }

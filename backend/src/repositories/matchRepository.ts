@@ -11,6 +11,8 @@ export type MatchRow = Pick<
 
 export type LockedRoundMatch = MatchRow;
 
+export type ScoringMatchRow = MatchRow & Pick<Match, "type" | "competitionId">;
+
 export type MatchCompetitionContext = {
   matchId: string;
   matchType: Match["type"];
@@ -164,7 +166,7 @@ interface GetMatchByIdForUpdateProps {
 export async function getMatchByIdForUpdate({
   db,
   matchId,
-}: GetMatchByIdForUpdateProps): Promise<MatchRow | null> {
+}: GetMatchByIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -172,13 +174,15 @@ export async function getMatchByIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.id} = ${matchId}
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 interface GetInProgressMatchByClubIdForUpdateProps {
@@ -189,7 +193,7 @@ interface GetInProgressMatchByClubIdForUpdateProps {
 export async function getInProgressMatchByClubIdForUpdate({
   db,
   clubId,
-}: GetInProgressMatchByClubIdForUpdateProps): Promise<MatchRow | null> {
+}: GetInProgressMatchByClubIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -197,7 +201,9 @@ export async function getInProgressMatchByClubIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.status} = 'in_progress'
       and (${matches.clubHomeId} = ${clubId} or ${matches.clubAwayId} = ${clubId})
@@ -205,7 +211,7 @@ export async function getInProgressMatchByClubIdForUpdate({
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 type ScoringSide = "home" | "away";

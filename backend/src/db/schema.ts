@@ -746,6 +746,34 @@ export const clubMembers = pgTable(
   ]
 );
 
+// Players picked by a club for a cup with squads (see services/cup/squad.ts). A club without rows has
+// an empty squad. Rows are removed when the player leaves the club.
+export const cupSquadPlayers = pgTable(
+  "cup_squad_players",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    competitionId: uuid("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    // Also serves the lookup made on every goal of a cup match
+    uniqueIndex("cup_squad_players_competition_club_player_unique").on(
+      table.competitionId,
+      table.clubId,
+      table.playerId
+    ),
+    index("cup_squad_players_player_id_idx").on(table.playerId),
+  ]
+);
+
 export const clubChatMessages = pgTable("club_chat_messages", {
   id: uuid("id").defaultRandom().primaryKey(),
   clubId: uuid("club_id")
@@ -893,6 +921,8 @@ export type ClubDivisionMovement = typeof clubDivisionMovements.$inferSelect;
 export type NewClubDivisionMovement = typeof clubDivisionMovements.$inferInsert;
 export type ClubMember = typeof clubMembers.$inferSelect;
 export type NewClubMember = typeof clubMembers.$inferInsert;
+export type CupSquadPlayer = typeof cupSquadPlayers.$inferSelect;
+export type NewCupSquadPlayer = typeof cupSquadPlayers.$inferInsert;
 export type ClubChatMessage = typeof clubChatMessages.$inferSelect;
 export type NewClubChatMessage = typeof clubChatMessages.$inferInsert;
 export type PlayerNotification = typeof playerNotifications.$inferSelect;
@@ -929,6 +959,7 @@ export const schema = {
   matches,
   competitionClubs,
   clubDivisionMovements,
+  cupSquadPlayers,
   clubChatMessages,
   playerNotifications,
   playerRoundStats,
