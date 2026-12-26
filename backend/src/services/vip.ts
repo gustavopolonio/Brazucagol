@@ -6,6 +6,7 @@ import {
 } from "@/repositories/playerItemsRepository";
 import { getPlayerVipForUpdate, updatePlayerVipExpiresAt } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { capCooldownsForActiveVip } from "@/services/gameplayPresenceStore";
 import { isVipActive } from "@/utils/gameplay";
 import { assertPositiveInteger } from "@/utils/validation";
 
@@ -34,7 +35,7 @@ async function consumeVipItemQuantity({
   itemId,
   quantity,
 }: ConsumeVipItemQuantityParams): Promise<ConsumeVipItemResult> {
-  return db.transaction(async (transaction) => {
+  const consumeVipItemResult = await db.transaction(async (transaction) => {
     const player = await getPlayerVipForUpdate({
       db: transaction,
       playerId,
@@ -129,6 +130,12 @@ async function consumeVipItemQuantity({
       newVipExpiresAt,
     };
   });
+
+  // After the commit, so a Redis failure cannot undo the activation. Not awaited (it never throws),
+  // so the activation does not hang on the Redis client retries while Redis is down.
+  void capCooldownsForActiveVip(playerId);
+
+  return consumeVipItemResult;
 }
 
 export interface ConsumeVipItemResult {
