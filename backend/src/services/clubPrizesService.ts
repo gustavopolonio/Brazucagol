@@ -1,0 +1,312 @@
+import { type RewardPayoutType } from "@/db/schema";
+import {
+  CUP_PRIZES,
+  LEAGUE_MATCH_DRAW_BONUS,
+  LEAGUE_MATCH_WIN_BONUS,
+  LEAGUE_PRIZES,
+  PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
+  type ClubPrize,
+} from "@/config/clubPrizes";
+import { db, type Transaction } from "@/lib/drizzle";
+import { upsertClubItemQuantityIncrease } from "@/repositories/clubItemsRepository";
+import { listActiveClubMembersByRoles } from "@/repositories/clubMembersRepository";
+import { incrementClubCoins } from "@/repositories/clubRepository";
+import { listFinishedCupFinals, type FinishedCupFinalRow } from "@/repositories/cupRepository";
+import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
+import { type FinalizableMatch } from "@/repositories/matchFinalizationRepository";
+import { hasRewardPayout, tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
+import { getSeasonCompetitionsBySeasonId } from "@/repositories/seasonRepository";
+import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
+import { CLUB_VIP_MANAGER_ROLES } from "@/services/clubEconomy";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
+
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
+type ClubPrizeType = Extract<RewardPayoutType, "league_prize" | "cup_prize" | "league_match_bonus">;
+
+interface ClubPrizePayout {
+  type: ClubPrizeType;
+  periodKey: string;
+  clubId: string;
+  prize: ClubPrize;
+  // What the prize is for, added to the notification of the club leaders
+  context: Record<string, unknown>;
+}
+
+export interface PaidClubPrize extends ClubPrizePayout {
+  vipItemId: string;
+}
+
+const NOTIFICATION_MESSAGES: Record<ClubPrizeType, string> = {
+  league_prize: "Your club received a league prize.",
+  cup_prize: "Your club received a cup prize.",
+  league_match_bonus: "Your club received a league match bonus.",
+};
+
+interface PayClubPrizeProps {
+  db: Transaction;
+  payout: ClubPrizePayout;
+}
+
+// Returns null when nothing was credited: the prize was already paid or the club was deleted.
+async function payClubPrize({ db, payout }: PayClubPrizeProps): Promise<PaidClubPrize | null> {
+  const { type, periodKey, clubId, prize } = payout;
+  const isPayoutCreated = await tryCreateRewardPayout({ db, type, periodKey });
+
+  if (!isPayoutCreated) {
+    return null;
+  }
+
+  const vipItem = await getStoreItemByTypeAndDurationSeconds({
+    db,
+    itemType: "vip",
+    durationSeconds: prize.vipDurationSeconds,
+  });
+
+  if (!vipItem) {
+    throw new Error(
+      `VIP item with ${prize.vipDurationSeconds} seconds not found. Run the store items seed.`
+    );
+  }
+
+  const updatedClubCoins = await incrementClubCoins({ db, clubId, amount: prize.coins });
+
+  if (!updatedClubCoins) {
+    console.warn(
+      `[club_prize] skipped deleted club type=${type} periodKey=${periodKey} clubId=${clubId}`
+    );
+    return null;
+  }
+
+  await upsertClubItemQuantityIncrease({
+    db,
+    clubId,
+    itemId: vipItem.id,
+    quantityToIncrease: prize.vipQuantity,
+  });
+
+  return { ...payout, vipItemId: vipItem.id };
+}
+
+// Call it after the payment is committed: failures are only logged.
+export async function notifyClubLeadersOfPrizes(paidPrizes: PaidClubPrize[]): Promise<void> {
+  if (paidPrizes.length === 0) {
+    return;
+  }
+
+  try {
+    const clubLeaders = await listActiveClubMembersByRoles({
+      db,
+      clubIds: paidPrizes.map((paidPrize) => paidPrize.clubId),
+      roles: CLUB_VIP_MANAGER_ROLES,
+    });
+
+    await createAndDeliverNotificationsBestEffort(
+      paidPrizes.flatMap(({ type, clubId, prize, context, vipItemId }) =>
+        clubLeaders
+          .filter((clubLeader) => clubLeader.clubId === clubId)
+          .map((clubLeader) => ({
+            playerId: clubLeader.playerId,
+            type: "system" as const,
+            payload: {
+              message: NOTIFICATION_MESSAGES[type],
+              reason: type,
+              clubId,
+              ...context,
+              coinReward: prize.coins,
+              itemId: vipItemId,
+              vipDurationSeconds: prize.vipDurationSeconds,
+              vipQuantity: prize.vipQuantity,
+            },
+          }))
+      )
+    );
+  } catch (error) {
+    console.error("[club_prize] failed to notify club leaders", error);
+  }
+}
+
+// One transaction per prize, so each one locks a single club. If one fails, the others stay paid and
+// the next run pays only what is missing.
+async function payClubPrizes(payouts: ClubPrizePayout[]): Promise<PaidClubPrize[]> {
+  const paidPrizes: PaidClubPrize[] = [];
+
+  try {
+    for (const payout of payouts) {
+      const paidPrize = await db.transaction((transaction) =>
+        payClubPrize({ db: transaction, payout })
+      );
+
+      if (paidPrize) {
+        paidPrizes.push(paidPrize);
+      }
+    }
+  } finally {
+    await notifyClubLeadersOfPrizes(paidPrizes);
+  }
+
+  return paidPrizes;
+}
+
+interface ListLeaguePrizePayoutsProps {
+  db: Transaction | DbClient;
+  seasonId: string;
+}
+
+// Reads the current standings: only final once every match of the season is finished.
+async function listLeaguePrizePayouts({
+  db,
+  seasonId,
+}: ListLeaguePrizePayoutsProps): Promise<ClubPrizePayout[]> {
+  const seasonCompetitions = await getSeasonCompetitionsBySeasonId({ db, seasonId });
+  const payouts: ClubPrizePayout[] = [];
+
+  for (const league of seasonCompetitions.filter((competition) => competition.type === "league")) {
+    const finalStandings = await listLeagueFinalStandings({ db, competitionId: league.id });
+
+    for (const [divisionKey, prizeByPlacement] of Object.entries(LEAGUE_PRIZES)) {
+      const divisionNumber = Number(divisionKey);
+      const divisionStandings = finalStandings.filter(
+        (standing) => standing.divisionNumber === divisionNumber
+      );
+
+      divisionStandings.forEach((standing, index) => {
+        const placement = index + 1;
+        const prize = prizeByPlacement[placement];
+
+        if (!prize) {
+          return;
+        }
+
+        payouts.push({
+          type: "league_prize",
+          periodKey: `${league.id}:${divisionNumber}:${placement}`,
+          clubId: standing.clubId,
+          prize: { ...prize, vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS },
+          context: { seasonId, competitionId: league.id, divisionNumber, placement },
+        });
+      });
+    }
+  }
+
+  return payouts;
+}
+
+// 3rd place is left out on purpose, see CUP_PRIZES.
+function buildCupPrizePayouts(cupFinal: FinishedCupFinalRow): ClubPrizePayout[] {
+  const { competitionId, cupName, clubHomeId, clubAwayId, winnerClubId } = cupFinal;
+  const prizeByPlacement = CUP_PRIZES[cupName];
+
+  if (!prizeByPlacement) {
+    return [];
+  }
+
+  const finalistClubId = winnerClubId === clubHomeId ? clubAwayId : clubHomeId;
+
+  return [winnerClubId, finalistClubId].map((clubId, index) => {
+    const placement = index + 1;
+
+    return {
+      type: "cup_prize",
+      periodKey: `${competitionId}:${placement}`,
+      clubId,
+      prize: {
+        ...prizeByPlacement[placement],
+        vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
+      },
+      context: { competitionId, cupName, placement },
+    };
+  });
+}
+
+export interface ProcessClubPrizesResult {
+  paidPrizesCount: number;
+  // False when there was nobody to reward, so no reward_payouts row exists.
+  isPaid: boolean;
+}
+
+// Only call it for ended seasons with every match finished.
+export async function processLeaguePrizes(seasonId: string): Promise<ProcessClubPrizesResult> {
+  const payouts = await listLeaguePrizePayouts({ db, seasonId });
+  const paidPrizes = await payClubPrizes(payouts);
+
+  console.log(
+    `[club_prize] processed league seasonId=${seasonId} paidPrizesCount=${paidPrizes.length}`
+  );
+
+  return { paidPrizesCount: paidPrizes.length, isPaid: payouts.length > 0 };
+}
+
+export async function processCupPrizes(
+  cupFinal: FinishedCupFinalRow
+): Promise<ProcessClubPrizesResult> {
+  const paidPrizes = await payClubPrizes(buildCupPrizePayouts(cupFinal));
+
+  console.log(
+    `[club_prize] processed cup competitionId=${cupFinal.competitionId} paidPrizesCount=${paidPrizes.length}`
+  );
+
+  return { paidPrizesCount: paidPrizes.length, isPaid: true };
+}
+
+interface AreSeasonClubPrizesPaidProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+// Only meaningful when every match of the season is finished.
+export async function areSeasonClubPrizesPaid({
+  db,
+  seasonId,
+}: AreSeasonClubPrizesPaidProps): Promise<boolean> {
+  const cupFinals = await listFinishedCupFinals({ db, seasonId });
+  const payouts = [
+    ...(await listLeaguePrizePayouts({ db, seasonId })),
+    ...cupFinals.flatMap(buildCupPrizePayouts),
+  ];
+
+  for (const { type, periodKey } of payouts) {
+    if (!(await hasRewardPayout({ db, type, periodKey }))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+interface PayLeagueMatchBonusesProps {
+  db: Transaction;
+  match: FinalizableMatch;
+  winnerClubId: string | null; // null for a draw
+}
+
+// Runs in the transaction that finishes the match, so the bonus is paid if and only if the match is
+// finished. The caller notifies the club leaders after the commit.
+export async function payLeagueMatchBonuses({
+  db,
+  match,
+  winnerClubId,
+}: PayLeagueMatchBonusesProps): Promise<PaidClubPrize[]> {
+  const clubIds = winnerClubId ? [winnerClubId] : [match.clubHomeId, match.clubAwayId];
+  const prize = winnerClubId ? LEAGUE_MATCH_WIN_BONUS : LEAGUE_MATCH_DRAW_BONUS;
+  const paidPrizes: PaidClubPrize[] = [];
+
+  for (const clubId of clubIds) {
+    const paidPrize = await payClubPrize({
+      db,
+      payout: {
+        type: "league_match_bonus",
+        periodKey: `${match.id}:${clubId}`,
+        clubId,
+        prize,
+        context: { matchId: match.id, matchResult: winnerClubId ? "win" : "draw" },
+      },
+    });
+
+    if (paidPrize) {
+      paidPrizes.push(paidPrize);
+    }
+  }
+
+  return paidPrizes;
+}

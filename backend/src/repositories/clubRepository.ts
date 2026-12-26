@@ -96,6 +96,26 @@ export async function getClubCoinsForUpdate({
   return (result.rows[0] as ClubCoinsRow | undefined) ?? null;
 }
 
+interface IncrementClubCoinsProps {
+  db: Transaction;
+  clubId: string;
+  amount: number;
+}
+
+export async function incrementClubCoins({
+  db,
+  clubId,
+  amount,
+}: IncrementClubCoinsProps): Promise<ClubCoinsRow | null> {
+  const rows = await db
+    .update(clubs)
+    .set({ coins: sql`${clubs.coins} + ${amount}` })
+    .where(and(eq(clubs.id, clubId), isNull(clubs.deletedAt)))
+    .returning({ id: clubs.id, coins: clubs.coins });
+
+  return rows[0] ?? null;
+}
+
 interface DecrementClubCoinsProps {
   db: Transaction;
   clubId: string;

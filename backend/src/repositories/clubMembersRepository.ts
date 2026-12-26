@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { clubMembers, type ClubMember } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -169,6 +169,32 @@ export async function listActivePresidents({
     })
     .from(clubMembers)
     .where(and(eq(clubMembers.role, "president"), isNull(clubMembers.leftAt)));
+}
+
+interface ListActiveClubMembersByRolesProps {
+  db: Transaction | DbClient;
+  clubIds: string[];
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMembersByRoles({
+  db,
+  clubIds,
+  roles,
+}: ListActiveClubMembersByRolesProps): Promise<Pick<ClubMember, "clubId" | "playerId">[]> {
+  return db
+    .select({
+      clubId: clubMembers.clubId,
+      playerId: clubMembers.playerId,
+    })
+    .from(clubMembers)
+    .where(
+      and(
+        inArray(clubMembers.clubId, clubIds),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt)
+      )
+    );
 }
 
 interface AssignClubMemberRoleProps {

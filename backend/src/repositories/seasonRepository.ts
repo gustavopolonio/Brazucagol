@@ -223,7 +223,7 @@ export async function getSeasonStartsAtById({
 }
 
 interface GetSeasonCompetitionsBySeasonIdProps {
-  db: Transaction;
+  db: Transaction | DbClient;
   seasonId: string;
 }
 

@@ -77,6 +77,18 @@ export async function getStoreItemByTypeAndDurationSeconds({
   return rows[0] ?? null;
 }
 
+interface ListStoreItemTypesAndDurationsProps {
+  db: Transaction | DbClient;
+}
+
+export async function listStoreItemTypesAndDurations({
+  db,
+}: ListStoreItemTypesAndDurationsProps): Promise<Pick<StoreItem, "type" | "durationSeconds">[]> {
+  return db
+    .select({ type: storeItems.type, durationSeconds: storeItems.durationSeconds })
+    .from(storeItems);
+}
+
 export async function listStoreItemsByIds({
   db,
   storeItemIds,
