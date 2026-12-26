@@ -3,17 +3,27 @@ import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { createSeason } from "@/services/season";
 import {
+  getSeasonCompetitions,
+  getSeasonRecordsOverview,
+  getSeasonsPage,
+} from "@/services/season/overview";
+import {
   ensureSeasonPausesOnlyOnPendingMatches,
   scheduleSeasonMatches,
 } from "@/services/season/schedule";
 import { isFiniteNumber, sortByDateAsc, toRoundStartDate, toZonedDayKey } from "@/utils";
-import { getSeasonById, getSeasonStartsAtById } from "@/repositories/seasonRepository";
+import {
+  getCurrentSeason,
+  getSeasonById,
+  getSeasonStartsAtById,
+} from "@/repositories/seasonRepository";
 import {
   createSeasonPauses,
   deleteSeasonPauseById,
   deleteSeasonPausesBySeasonId,
   getSeasonPausesBySeasonId,
 } from "@/repositories/seasonPausesRepository";
+import { paginationQuerySchema } from "@/utils/pagination";
 
 function findDuplicatePauseDays(pauses: Array<{ date: Date }>): string[] {
   const seen = new Set<string>();
@@ -26,6 +36,76 @@ function findDuplicatePauseDays(pauses: Array<{ date: Date }>): string[] {
   }
 
   return Array.from(duplicates).sort();
+}
+
+export async function publicSeasonsRoutes(fastify: FastifyInstance) {
+  fastify.get("/seasons", async (request, reply) => {
+    const { page, limit } = paginationQuerySchema.parse(request.query);
+
+    try {
+      return reply.status(200).send(await getSeasonsPage({ page, limit }));
+    } catch (error) {
+      request.log.error(error, "Failed to fetch seasons");
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/seasons/current", async (request, reply) => {
+    try {
+      const currentSeason = await getCurrentSeason({ db, now: new Date() });
+
+      if (!currentSeason) {
+        return reply.status(404).send({ error: "No current season found." });
+      }
+
+      return reply.status(200).send(currentSeason);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch current season");
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/seasons/:seasonId/competitions", async (request, reply) => {
+    const paramsSchema = z.object({
+      seasonId: z.uuid(),
+    });
+
+    const { seasonId } = paramsSchema.parse(request.params);
+
+    try {
+      const competitions = await getSeasonCompetitions(seasonId);
+
+      if (!competitions) {
+        return reply.status(404).send({ error: "Season not found." });
+      }
+
+      return reply.status(200).send(competitions);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch season competitions");
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/seasons/:seasonId/records", async (request, reply) => {
+    const paramsSchema = z.object({
+      seasonId: z.uuid(),
+    });
+
+    const { seasonId } = paramsSchema.parse(request.params);
+
+    try {
+      const records = await getSeasonRecordsOverview(seasonId);
+
+      if (!records) {
+        return reply.status(404).send({ error: "Season not found." });
+      }
+
+      return reply.status(200).send(records);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch season records");
+      throw new Error(error);
+    }
+  });
 }
 
 export async function seasonsRoutes(fastify: FastifyInstance) {

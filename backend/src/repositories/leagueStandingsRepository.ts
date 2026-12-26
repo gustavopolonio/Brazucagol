@@ -25,23 +25,25 @@ export type LeagueDivisionStandingRow = Pick<
   clubLogoUrl: Club["logoUrl"];
 };
 
+const STANDING_COLUMNS = {
+  points: leagueStandings.points,
+  matchesPlayed: leagueStandings.matchesPlayed,
+  wins: leagueStandings.wins,
+  draws: leagueStandings.draws,
+  defeats: leagueStandings.defeats,
+  goalsFor: leagueStandings.goalsFor,
+  goalsAgainst: leagueStandings.goalsAgainst,
+  clubId: clubs.id,
+  clubName: clubs.name,
+  clubLogoUrl: clubs.logoUrl,
+};
+
 export async function getLeagueDivisionStandings(
   leagueId: string,
   divisionNumber: number
 ): Promise<LeagueDivisionStandingRow[]> {
   const standings = await db
-    .select({
-      points: leagueStandings.points,
-      matchesPlayed: leagueStandings.matchesPlayed,
-      wins: leagueStandings.wins,
-      draws: leagueStandings.draws,
-      defeats: leagueStandings.defeats,
-      goalsFor: leagueStandings.goalsFor,
-      goalsAgainst: leagueStandings.goalsAgainst,
-      clubId: clubs.id,
-      clubName: clubs.name,
-      clubLogoUrl: clubs.logoUrl,
-    })
+    .select(STANDING_COLUMNS)
     .from(leagueStandings)
     .innerJoin(clubs, eq(leagueStandings.clubId, clubs.id))
     .innerJoin(leagueDivisions, eq(leagueStandings.divisionId, leagueDivisions.id))
@@ -54,6 +56,19 @@ export async function getLeagueDivisionStandings(
     .orderBy(...STANDINGS_ORDER);
 
   return standings;
+}
+
+export type LeagueStandingRow = LeagueDivisionStandingRow & Pick<LeagueDivision, "divisionNumber">;
+
+// Every division of the league, best club first inside each division.
+export async function listLeagueStandings(leagueId: string): Promise<LeagueStandingRow[]> {
+  return db
+    .select({ ...STANDING_COLUMNS, divisionNumber: leagueDivisions.divisionNumber })
+    .from(leagueStandings)
+    .innerJoin(clubs, eq(leagueStandings.clubId, clubs.id))
+    .innerJoin(leagueDivisions, eq(leagueStandings.divisionId, leagueDivisions.id))
+    .where(eq(leagueStandings.competitionId, leagueId))
+    .orderBy(asc(leagueDivisions.divisionNumber), ...STANDINGS_ORDER);
 }
 
 export type LeagueFinalStandingRow = Pick<LeagueStanding, "clubId"> &

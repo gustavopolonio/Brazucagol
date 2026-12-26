@@ -1,6 +1,8 @@
 import {
   and,
   asc,
+  count,
+  desc,
   eq,
   exists,
   gt,
@@ -31,7 +33,8 @@ type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
 export type SeasonIdRow = Pick<Season, "id">;
 export type SeasonStartsAtRow = Pick<Season, "startsAt">;
-export type SeasonCompetitionRow = Pick<Competition, "id" | "type">;
+export type SeasonSummaryRow = Pick<Season, "id" | "name" | "startsAt" | "endsAt">;
+export type SeasonCompetitionRow = Pick<Competition, "id" | "type" | "name">;
 export type SeasonMatchDateRow = Pick<Match, "date">;
 export type SeasonLeagueRoundRow = Pick<Match, "competitionId" | "leagueRound">;
 export type SeasonCupRoundRow = Pick<Match, "competitionId" | "cupRoundId"> & {
@@ -48,6 +51,71 @@ export async function getSeasonById({
   seasonId,
 }: GetSeasonByIdProps): Promise<SeasonIdRow | null> {
   const rows = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
+
+  return rows[0] ?? null;
+}
+
+const SEASON_SUMMARY_COLUMNS = {
+  id: seasons.id,
+  name: seasons.name,
+  startsAt: seasons.startsAt,
+  endsAt: seasons.endsAt,
+};
+
+interface ListSeasonsProps {
+  db: Transaction | DbClient;
+  limit: number;
+  offset: number;
+}
+
+// Newest first. Seasons that were not scheduled yet have no startsAt and come before the others.
+export async function listSeasons({
+  db,
+  limit,
+  offset,
+}: ListSeasonsProps): Promise<SeasonSummaryRow[]> {
+  return db
+    .select(SEASON_SUMMARY_COLUMNS)
+    .from(seasons)
+    .orderBy(desc(seasons.startsAt), desc(seasons.createdAt), asc(seasons.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountSeasonsProps {
+  db: Transaction | DbClient;
+}
+
+export async function countSeasons({ db }: CountSeasonsProps): Promise<number> {
+  const [result] = await db.select({ total: count() }).from(seasons);
+
+  return result.total;
+}
+
+interface GetCurrentSeasonProps {
+  db: Transaction | DbClient;
+  now: Date;
+}
+
+// The season being played. Between two seasons it is the next one or, if it was not created yet,
+// the one that just ended.
+export async function getCurrentSeason({
+  db,
+  now,
+}: GetCurrentSeasonProps): Promise<SeasonSummaryRow | null> {
+  const rows = await db
+    .select(SEASON_SUMMARY_COLUMNS)
+    .from(seasons)
+    .where(isNotNull(seasons.startsAt))
+    .orderBy(
+      sql`case
+        when ${seasons.startsAt} > ${now} then 1
+        when ${seasons.endsAt} <= ${now} then 2
+        else 0
+      end`,
+      sql`abs(extract(epoch from ${seasons.startsAt} - ${now}::timestamptz))`
+    )
+    .limit(1);
 
   return rows[0] ?? null;
 }
@@ -223,7 +291,7 @@ export async function getSeasonStartsAtById({
 }
 
 interface GetSeasonCompetitionsBySeasonIdProps {
-  db: Transaction;
+  db: Transaction | DbClient;
   seasonId: string;
 }
 
@@ -235,9 +303,11 @@ export async function getSeasonCompetitionsBySeasonId({
     .select({
       id: competitions.id,
       type: competitions.type,
+      name: competitions.name,
     })
     .from(competitions)
-    .where(eq(competitions.seasonId, seasonId));
+    .where(eq(competitions.seasonId, seasonId))
+    .orderBy(asc(competitions.name));
 
   return seasonCompetitions;
 }

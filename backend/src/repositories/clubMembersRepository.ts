@@ -1,11 +1,14 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { clubMembers, type ClubMember } from "@/db/schema";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { clubMembers, players, type ClubMember, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
 export type PlayerClubMembershipRow = Pick<ClubMember, "clubId">;
 export type ClubMemberRoleRow = Pick<ClubMember, "clubId" | "playerId" | "role" | "leftAt">;
 export type ActivePresidentRow = Pick<ClubMember, "clubId" | "playerId">;
 export type ClubRoleValue = ClubMember["role"];
+export type ClubMemberPlayerRow = Pick<ClubMember, "role"> & {
+  player: Pick<Player, "id" | "name">;
+};
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -323,4 +326,52 @@ export async function markPlayerLeftClub({
     });
 
   return rows[0] ?? null;
+}
+
+interface CountActiveClubMembersProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+export async function countActiveClubMembers({
+  db,
+  clubId,
+}: CountActiveClubMembersProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(eq(clubMembers.clubId, clubId), isNull(clubMembers.leftAt), isNull(players.deletedAt))
+    );
+
+  return result.total;
+}
+
+interface ListActiveClubMembersByRolesProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMembersByRoles({
+  db,
+  clubId,
+  roles,
+}: ListActiveClubMembersByRolesProps): Promise<ClubMemberPlayerRow[]> {
+  return db
+    .select({
+      role: clubMembers.role,
+      player: { id: players.id, name: players.name },
+    })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
 }
