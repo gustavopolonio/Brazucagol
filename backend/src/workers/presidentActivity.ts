@@ -5,11 +5,10 @@ import {
   type ActivePresidentTenureRow,
 } from "@/repositories/clubMembersRepository";
 import { countFinishedRoundDaysSince } from "@/repositories/matchRepository";
-import { getLastPenaltyAttemptRoundDate } from "@/repositories/playerRoundStatsRepository";
 import { removeInactivePresident } from "@/services/clubPresidency";
+import { isPlayerInactiveForPresidency } from "@/services/presidentActivity";
 
-// Both limits are counted in days that had a round, not in calendar days.
-const PRESIDENT_INACTIVITY_LIMIT_ROUND_DAYS = 5;
+// Counted in days that had a round, not in calendar days.
 const PRESIDENT_APPOINTMENT_GRACE_ROUND_DAYS = 1;
 const INACTIVE_PRESIDENT_REASON = "inactive_president_no_penalty_attempt";
 
@@ -28,15 +27,9 @@ async function processPresidentActivity({
     return;
   }
 
-  const lastPenaltyAttemptRoundDate = await getLastPenaltyAttemptRoundDate({ db, playerId });
+  const isInactive = await isPlayerInactiveForPresidency({ db, playerId, playerCreatedAt });
 
-  // A player who never attempted a penalty is inactive since the player was created.
-  const roundDaysWithoutActivity = await countFinishedRoundDaysSince({
-    db,
-    sinceDate: lastPenaltyAttemptRoundDate ?? playerCreatedAt,
-  });
-
-  if (roundDaysWithoutActivity < PRESIDENT_INACTIVITY_LIMIT_ROUND_DAYS) {
+  if (!isInactive) {
     return;
   }
 
