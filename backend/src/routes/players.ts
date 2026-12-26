@@ -262,7 +262,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           where: and(eq(players.name, playerName), isNull(players.deletedAt)),
         }),
         db.query.clubs.findFirst({
-          where: eq(clubs.id, clubId),
+          where: and(eq(clubs.id, clubId), isNull(clubs.deletedAt)),
         }),
       ]);
 

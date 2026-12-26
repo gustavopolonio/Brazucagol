@@ -245,6 +245,7 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
         }
 
         if (
+          error.message === "Store item is not available in store." ||
           error.message === "Store item cannot be purchased with club coins." ||
           error.message === "Store item does not have a coin price." ||
           error.message === "Club does not have enough coins." ||
