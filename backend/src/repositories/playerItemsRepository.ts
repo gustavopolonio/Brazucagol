@@ -42,6 +42,7 @@ interface GetPlayerOwnedItemByTypeForUpdateProps {
   itemType: StoreItem["type"];
 }
 
+// Locks only the player's own row: the store item is shared by every player and must stay unlocked.
 export async function getPlayerOwnedItemByTypeForUpdate({
   db,
   playerId,
@@ -60,7 +61,7 @@ export async function getPlayerOwnedItemByTypeForUpdate({
       and ${storeItems.type} = ${itemType}
       and ${playerItems.quantity} > 0
     limit 1
-    for update
+    for update of ${playerItems}
   `);
 
   return (result.rows[0] as PlayerOwnedItemByTypeForUpdateRow | undefined) ?? null;
