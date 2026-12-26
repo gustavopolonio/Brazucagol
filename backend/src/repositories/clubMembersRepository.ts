@@ -133,12 +133,13 @@ export async function getClubMembershipByPlayerAndClubForUpdate({
   db,
   playerId,
   clubId,
-}: GetClubMembershipByPlayerAndClubForUpdateProps): Promise<ClubMemberRoleRow | null> {
+}: GetClubMembershipByPlayerAndClubForUpdateProps): Promise<ActiveClubMembershipRow | null> {
   const result = await db.execute(sql`
     select
       ${clubMembers.clubId} as "clubId",
       ${clubMembers.playerId} as "playerId",
       ${clubMembers.role} as "role",
+      ${clubMembers.nextClubId} as "nextClubId",
       ${clubMembers.leftAt} as "leftAt"
     from ${clubMembers}
     where ${clubMembers.clubId} = ${clubId}
@@ -148,7 +149,7 @@ export async function getClubMembershipByPlayerAndClubForUpdate({
     for update
   `);
 
-  return (result.rows[0] as ClubMemberRoleRow | undefined) ?? null;
+  return (result.rows[0] as ActiveClubMembershipRow | undefined) ?? null;
 }
 
 interface GetActivePresidentByClubIdForUpdateProps {
