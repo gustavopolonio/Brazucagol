@@ -48,9 +48,8 @@ export const LEAGUE_PRIZES: Record<number, ClubPrizeByPlacement> = {
   },
 };
 
-// Cup name -> placement (1 = champion, 2 = finalist) -> prize. Cups not listed here pay no prize.
-// TODO: 3rd place is not paid yet. The cups have no third-place match, so there is no rule to
-// decide who finished 3rd.
+// Cup name -> placement (1 = champion, 2 = finalist, 3 = winner of the third-place match) -> prize.
+// Cups not listed here pay no prize.
 export const CUP_PRIZES: Record<string, ClubPrizeByPlacement> = {
   [COPA_DO_BRASIL_NAME]: {
     1: { vipQuantity: 35, coins: 120000 },

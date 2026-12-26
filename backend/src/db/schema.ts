@@ -656,6 +656,9 @@ export const matches = pgTable(
     homeFromMatchId: uuid("home_from_match_id"), // Cup only (bracket)
     awayFromMatchId: uuid("away_from_match_id"), // Cup only (bracket)
 
+    // Cup only. The match between the two semifinal losers, stored in the cup round of the final
+    isThirdPlace: boolean("is_third_place").default(false).notNull(),
+
     winnerClubId: uuid("winner_club_id").references(() => clubs.id),
 
     type: matchTypeEnum("type").notNull(),
@@ -675,6 +678,9 @@ export const matches = pgTable(
       columns: [table.awayFromMatchId],
       foreignColumns: [table.id],
     }),
+    uniqueIndex("matches_competition_third_place_unique")
+      .on(table.competitionId)
+      .where(sql`${table.isThirdPlace}`),
   ]
 );
 

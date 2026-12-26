@@ -11,7 +11,7 @@ import { db, type Transaction } from "@/lib/drizzle";
 import { upsertClubItemQuantityIncrease } from "@/repositories/clubItemsRepository";
 import { listActiveClubMembersByRoles } from "@/repositories/clubMembersRepository";
 import { incrementClubCoins } from "@/repositories/clubRepository";
-import { listFinishedCupFinals, type FinishedCupFinalRow } from "@/repositories/cupRepository";
+import { listFinishedCups, type FinishedCupRow } from "@/repositories/cupRepository";
 import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
 import { type FinalizableMatch } from "@/repositories/matchFinalizationRepository";
 import { hasRewardPayout, tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
@@ -192,9 +192,9 @@ async function listLeaguePrizePayouts({
   return payouts;
 }
 
-// 3rd place is left out on purpose, see CUP_PRIZES.
-function buildCupPrizePayouts(cupFinal: FinishedCupFinalRow): ClubPrizePayout[] {
-  const { competitionId, cupName, clubHomeId, clubAwayId, winnerClubId } = cupFinal;
+function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
+  const { competitionId, cupName, clubHomeId, clubAwayId, winnerClubId, thirdPlaceClubId } =
+    finishedCup;
   const prizeByPlacement = CUP_PRIZES[cupName];
 
   if (!prizeByPlacement) {
@@ -203,7 +203,13 @@ function buildCupPrizePayouts(cupFinal: FinishedCupFinalRow): ClubPrizePayout[] 
 
   const finalistClubId = winnerClubId === clubHomeId ? clubAwayId : clubHomeId;
 
-  return [winnerClubId, finalistClubId].map((clubId, index) => {
+  const clubIdsByPlacement = [winnerClubId, finalistClubId];
+
+  if (thirdPlaceClubId) {
+    clubIdsByPlacement.push(thirdPlaceClubId);
+  }
+
+  return clubIdsByPlacement.map((clubId, index) => {
     const placement = index + 1;
 
     return {
@@ -238,12 +244,12 @@ export async function processLeaguePrizes(seasonId: string): Promise<ProcessClub
 }
 
 export async function processCupPrizes(
-  cupFinal: FinishedCupFinalRow
+  finishedCup: FinishedCupRow
 ): Promise<ProcessClubPrizesResult> {
-  const paidPrizes = await payClubPrizes(buildCupPrizePayouts(cupFinal));
+  const paidPrizes = await payClubPrizes(buildCupPrizePayouts(finishedCup));
 
   console.log(
-    `[club_prize] processed cup competitionId=${cupFinal.competitionId} paidPrizesCount=${paidPrizes.length}`
+    `[club_prize] processed cup competitionId=${finishedCup.competitionId} paidPrizesCount=${paidPrizes.length}`
   );
 
   return { paidPrizesCount: paidPrizes.length, isPaid: true };
@@ -259,10 +265,10 @@ export async function areSeasonClubPrizesPaid({
   db,
   seasonId,
 }: AreSeasonClubPrizesPaidProps): Promise<boolean> {
-  const cupFinals = await listFinishedCupFinals({ db, seasonId });
+  const finishedCups = await listFinishedCups({ db, seasonId });
   const payouts = [
     ...(await listLeaguePrizePayouts({ db, seasonId })),
-    ...cupFinals.flatMap(buildCupPrizePayouts),
+    ...finishedCups.flatMap(buildCupPrizePayouts),
   ];
 
   for (const { type, periodKey } of payouts) {
