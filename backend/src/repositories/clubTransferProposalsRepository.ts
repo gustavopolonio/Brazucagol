@@ -166,6 +166,32 @@ export async function createClubTransferProposal({
   return rows[0];
 }
 
+interface HasPendingClubTransferProposalProps {
+  db: Transaction;
+  proposerClubId: string;
+  targetPlayerId: string;
+}
+
+export async function hasPendingClubTransferProposal({
+  db,
+  proposerClubId,
+  targetPlayerId,
+}: HasPendingClubTransferProposalProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: clubTransferProposals.id })
+    .from(clubTransferProposals)
+    .where(
+      and(
+        eq(clubTransferProposals.proposerClubId, proposerClubId),
+        eq(clubTransferProposals.targetPlayerId, targetPlayerId),
+        eq(clubTransferProposals.status, "pending")
+      )
+    )
+    .limit(1);
+
+  return rows.length > 0;
+}
+
 interface GetClubTransferProposalByIdForUpdateProps {
   db: Transaction;
   proposalId: string;
@@ -238,6 +264,7 @@ export async function listPendingClubTransferProposalsByTargetPlayerIdForUpdate(
 }: ListPendingClubTransferProposalsByTargetPlayerIdForUpdateProps): Promise<
   ClubTransferProposalRow[]
 > {
+  // Fixed club order: callers refund in this order, so concurrent refunds cannot deadlock.
   const result = await db.execute(sql`
     select
       ${clubTransferProposals.id} as "id",
@@ -254,7 +281,7 @@ export async function listPendingClubTransferProposalsByTargetPlayerIdForUpdate(
     where ${clubTransferProposals.targetPlayerId} = ${targetPlayerId}
       and ${clubTransferProposals.status} = 'pending'
       and ${clubTransferProposals.resolvedAt} is null
-    order by ${clubTransferProposals.createdAt} desc, ${clubTransferProposals.id} desc
+    order by ${clubTransferProposals.proposerClubId}, ${clubTransferProposals.id}
     for update
   `);
 

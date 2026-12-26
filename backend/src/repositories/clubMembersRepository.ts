@@ -1,9 +1,10 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { clubMembers, type ClubMember } from "@/db/schema";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { clubMembers, matches, players, type ClubMember } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
 export type PlayerClubMembershipRow = Pick<ClubMember, "clubId">;
 export type ClubMemberRoleRow = Pick<ClubMember, "clubId" | "playerId" | "role" | "leftAt">;
+export type ActiveClubMembershipRow = ClubMemberRoleRow & Pick<ClubMember, "nextClubId">;
 export type ActivePresidentRow = Pick<ClubMember, "clubId" | "playerId">;
 export type ClubRoleValue = ClubMember["role"];
 
@@ -37,12 +38,13 @@ interface GetPlayerActiveClubMembershipForUpdateProps {
 export async function getPlayerActiveClubMembershipForUpdate({
   db,
   playerId,
-}: GetPlayerActiveClubMembershipForUpdateProps): Promise<ClubMemberRoleRow | null> {
+}: GetPlayerActiveClubMembershipForUpdateProps): Promise<ActiveClubMembershipRow | null> {
   const result = await db.execute(sql`
     select
       ${clubMembers.clubId} as "clubId",
       ${clubMembers.playerId} as "playerId",
       ${clubMembers.role} as "role",
+      ${clubMembers.nextClubId} as "nextClubId",
       ${clubMembers.leftAt} as "leftAt"
     from ${clubMembers}
     where ${clubMembers.playerId} = ${playerId}
@@ -51,7 +53,25 @@ export async function getPlayerActiveClubMembershipForUpdate({
     for update
   `);
 
-  return (result.rows[0] as ClubMemberRoleRow | undefined) ?? null;
+  return (result.rows[0] as ActiveClubMembershipRow | undefined) ?? null;
+}
+
+interface LockActiveClubMembershipsByPlayerIdsProps {
+  db: Transaction;
+  playerIds: string[];
+}
+
+// Locks in a fixed order, so two transactions over the same players cannot deadlock.
+export async function lockActiveClubMembershipsByPlayerIds({
+  db,
+  playerIds,
+}: LockActiveClubMembershipsByPlayerIdsProps): Promise<void> {
+  await db
+    .select({ id: clubMembers.id })
+    .from(clubMembers)
+    .where(and(inArray(clubMembers.playerId, playerIds), isNull(clubMembers.leftAt)))
+    .orderBy(asc(clubMembers.playerId))
+    .for("update");
 }
 
 interface LockActiveClubMembersByClubIdProps {
@@ -323,4 +343,95 @@ export async function markPlayerLeftClub({
     });
 
   return rows[0] ?? null;
+}
+
+interface ListActiveClubMemberPlayerIdsByRolesProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMemberPlayerIdsByRoles({
+  db,
+  clubId,
+  roles,
+}: ListActiveClubMemberPlayerIdsByRolesProps): Promise<string[]> {
+  const rows = await db
+    .select({ playerId: clubMembers.playerId })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
+
+  return rows.map((row) => row.playerId);
+}
+
+interface ScheduleClubMemberTransferProps {
+  db: Transaction;
+  playerId: string;
+  clubId: string;
+  nextClubId: string;
+}
+
+export async function scheduleClubMemberTransfer({
+  db,
+  playerId,
+  clubId,
+  nextClubId,
+}: ScheduleClubMemberTransferProps): Promise<boolean> {
+  const rows = await db
+    .update(clubMembers)
+    .set({ nextClubId })
+    .where(
+      and(
+        eq(clubMembers.playerId, playerId),
+        eq(clubMembers.clubId, clubId),
+        isNull(clubMembers.nextClubId),
+        isNull(clubMembers.leftAt)
+      )
+    )
+    .returning({ playerId: clubMembers.playerId });
+
+  return rows.length > 0;
+}
+
+interface ListPlayerIdsWithDueClubTransferProps {
+  db: Transaction | DbClient;
+}
+
+// A scheduled transfer is due once the current club has no match in progress.
+export async function listPlayerIdsWithDueClubTransfer({
+  db,
+}: ListPlayerIdsWithDueClubTransferProps): Promise<string[]> {
+  const rows = await db
+    .select({ playerId: clubMembers.playerId })
+    .from(clubMembers)
+    .where(
+      and(
+        isNull(clubMembers.leftAt),
+        isNotNull(clubMembers.nextClubId),
+        notExists(
+          db
+            .select({ id: matches.id })
+            .from(matches)
+            .where(
+              and(
+                eq(matches.status, "in_progress"),
+                or(
+                  eq(matches.clubHomeId, clubMembers.clubId),
+                  eq(matches.clubAwayId, clubMembers.clubId)
+                )
+              )
+            )
+        )
+      )
+    );
+
+  return rows.map((row) => row.playerId);
 }

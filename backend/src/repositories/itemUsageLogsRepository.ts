@@ -24,3 +24,27 @@ export async function insertPlayerItemUsageLog({
     reason,
   });
 }
+
+interface InsertClubItemUsageLogProps {
+  db: Transaction;
+  itemId: string;
+  clubId: string;
+  quantityUsed: number;
+  reason: string;
+}
+
+export async function insertClubItemUsageLog({
+  db,
+  itemId,
+  clubId,
+  quantityUsed,
+  reason,
+}: InsertClubItemUsageLogProps): Promise<void> {
+  await db.insert(itemUsageLogs).values({
+    itemId,
+    playerId: null,
+    clubId,
+    quantityUsed,
+    reason,
+  });
+}

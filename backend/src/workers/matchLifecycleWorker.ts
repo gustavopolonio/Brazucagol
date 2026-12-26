@@ -16,6 +16,7 @@ import {
   buildLeagueRoundId,
   checkRoundSeasonRecordForRoundId,
 } from "@/services/leaderboardService";
+import { applyScheduledClubTransfers } from "@/services/clubMembershipTransfer";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
 
 const ROUND_REWARD_PROCESSED_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -183,6 +184,9 @@ export async function runMatchLifecycleWorkerOnce() {
     await checkRoundSeasonRecords(finishedRound.roundDate);
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
+
+  // Between rounds: players transferred mid-round join the new club before the next round starts.
+  await applyScheduledClubTransfers();
 
   await startDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
 }

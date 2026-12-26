@@ -120,3 +120,38 @@ export async function setClubItemQuantity({
 
   return rows[0] ?? null;
 }
+
+interface DecrementClubItemQuantityProps {
+  db: Transaction;
+  clubId: string;
+  itemId: string;
+  quantityToDecrease: number;
+}
+
+export async function decrementClubItemQuantity({
+  db,
+  clubId,
+  itemId,
+  quantityToDecrease,
+}: DecrementClubItemQuantityProps): Promise<ClubItemQuantityRow | null> {
+  const rows = await db
+    .update(clubItems)
+    .set({
+      quantity: sql<number>`${clubItems.quantity} - ${quantityToDecrease}`,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(clubItems.clubId, clubId),
+        eq(clubItems.itemId, itemId),
+        sql`${clubItems.quantity} >= ${quantityToDecrease}`
+      )
+    )
+    .returning({
+      clubId: clubItems.clubId,
+      itemId: clubItems.itemId,
+      quantity: clubItems.quantity,
+    });
+
+  return rows[0] ?? null;
+}

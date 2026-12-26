@@ -1,21 +1,15 @@
 import { db } from "@/lib/drizzle";
-import {
-  createClubMembership,
-  getPlayerActiveClubMembershipForUpdate,
-  markPlayerLeftClub,
-} from "@/repositories/clubMembersRepository";
-import {
-  listPendingClubTransferProposalsByTargetPlayerIdForUpdate,
-  resolveClubTransferProposal,
-} from "@/repositories/clubTransferProposalsRepository";
+import { getPlayerActiveClubMembershipForUpdate } from "@/repositories/clubMembersRepository";
+import { listPendingClubTransferProposalsByTargetPlayerIdForUpdate } from "@/repositories/clubTransferProposalsRepository";
 import { getClubByIdForUpdate } from "@/repositories/clubRepository";
 import {
   decrementPlayerItemQuantity,
   getPlayerOwnedItemByTypeForUpdate,
-  upsertPlayerItemQuantityIncrease,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
-import { createAndDeliverNotification } from "@/services/notification";
+import { notifyClubLeaders } from "@/services/clubLeaderNotification";
+import { lockClubRoundInProgress, transferPlayerToClub } from "@/services/clubMembershipTransfer";
+import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
 
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
 
@@ -28,6 +22,7 @@ type PlayerTransferResult = {
   playerId: string;
   previousClubId: string;
   destinationClubId: string;
+  takesEffectNextRound: boolean;
 };
 
 export async function useTransferPassToJoinClub({
@@ -67,6 +62,16 @@ export async function useTransferPassToJoinClub({
       throw new Error("Player already belongs to destination club.");
     }
 
+    if (playerClubMembership.nextClubId) {
+      throw new Error("Player already has a scheduled transfer.");
+    }
+
+    // Locked before the destination club, in the same order as the round finish (match, then club).
+    const takesEffectNextRound = await lockClubRoundInProgress({
+      db: transaction,
+      clubId: playerClubMembership.clubId,
+    });
+
     const destinationClub = await getClubByIdForUpdate({
       db: transaction,
       clubId: destinationClubId,
@@ -94,74 +99,56 @@ export async function useTransferPassToJoinClub({
     }
 
     const currentDate = new Date();
-    const removedClubMembership = await markPlayerLeftClub({
+    await transferPlayerToClub({
       db: transaction,
       playerId: player.id,
-      clubId: playerClubMembership.clubId,
-      leftAt: currentDate,
-    });
-
-    if (!removedClubMembership) {
-      throw new Error("Unable to leave current club.");
-    }
-
-    await createClubMembership({
-      db: transaction,
-      playerId: player.id,
-      clubId: destinationClubId,
-      role: "player",
+      currentClubId: playerClubMembership.clubId,
+      destinationClubId,
+      takesEffectNextRound,
+      currentDate,
     });
 
     const deniedPendingProposals: Array<{
       proposalId: string;
-      actorPlayerId: string;
+      proposerClubId: string;
       transferPassItemId: string;
     }> = [];
 
     for (const pendingProposal of lockedPendingTransferProposals) {
-      await upsertPlayerItemQuantityIncrease({
+      await resolveTransferProposalWithRefund({
         db: transaction,
-        playerId: pendingProposal.actorPlayerId,
-        itemId: pendingProposal.transferPassItemId,
-        quantityToIncrease: 1,
-      });
-
-      const deniedProposal = await resolveClubTransferProposal({
-        db: transaction,
-        proposalId: pendingProposal.id,
+        proposal: pendingProposal,
         status: "denied",
         resolvedAt: currentDate,
       });
 
-      if (!deniedProposal) {
-        throw new Error("Unable to resolve competing transfer proposal as denied.");
-      }
-
       deniedPendingProposals.push({
         proposalId: pendingProposal.id,
-        actorPlayerId: pendingProposal.actorPlayerId,
+        proposerClubId: pendingProposal.proposerClubId,
         transferPassItemId: pendingProposal.transferPassItemId,
       });
     }
 
     console.log(
-      `[player_transfer] use_transfer_pass_to_join_club playerId=${player.id} previousClubId=${playerClubMembership.clubId} destinationClubId=${destinationClubId} transferPassItemId=${transferPassItem.itemId} deniedPendingProposalsCount=${deniedPendingProposals.length}`
+      `[player_transfer] use_transfer_pass_to_join_club playerId=${player.id} previousClubId=${playerClubMembership.clubId} destinationClubId=${destinationClubId} transferPassItemId=${transferPassItem.itemId} takesEffectNextRound=${takesEffectNextRound} deniedPendingProposalsCount=${deniedPendingProposals.length}`
     );
 
     return {
       playerId: player.id,
       previousClubId: playerClubMembership.clubId,
       destinationClubId,
+      takesEffectNextRound,
       deniedPendingProposals,
     };
   });
 
   await Promise.all(
     transactionResult.deniedPendingProposals.flatMap((deniedProposal) => [
-      createAndDeliverNotification({
-        playerId: deniedProposal.actorPlayerId,
+      notifyClubLeaders({
+        clubId: deniedProposal.proposerClubId,
         type: "transfer_pass_received",
         payload: {
+          clubId: deniedProposal.proposerClubId,
           itemId: deniedProposal.transferPassItemId,
           quantity: 1,
           reason: "transfer_proposal_denied_target_self_transferred",
@@ -169,8 +156,8 @@ export async function useTransferPassToJoinClub({
           destinationClubId: transactionResult.destinationClubId,
         },
       }),
-      createAndDeliverNotification({
-        playerId: deniedProposal.actorPlayerId,
+      notifyClubLeaders({
+        clubId: deniedProposal.proposerClubId,
         type: "transfer_proposal_denied",
         payload: {
           proposalId: deniedProposal.proposalId,
@@ -186,5 +173,6 @@ export async function useTransferPassToJoinClub({
     playerId: transactionResult.playerId,
     previousClubId: transactionResult.previousClubId,
     destinationClubId: transactionResult.destinationClubId,
+    takesEffectNextRound: transactionResult.takesEffectNextRound,
   };
 }

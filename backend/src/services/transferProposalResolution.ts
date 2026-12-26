@@ -1,6 +1,10 @@
 import { db } from "@/lib/drizzle";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
-import { acceptTransferProposal, denyTransferProposal } from "@/services/clubTransfer";
+import {
+  acceptTransferProposal,
+  cancelTransferProposal,
+  denyTransferProposal,
+} from "@/services/clubTransfer";
 
 export interface AcceptTransferProposalForUserParams {
   userId: string;
@@ -47,5 +51,29 @@ export async function denyTransferProposalForUser({
   return denyTransferProposal({
     proposalId,
     targetPlayerId: player.id,
+  });
+}
+
+export interface CancelTransferProposalForUserParams {
+  userId: string;
+  proposalId: string;
+}
+
+export async function cancelTransferProposalForUser({
+  userId,
+  proposalId,
+}: CancelTransferProposalForUserParams) {
+  const actorPlayer = await getPlayerIdByUserId({
+    db,
+    userId,
+  });
+
+  if (!actorPlayer) {
+    throw new Error("Actor player not found.");
+  }
+
+  return cancelTransferProposal({
+    proposalId,
+    actorPlayerId: actorPlayer.id,
   });
 }

@@ -47,6 +47,7 @@ export const clubTransferProposalStatusEnum = pgEnum("club_transfer_proposal_sta
   "accepted",
   "denied",
   "expired",
+  "cancelled",
 ]);
 export const notificationTypeEnum = pgEnum("notification_type", [
   "vip_received",
@@ -590,6 +591,9 @@ export const clubTransferProposals = pgTable(
       "club_transfer_proposals_player_distinct_check",
       sql`${table.actorPlayerId} <> ${table.targetPlayerId}`
     ),
+    uniqueIndex("club_transfer_proposals_pending_unique")
+      .on(table.proposerClubId, table.targetPlayerId)
+      .where(sql`${table.status} = 'pending'`),
   ]
 );
 
@@ -668,6 +672,7 @@ export const clubMembers = pgTable(
       .notNull()
       .references(() => clubs.id, { onDelete: "cascade" }),
     role: clubRoleEnum("role").default("player").notNull(),
+    nextClubId: uuid("next_club_id").references(() => clubs.id, { onDelete: "set null" }), // Transfer waiting for the current round to end
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
