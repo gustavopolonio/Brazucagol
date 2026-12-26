@@ -57,6 +57,10 @@ async function requestMatchScoreBroadcast(matchId: string): Promise<void> {
 export function startMatchScoreSubscriber() {
   const subscriber = redisClient.duplicate();
 
+  subscriber.on("error", (error) => {
+    console.error("Match score subscriber Redis connection error", error);
+  });
+
   subscriber.on("message", (channel, message) => {
     if (channel !== MATCH_SCORE_UPDATED_CHANNEL) return;
 

@@ -29,7 +29,10 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
   }
 
   socket.join(`player:${playerId}`);
-  await Promise.all([handleGameplaySocketConnected(playerId), syncPlayerClubRoom(playerId)]);
+  // Not awaited: the gameplay handlers are registered after this function, and events that arrive
+  // before that are lost. They do wait for the presence, which creates the cooldowns.
+  void syncPlayerClubRoom(playerId);
+  await handleGameplaySocketConnected(playerId);
 }
 
 export function handleSocketDisconnected(socket: Socket): void {
