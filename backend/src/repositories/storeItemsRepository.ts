@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { storeItems, type StoreItem } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -98,4 +98,26 @@ export async function listStoreItemsByIds({
     })
     .from(storeItems)
     .where(inArray(storeItems.id, storeItemIds));
+}
+
+interface ListAvailableStoreItemsProps {
+  db: Transaction | DbClient;
+}
+
+export async function listAvailableStoreItems({
+  db,
+}: ListAvailableStoreItemsProps): Promise<Omit<StoreItemEconomyRow, "isAvailableInStore">[]> {
+  return db
+    .select({
+      id: storeItems.id,
+      name: storeItems.name,
+      type: storeItems.type,
+      durationSeconds: storeItems.durationSeconds,
+      pricingType: storeItems.pricingType,
+      coinPriceCents: storeItems.coinPriceCents,
+      realMoneyPriceCents: storeItems.realMoneyPriceCents,
+    })
+    .from(storeItems)
+    .where(eq(storeItems.isAvailableInStore, true))
+    .orderBy(asc(storeItems.type), asc(storeItems.durationSeconds), asc(storeItems.name));
 }

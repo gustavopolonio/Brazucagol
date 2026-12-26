@@ -11,12 +11,17 @@ import {
   markAllLoggedPlayerNotificationsAsRead,
   markLoggedPlayerNotificationAsRead,
 } from "@/services/playerNotifications";
+import { getLoggedPlayerProfile } from "@/services/playerProfile";
 import { getLoggedPlayerPurchaseHistory } from "@/services/playerPurchaseHistory";
 import { createLoggedPlayerRealMoneyPurchase } from "@/services/playerRealMoneyPurchase";
 import { useTransferPassToJoinClub } from "@/services/playerTransfer";
-import { getLoggedPlayerPendingIncomingTransferProposals } from "@/services/playerTransferProposals";
+import {
+  getLoggedPlayerPendingIncomingTransferProposals,
+  getLoggedPlayerTransferProposalsPage,
+} from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
 import { canCreatePlayer } from "@/lib/authorization";
+import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
   fastify.get("/players", async (request, reply) => {
@@ -113,6 +118,45 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
 };
 
 export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
+  fastify.get("/players/me", async (request, reply) => {
+    const session = request.authSession!;
+
+    try {
+      const profile = await getLoggedPlayerProfile({
+        userId: session.user.id,
+      });
+
+      return reply.status(200).send(profile);
+    } catch (error) {
+      if (error instanceof Error && error.message === "Player not found.") {
+        return reply.status(404).send({ error: error.message });
+      }
+
+      throw error;
+    }
+  });
+
+  fastify.get("/players/me/transfer-proposals", async (request, reply) => {
+    const { page, limit } = paginationQuerySchema.parse(request.query);
+    const session = request.authSession!;
+
+    try {
+      const proposalsPage = await getLoggedPlayerTransferProposalsPage({
+        userId: session.user.id,
+        page,
+        limit,
+      });
+
+      return reply.status(200).send(proposalsPage);
+    } catch (error) {
+      if (error instanceof Error && error.message === "Player not found.") {
+        return reply.status(404).send({ error: error.message });
+      }
+
+      throw error;
+    }
+  });
+
   fastify.get("/players/notifications", async (request, reply) => {
     const querySchema = z.object({
       limit: z.coerce.number().int().positive().max(100).default(50),

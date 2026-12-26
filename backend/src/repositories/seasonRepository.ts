@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, lte, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lte, lt, ne, or, sql } from "drizzle-orm";
 import {
   competitions,
   cupRounds,
@@ -49,6 +49,26 @@ export async function listEndedSeasons({ db, now }: ListEndedSeasonsProps): Prom
     .from(seasons)
     .where(and(isNotNull(seasons.endsAt), lte(seasons.endsAt, now)))
     .orderBy(asc(seasons.endsAt));
+}
+
+interface GetLatestStartedSeasonProps {
+  db: Transaction | DbClient;
+  currentDate: Date;
+}
+
+// The season being played or, between two seasons, the one that just ended.
+export async function getLatestStartedSeason({
+  db,
+  currentDate,
+}: GetLatestStartedSeasonProps): Promise<SeasonIdRow | null> {
+  const rows = await db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(lte(seasons.startsAt, currentDate))
+    .orderBy(desc(seasons.startsAt))
+    .limit(1);
+
+  return rows[0] ?? null;
 }
 
 interface GetSeasonStartsAtByIdProps {

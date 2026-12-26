@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import {
+  clubs,
   clubTransferProposals,
+  type Club,
   type ClubTransferProposalStatus,
   type ClubTransferProposal,
 } from "@/db/schema";
@@ -88,6 +90,23 @@ export async function listExpiredPendingClubTransferProposals({
     .limit(limit);
 }
 
+interface PendingIncomingProposalsFilter {
+  targetPlayerId: string;
+  currentDate: Date;
+}
+
+function buildPendingIncomingProposalsFilter({
+  targetPlayerId,
+  currentDate,
+}: PendingIncomingProposalsFilter) {
+  return and(
+    eq(clubTransferProposals.targetPlayerId, targetPlayerId),
+    eq(clubTransferProposals.status, "pending"),
+    isNull(clubTransferProposals.resolvedAt),
+    gt(clubTransferProposals.expiresAt, currentDate)
+  );
+}
+
 export async function listPendingIncomingClubTransferProposalsByTargetPlayerId({
   db,
   targetPlayerId,
@@ -109,15 +128,66 @@ export async function listPendingIncomingClubTransferProposalsByTargetPlayerId({
       resolvedAt: clubTransferProposals.resolvedAt,
     })
     .from(clubTransferProposals)
-    .where(
-      and(
-        eq(clubTransferProposals.targetPlayerId, targetPlayerId),
-        eq(clubTransferProposals.status, "pending"),
-        isNull(clubTransferProposals.resolvedAt),
-        gt(clubTransferProposals.expiresAt, currentDate)
-      )
-    )
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }))
     .orderBy(desc(clubTransferProposals.createdAt), desc(clubTransferProposals.id));
+}
+
+export type IncomingClubTransferProposalRow = Pick<
+  ClubTransferProposal,
+  "id" | "createdAt" | "expiresAt"
+> & {
+  proposerClub: Pick<Club, "id" | "name" | "logoUrl">;
+};
+
+interface ListPendingIncomingClubTransferProposalsWithClubProps {
+  db: Transaction | DbClient;
+  targetPlayerId: string;
+  currentDate: Date;
+  limit: number;
+  offset: number;
+}
+
+export async function listPendingIncomingClubTransferProposalsWithClub({
+  db,
+  targetPlayerId,
+  currentDate,
+  limit,
+  offset,
+}: ListPendingIncomingClubTransferProposalsWithClubProps): Promise<
+  IncomingClubTransferProposalRow[]
+> {
+  return db
+    .select({
+      id: clubTransferProposals.id,
+      createdAt: clubTransferProposals.createdAt,
+      expiresAt: clubTransferProposals.expiresAt,
+      proposerClub: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+    })
+    .from(clubTransferProposals)
+    .innerJoin(clubs, eq(clubTransferProposals.proposerClubId, clubs.id))
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }))
+    .orderBy(desc(clubTransferProposals.createdAt), desc(clubTransferProposals.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountPendingIncomingClubTransferProposalsProps {
+  db: Transaction | DbClient;
+  targetPlayerId: string;
+  currentDate: Date;
+}
+
+export async function countPendingIncomingClubTransferProposals({
+  db,
+  targetPlayerId,
+  currentDate,
+}: CountPendingIncomingClubTransferProposalsProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubTransferProposals)
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }));
+
+  return result.total;
 }
 
 interface CreateClubTransferProposalProps {
