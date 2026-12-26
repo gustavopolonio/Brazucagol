@@ -1,17 +1,22 @@
 import { Socket } from "socket.io";
 import {
+  endGameplayOnLogout,
   handleGameplaySocketConnected,
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
 import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
 
-export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
-  console.log("🔐 Socket auth payload:", socket.handshake.auth);
-
-  const playerId = await resolvePlayerIdFromSocketHandshake({
+function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
+  return resolvePlayerIdFromSocketHandshake({
     requestHeaders: socket.handshake.headers,
     fallbackToken: socket.handshake.auth?.token,
   });
+}
+
+export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
+  console.log("🔐 Socket auth payload:", socket.handshake.auth);
+
+  const playerId = await resolveSocketPlayerId(socket);
 
   if (!playerId) {
     socket.disconnect();
@@ -31,6 +36,12 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
 
   socket.join(`player:${playerId}`);
   await handleGameplaySocketConnected(playerId);
+
+  // A logout during the steps above may have missed this socket (not in the room yet) or cleared the
+  // presence before it was started. The session is already deleted in both cases, so check it again.
+  if (!(await resolveSocketPlayerId(socket))) {
+    await endGameplayOnLogout(playerId);
+  }
 }
 
 export function handleSocketDisconnected(socket: Socket): void {

@@ -17,6 +17,9 @@ const envSchema = z.object({
 
   // Auth
   BETTER_AUTH_SECRET: z.string(),
+  // Public origin of this API. Required in production (checked below): with https, Better Auth sets the
+  // session cookie as `Secure` and with the `__Secure-` prefix.
+  BETTER_AUTH_URL: z.url().optional(),
 
   // Google
   GOOGLE_CLIENT_ID: z.string(),
@@ -54,7 +57,12 @@ const envSchema = z.object({
   GOAL_PROBABILITY_TRAIL: z.coerce.number().min(0).max(1),
 });
 
-const _env = envSchema.safeParse(process.env);
+const _env = envSchema
+  .refine(({ NODE_ENV, BETTER_AUTH_URL }) => NODE_ENV !== "production" || BETTER_AUTH_URL, {
+    path: ["BETTER_AUTH_URL"],
+    message: "Required when NODE_ENV is production",
+  })
+  .safeParse(process.env);
 
 if (!_env.success) {
   console.error("Invalid environment variables", _env.error.format());
