@@ -379,6 +379,7 @@ interface ScheduleClubMemberTransferProps {
   nextClubId: string;
 }
 
+// A player who is leaving loses the club role right away, even though the move happens later.
 export async function scheduleClubMemberTransfer({
   db,
   playerId,
@@ -387,7 +388,7 @@ export async function scheduleClubMemberTransfer({
 }: ScheduleClubMemberTransferProps): Promise<boolean> {
   const rows = await db
     .update(clubMembers)
-    .set({ nextClubId })
+    .set({ nextClubId, role: "player" })
     .where(
       and(
         eq(clubMembers.playerId, playerId),

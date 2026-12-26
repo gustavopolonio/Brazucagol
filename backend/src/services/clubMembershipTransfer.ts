@@ -6,7 +6,9 @@ import {
   markPlayerLeftClub,
   scheduleClubMemberTransfer,
 } from "@/repositories/clubMembersRepository";
+import { getClubsByIds } from "@/repositories/clubRepository";
 import { getInProgressMatchByClubIdForUpdate } from "@/repositories/matchRepository";
+import { createAndDeliverNotification } from "@/services/notification";
 
 interface LockClubRoundInProgressProps {
   db: Transaction;
@@ -77,8 +79,14 @@ export async function transferPlayerToClub({
   });
 }
 
-async function applyScheduledClubTransfer(playerId: string): Promise<void> {
-  await db.transaction(async (transaction) => {
+type AppliedClubTransfer = {
+  playerId: string;
+  previousClubId: string;
+  newClubId: string;
+};
+
+async function applyScheduledClubTransfer(playerId: string): Promise<AppliedClubTransfer | null> {
+  return db.transaction(async (transaction) => {
     const clubMembership = await getPlayerActiveClubMembershipForUpdate({
       db: transaction,
       playerId,
@@ -86,7 +94,7 @@ async function applyScheduledClubTransfer(playerId: string): Promise<void> {
 
     if (!clubMembership?.nextClubId) {
       // Idempotency: another worker already applied this transfer.
-      return;
+      return null;
     }
 
     await transferPlayerToClub({
@@ -101,7 +109,37 @@ async function applyScheduledClubTransfer(playerId: string): Promise<void> {
     console.log(
       `[club_transfer] apply_scheduled_transfer playerId=${playerId} previousClubId=${clubMembership.clubId} newClubId=${clubMembership.nextClubId}`
     );
+
+    return {
+      playerId,
+      previousClubId: clubMembership.clubId,
+      newClubId: clubMembership.nextClubId,
+    };
   });
+}
+
+async function notifyAppliedClubTransfer({
+  playerId,
+  previousClubId,
+  newClubId,
+}: AppliedClubTransfer): Promise<void> {
+  try {
+    const [newClub] = await getClubsByIds([newClubId]);
+
+    await createAndDeliverNotification({
+      playerId,
+      type: "system",
+      payload: {
+        message: `You are now a player of ${newClub.name}.`,
+        previousClubId,
+        newClubId,
+        newClubName: newClub.name,
+      },
+    });
+  } catch (error) {
+    // The player already moved, so a failed notification must not count as a failed transfer.
+    console.error(`[club_transfer] transfer notification failed playerId=${playerId}`, error);
+  }
 }
 
 export async function applyScheduledClubTransfers(): Promise<void> {
@@ -109,7 +147,11 @@ export async function applyScheduledClubTransfers(): Promise<void> {
 
   for (const playerId of playerIds) {
     try {
-      await applyScheduledClubTransfer(playerId);
+      const appliedTransfer = await applyScheduledClubTransfer(playerId);
+
+      if (appliedTransfer) {
+        await notifyAppliedClubTransfer(appliedTransfer);
+      }
     } catch (error) {
       // One failed transfer must not stop the rounds; it is retried once the club is not playing.
       console.error(`[club_transfer] scheduled transfer failed playerId=${playerId}`, error);
