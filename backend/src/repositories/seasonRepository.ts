@@ -121,10 +121,18 @@ interface LockSeasonProps {
   seasonId: string;
 }
 
-// "for update" also conflicts with the foreign key lock taken when inserting a pause, so a concurrent
-// pause creation runs entirely before or after this transaction.
-export async function lockSeason({ db, seasonId }: LockSeasonProps): Promise<void> {
-  await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId)).for("update");
+// Returns the row as it is after waiting for the lock, so callers do not reschedule from a stale date.
+export async function lockSeason({
+  db,
+  seasonId,
+}: LockSeasonProps): Promise<SeasonStartsAtRow | null> {
+  const rows = await db
+    .select({ startsAt: seasons.startsAt })
+    .from(seasons)
+    .where(eq(seasons.id, seasonId))
+    .for("update");
+
+  return rows[0] ?? null;
 }
 
 interface LockSeasonPendingMatchesProps {

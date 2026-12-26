@@ -4,6 +4,7 @@ import {
   aggregatePlayerTotalStatsForMatch,
   applyLeagueStandingsForMatch,
   ensureCupWinnerPropagation,
+  lockNextCupMatches,
   lockRoundMatchesForFinalize,
   updateMatchWinner,
 } from "@/repositories/matchFinalizationRepository";
@@ -71,6 +72,8 @@ export async function finalizeRoundMatches({
   lockedMatches,
 }: FinalizeRoundMatchesProps) {
   const matchesToFinalize = lockedMatches ?? (await lockRoundMatchesForFinalize({ db, roundDate }));
+
+  await lockNextCupMatches({ db, matchIds: matchesToFinalize.map((match) => match.id) });
 
   for (const match of matchesToFinalize) {
     await finalizeMatch({ db, match });

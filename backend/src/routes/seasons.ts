@@ -3,8 +3,11 @@ import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { createSeason } from "@/services/season";
 import {
+  SeasonScheduleError,
   ensureSeasonPauseDeletionOnlyMovesPendingMatches,
   ensureSeasonPausesOnlyOnPendingMatches,
+  lockSeasonForReschedule,
+  reuseExistingPauseDates,
   scheduleSeasonMatches,
 } from "@/services/season/schedule";
 import { isFiniteNumber, sortByDateAsc, toRoundStartDate, toZonedDayKey } from "@/utils";
@@ -27,6 +30,11 @@ function findDuplicatePauseDays(pauses: Array<{ date: Date }>): string[] {
   }
 
   return Array.from(duplicates).sort();
+}
+
+// Database errors carry the SQL text, so only errors written for the client are sent to it.
+function getClientErrorMessage(error: unknown, fallbackMessage: string): string {
+  return error instanceof SeasonScheduleError ? error.message : fallbackMessage;
 }
 
 export async function seasonsRoutes(fastify: FastifyInstance) {
@@ -146,6 +154,12 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
 
     try {
       const result = await db.transaction(async (tx) => {
+        const lockedSeason = await lockSeasonForReschedule({ db: tx, seasonId });
+
+        if (!lockedSeason?.startsAt) {
+          throw new SeasonScheduleError("Season is missing startsAt. Schedule it first.");
+        }
+
         await ensureSeasonPausesOnlyOnPendingMatches({
           db: tx,
           seasonId,
@@ -153,10 +167,12 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
         });
 
         if (!dryRun) {
+          const existingPauses = await getSeasonPausesBySeasonId({ db: tx, seasonId });
+
           await createSeasonPauses({
             db: tx,
             seasonId,
-            pauses: pausesToCreate,
+            pauses: reuseExistingPauseDates({ pausesToCreate, existingPauses }),
           });
         }
 
@@ -184,7 +200,7 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
         return scheduleSeasonMatches({
           db: tx,
           seasonId,
-          seasonStartsAt: season.startsAt,
+          seasonStartsAt: lockedSeason.startsAt,
           pauses: pausesForSchedule,
           dryRun: dryRun,
           requireAllPendingMatches: false,
@@ -199,7 +215,7 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
     } catch (error) {
       request.log.error(error, "Failed to create season pauses");
       return reply.status(400).send({
-        error: error instanceof Error ? error.message : "Failed to create season pauses.",
+        error: getClientErrorMessage(error, "Failed to create season pauses."),
       });
     }
   });
@@ -224,9 +240,15 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
 
     try {
       const result = await db.transaction(async (tx) => {
+        const lockedSeason = await lockSeasonForReschedule({ db: tx, seasonId });
+
+        if (!lockedSeason?.startsAt) {
+          throw new SeasonScheduleError("Season is missing startsAt. Schedule it first.");
+        }
+
         const [deletedPause] = await deleteSeasonPauseById({ db: tx, seasonId, pauseId });
 
-        if (!deletedPause) throw new Error("Pause not found.");
+        if (!deletedPause) throw new SeasonScheduleError("Pause not found.");
 
         await ensureSeasonPauseDeletionOnlyMovesPendingMatches({
           db: tx,
@@ -239,7 +261,7 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
         return scheduleSeasonMatches({
           db: tx,
           seasonId,
-          seasonStartsAt: season.startsAt,
+          seasonStartsAt: lockedSeason.startsAt,
           pauses: pauses.map((pause) => ({ date: pause.date })),
           dryRun: false,
           requireAllPendingMatches: false,
@@ -253,7 +275,7 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
     } catch (error) {
       request.log.error(error, "Failed to delete season pause");
       return reply.status(400).send({
-        error: error instanceof Error ? error.message : "Failed to delete season pause.",
+        error: getClientErrorMessage(error, "Failed to delete season pause."),
       });
     }
   });
@@ -316,6 +338,7 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
     try {
       const seasonSchedule = await db.transaction(async (tx) => {
         if (!dryRun) {
+          await lockSeasonForReschedule({ db: tx, seasonId });
           await deleteSeasonPausesBySeasonId({ db: tx, seasonId }); // Deleting possible pauses already created for this season
 
           if (pauses.length !== 0) {
