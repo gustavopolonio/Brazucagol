@@ -194,6 +194,8 @@ export const seasons = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     // Set only on seasons created by the season rollover. Unique, so a season is rolled over once.
     previousSeasonId: uuid("previous_season_id"),
+    // Whole days without rounds between the end of this season and the start of the next one.
+    nextSeasonDelayDays: integer("next_season_delay_days").default(0).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -202,6 +204,7 @@ export const seasons = pgTable(
       foreignColumns: [table.id],
     }).onDelete("set null"),
     uniqueIndex("seasons_previous_season_unique").on(table.previousSeasonId),
+    check("seasons_next_season_delay_days_check", sql`${table.nextSeasonDelayDays} >= 0`),
   ]
 );
 

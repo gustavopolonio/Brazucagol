@@ -155,18 +155,33 @@ function buildNextSeasonDivisions(finalDivisionClubIds: string[][]) {
 
 interface GetNextSeasonStartProps {
   previousSeasonEndsAt: Date;
+  nextSeasonDelayDays: number;
   currentDate: Date;
 }
 
-// First round start after both the previous season end and now. Rounds dated in the past would be
-// started and finished right away by the lifecycle worker, without being played.
-function getNextSeasonStart({ previousSeasonEndsAt, currentDate }: GetNextSeasonStartProps): Date {
+// First round start after both the previous season end and now, and after the days without rounds
+// chosen by the admin. Rounds dated in the past would be started and finished right away by the
+// lifecycle worker, without being played.
+function getNextSeasonStart({
+  previousSeasonEndsAt,
+  nextSeasonDelayDays,
+  currentDate,
+}: GetNextSeasonStartProps): Date {
   const earliestDate = new Date(Math.max(previousSeasonEndsAt.getTime(), currentDate.getTime()));
   const roundStart = toRoundStartDate(earliestDate);
 
-  return roundStart > earliestDate
-    ? roundStart
-    : addDaysKeepingRoundStart({ date: earliestDate, daysToAdd: 1 });
+  const nextRoundStart =
+    roundStart > earliestDate
+      ? roundStart
+      : addDaysKeepingRoundStart({ date: earliestDate, daysToAdd: 1 });
+
+  // A season ends on the day after its last round, which is already the first day without rounds.
+  const delayedRoundStart = addDaysKeepingRoundStart({
+    date: previousSeasonEndsAt,
+    daysToAdd: nextSeasonDelayDays,
+  });
+
+  return delayedRoundStart > nextRoundStart ? delayedRoundStart : nextRoundStart;
 }
 
 interface RolloverSeasonOptions {
@@ -266,6 +281,7 @@ export async function rolloverSeason(
 
     const nextSeasonStartsAt = getNextSeasonStart({
       previousSeasonEndsAt: previousSeason.endsAt,
+      nextSeasonDelayDays: previousSeason.nextSeasonDelayDays,
       currentDate,
     });
 

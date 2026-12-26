@@ -375,6 +375,20 @@ export async function updateSeasonScheduleDates({
   await db.update(seasons).set({ startsAt, endsAt }).where(eq(seasons.id, seasonId));
 }
 
+interface UpdateSeasonNextSeasonDelayDaysProps {
+  db: Transaction;
+  seasonId: string;
+  nextSeasonDelayDays: number;
+}
+
+export async function updateSeasonNextSeasonDelayDays({
+  db,
+  seasonId,
+  nextSeasonDelayDays,
+}: UpdateSeasonNextSeasonDelayDaysProps): Promise<void> {
+  await db.update(seasons).set({ nextSeasonDelayDays }).where(eq(seasons.id, seasonId));
+}
+
 interface UpdatePendingLeagueMatchesDateProps {
   db: Transaction;
   competitionId: string;
