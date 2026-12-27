@@ -1,3 +1,12 @@
+import {
+  addBrasiliaDays,
+  brasiliaTimeLabel,
+  createBrasiliaDate,
+  formatBrasiliaTime,
+  getBrasiliaDateParts,
+  toBrasiliaRoundStart,
+} from "@/lib/brasiliaTime";
+
 export type ClubDefinition = {
   name: string;
   shortName: string;
@@ -159,11 +168,10 @@ const competitionDefinitions: CompetitionDefinition[] = [
 ];
 
 export function getCurrentRoundStart(referenceDate: Date) {
-  const roundStart = new Date(referenceDate);
-  roundStart.setHours(19, 0, 0, 0);
+  const roundStart = toBrasiliaRoundStart(referenceDate);
 
   if (referenceDate.getTime() < roundStart.getTime()) {
-    roundStart.setDate(roundStart.getDate() - 1);
+    return addBrasiliaDays(roundStart, -1);
   }
 
   return roundStart;
@@ -178,8 +186,8 @@ export function buildRoundsTimeline(
   const rounds: RoundSchedule[] = [];
 
   for (let roundOffset = -pastRoundCount; roundOffset <= futureRoundCount; roundOffset += 1) {
-    const roundStart = addDays(currentRoundStart, roundOffset);
-    const roundEnd = addDays(roundStart, 1);
+    const roundStart = addBrasiliaDays(currentRoundStart, roundOffset);
+    const roundEnd = addBrasiliaDays(roundStart, 1);
     const globalRoundNumber = pastRoundCount + roundOffset + 1;
     const activeCompetitions = getCompetitionIdsForRound(globalRoundNumber)
       .map((competitionId) =>
@@ -346,21 +354,8 @@ function getMinuteLabel(referenceDate: Date, roundStart: Date, roundEnd: Date, m
   return `Janela em andamento · ${Math.max(0, elapsedHours)}h / 24h`;
 }
 
-function addDays(referenceDate: Date, dayCount: number) {
-  const nextDate = new Date(referenceDate);
-  nextDate.setDate(nextDate.getDate() + dayCount);
-  return nextDate;
-}
-
 function formatRoundWindow(roundStart: Date, roundEnd: Date) {
-  return `${formatHour(roundStart)} -> ${formatHour(roundEnd)}`;
-}
-
-function formatHour(referenceDate: Date) {
-  return referenceDate.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return `${formatBrasiliaTime(roundStart)} -> ${formatBrasiliaTime(roundEnd)} ${brasiliaTimeLabel}`;
 }
 
 function capitalizeLabel(label: string) {
@@ -411,44 +406,43 @@ function createClub(
 }
 
 export function startOfMonth(referenceDate: Date) {
-  return new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1);
+  return addMonths(referenceDate, 0);
 }
 
 export function addMonths(referenceDate: Date, monthCount: number) {
-  return new Date(referenceDate.getFullYear(), referenceDate.getMonth() + monthCount, 1);
+  const { year, month } = getBrasiliaDateParts(referenceDate);
+
+  // Noon always exists, while midnight is skipped on days when daylight saving time starts
+  return createBrasiliaDate({ year, month: month + monthCount, day: 1, hour: 12 });
 }
 
 export function buildMonthGrid(referenceMonth: Date) {
   const monthStart = startOfMonth(referenceMonth);
-  const firstGridDate = addDays(monthStart, -monthStart.getDay());
+  const { year, month } = getBrasiliaDateParts(monthStart);
+  const firstWeekdayIndex = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const firstGridDate = addBrasiliaDays(monthStart, -firstWeekdayIndex);
   const calendarDays: Date[] = [];
 
   for (let dayOffset = 0; dayOffset < 42; dayOffset += 1) {
-    calendarDays.push(addDays(firstGridDate, dayOffset));
+    calendarDays.push(addBrasiliaDays(firstGridDate, dayOffset));
   }
 
   return calendarDays;
 }
 
 export function getRoundKeyFromDate(referenceDate: Date) {
-  const roundStart = new Date(referenceDate);
-  roundStart.setHours(19, 0, 0, 0);
-  return roundStart.toISOString();
+  return toBrasiliaRoundStart(referenceDate).toISOString();
 }
 
 export function isSameMonth(firstDate: Date, secondDate: Date) {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth()
-  );
+  const firstDateParts = getBrasiliaDateParts(firstDate);
+  const secondDateParts = getBrasiliaDateParts(secondDate);
+
+  return firstDateParts.year === secondDateParts.year && firstDateParts.month === secondDateParts.month;
 }
 
 export function isSameDay(firstDate: Date, secondDate: Date) {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth() &&
-    firstDate.getDate() === secondDate.getDate()
-  );
+  return getRoundKeyFromDate(firstDate) === getRoundKeyFromDate(secondDate);
 }
 
 export const weekdayLabels = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"] as const;
