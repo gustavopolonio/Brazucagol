@@ -25,15 +25,6 @@ const enforcementRules = [
   "Tentar contornar uma punição, criar meios alternativos para continuar infringindo regras ou dificultar a apuração poderá agravar a sanção aplicada.",
 ];
 
-const gameplayRules = [
-  "Pênalti, falta e tiki-taka podem ser usados a cada 10 minutos, ou a cada 5 minutos com VIP ativo. Ao ativar um VIP, as esperas em andamento passam a ser de no máximo 5 minutos.",
-  "O gol automático sai nesse mesmo intervalo enquanto o jogador estiver online e sempre entra.",
-  "Cada rodada começa às 19:00, no horário de Brasília, e dura 24 horas.",
-  "A liga tem quatro divisões, Séries A, B, C e D, com 20 clubes cada. No fim da temporada, os 4 primeiros das Séries B, C e D sobem e os 4 últimos das Séries A, B e C caem. A Série D não tem rebaixamento.",
-  "As duas copas, Copa do Brasil e Copa Brazuca, são mata-mata e têm disputa de 3º lugar. Empates nas copas são decididos no cara ou coroa.",
-  "Na Copa do Brasil participam todos os jogadores do clube. Na Copa Brazuca participam no máximo 11 jogadores por clube, escolhidos pelo presidente ou vice-presidente.",
-];
-
 export function RulesPage() {
   return (
     <PanelCard
@@ -109,24 +100,6 @@ export function RulesPage() {
                     key={enforcementRule}
                   >
                     {enforcementRule}
-                  </p>
-                ))}
-              </div>
-            </article>
-          </div>
-
-          <div className="px-4 pb-4 md:px-5 md:pb-5">
-            <article className="rounded-[24px] border border-[var(--homepage-panel-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.99)_0%,rgba(224,239,255,0.92)_100%)] p-5 shadow-[0_16px_32px_rgba(73,54,20,0.08)]">
-              <p className="text-sm font-black uppercase tracking-[0.18em] text-[var(--homepage-highlight-label)]">
-                Como o jogo funciona
-              </p>
-              <div className="mt-4 space-y-3">
-                {gameplayRules.map((gameplayRule) => (
-                  <p
-                    className="rounded-[18px] border border-[var(--homepage-panel-divider)] bg-white/85 px-4 py-4 text-sm font-semibold text-[var(--homepage-panel-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] md:text-base"
-                    key={gameplayRule}
-                  >
-                    {gameplayRule}
                   </p>
                 ))}
               </div>

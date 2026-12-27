@@ -14,7 +14,7 @@ const actionButtons: ActionButtonData[] = [
     primaryColor: "var(--action-auto-primary)",
     secondaryColor: "var(--action-auto-secondary)",
     cooldownRemainingSeconds: 0,
-    cooldownTotalSeconds,
+    cooldownTotalSeconds: 90,
   },
   {
     label: "PÊNALTI",
