@@ -1,34 +1,41 @@
 import { ActionButton } from "@/components/layout/ActionButton";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
 
+const STANDARD_COOLDOWN_SECONDS = 10 * 60;
+const VIP_COOLDOWN_SECONDS = 5 * 60;
+
+// Mock: the logged in player has an active VIP, as shown in MyAccountCard
+const isVipActive = true;
+const cooldownTotalSeconds = isVipActive ? VIP_COOLDOWN_SECONDS : STANDARD_COOLDOWN_SECONDS;
+
 const actionButtons: ActionButtonData[] = [
   {
     label: "AUTO",
     primaryColor: "var(--action-auto-primary)",
     secondaryColor: "var(--action-auto-secondary)",
     cooldownRemainingSeconds: 0,
-    cooldownTotalSeconds: 90,
+    cooldownTotalSeconds,
   },
   {
     label: "PÊNALTI",
     primaryColor: "var(--action-penalty-primary)",
     secondaryColor: "var(--action-penalty-secondary)",
     cooldownRemainingSeconds: 87,
-    cooldownTotalSeconds: 180,
+    cooldownTotalSeconds,
   },
   {
     label: "FALTA",
     primaryColor: "var(--action-free-kick-primary)",
     secondaryColor: "var(--action-free-kick-secondary)",
     cooldownRemainingSeconds: 42,
-    cooldownTotalSeconds: 150,
+    cooldownTotalSeconds,
   },
   {
     label: "TIKI-TAKA",
     primaryColor: "var(--action-trail-primary)",
     secondaryColor: "var(--action-trail-secondary)",
     cooldownRemainingSeconds: 0,
-    cooldownTotalSeconds: 120,
+    cooldownTotalSeconds,
   },
 ];
 

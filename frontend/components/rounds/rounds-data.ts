@@ -40,7 +40,7 @@ export type RoundSchedule = {
   isCurrentRound: boolean;
 };
 
-type CompetitionId = "liga-brazucagol" | "copa-brazucagol" | "copa-do-brazil";
+type CompetitionId = "liga-brazucagol" | "copa-brazuca" | "copa-do-brasil";
 
 type CompetitionDefinition = {
   id: CompetitionId;
@@ -109,34 +109,22 @@ const cupClubs: ClubDefinition[] = [
   createClub("ABC", "ABC", "#111827", "#f3f4f6"),
 ];
 
-const copaBrazucagolStages = [
-  "1a fase",
-  "2a fase",
-  "16 avos",
+// 80 clubs: 48 of them enter in the 2nd stage. The third-place match is played along with the final.
+const cupStages = [
+  "1ª fase",
+  "2ª fase",
+  "3ª fase",
   "oitavas",
   "quartas",
   "semi",
-  "final",
-] as const;
-
-const copaDoBrazilStages = [
-  "1a fase",
-  "2a fase",
-  "3a fase",
-  "oitavas ida",
-  "oitavas volta",
-  "quartas ida",
-  "quartas volta",
-  "semi ida",
-  "semi volta",
-  "final",
+  "final e 3º lugar",
 ] as const;
 
 const competitionDefinitions: CompetitionDefinition[] = [
   {
     id: "liga-brazucagol",
     name: "Liga Brazucagol",
-    description: "20 clubes · 38 rodadas",
+    description: "4 divisões · 20 clubes cada · 38 rodadas",
     accentStart: "#d8ff68",
     accentEnd: "#8fd61a",
     textColor: "#1e3a03",
@@ -145,28 +133,28 @@ const competitionDefinitions: CompetitionDefinition[] = [
     getStageLabel: (appearanceNumber) => `Rodada ${((appearanceNumber - 1) % 38) + 1}`,
   },
   {
-    id: "copa-brazucagol",
-    name: "Copa Brazucagol",
-    description: "64 clubes · mata mata",
+    id: "copa-brazuca",
+    name: "Copa Brazuca",
+    description: "80 clubes · até 11 jogadores por clube",
     accentStart: "#6ee7f9",
     accentEnd: "#2563eb",
     textColor: "#eff6ff",
     clubs: cupClubs,
     featuredMatchCount: 2,
     getStageLabel: (appearanceNumber) =>
-      capitalizeLabel(copaBrazucagolStages[(appearanceNumber - 1) % copaBrazucagolStages.length]),
+      capitalizeLabel(cupStages[(appearanceNumber - 1) % cupStages.length]),
   },
   {
-    id: "copa-do-brazil",
-    name: "Copa do Brazil",
-    description: "64 clubes · cruzamento nacional",
+    id: "copa-do-brasil",
+    name: "Copa do Brasil",
+    description: "80 clubes · todos os jogadores",
     accentStart: "#ffd36b",
     accentEnd: "#f97316",
     textColor: "#522100",
     clubs: cupClubs,
     featuredMatchCount: 3,
     getStageLabel: (appearanceNumber) =>
-      capitalizeLabel(copaDoBrazilStages[(appearanceNumber - 1) % copaDoBrazilStages.length]),
+      capitalizeLabel(cupStages[(appearanceNumber - 1) % cupStages.length]),
   },
 ];
 
@@ -383,10 +371,10 @@ function getCompetitionIdsForRound(roundNumber: number): CompetitionId[] {
   const rotationByRound = [
     "liga-brazucagol",
     "liga-brazucagol",
-    "copa-do-brazil",
+    "copa-do-brasil",
     "liga-brazucagol",
     "liga-brazucagol",
-    "copa-brazucagol",
+    "copa-brazuca",
     "liga-brazucagol",
     "liga-brazucagol",
   ] as const;
