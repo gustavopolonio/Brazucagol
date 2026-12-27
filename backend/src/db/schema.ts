@@ -706,6 +706,34 @@ export const playerNotifications = pgTable(
   ]
 );
 
+// `publishedAt` is null for a draft and in the future for a scheduled post.
+// `publishedAt` and `createdAt` have millisecond precision, so the JavaScript dates used as pagination
+// cursors are exact.
+export const newsPosts = pgTable(
+  "news_posts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 150 }).notNull(),
+    summary: varchar("summary", { length: 300 }),
+    body: text("body").notNull(),
+    coverImageUrl: varchar("cover_image_url", { length: 500 }),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    publishedAt: timestamp("published_at", { withTimezone: true, precision: 3 }),
+    // When the "news published" event was sent. Null while it still has to be sent.
+    publishedEventSentAt: timestamp("published_event_sent_at", {
+      withTimezone: true,
+      precision: 3,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("news_posts_published_at_id_idx").on(table.publishedAt, table.id)]
+);
+
 export const playerRoundStats = pgTable(
   "player_round_stats",
   {
@@ -824,6 +852,8 @@ export type ClubChatMessage = typeof clubChatMessages.$inferSelect;
 export type NewClubChatMessage = typeof clubChatMessages.$inferInsert;
 export type PlayerNotification = typeof playerNotifications.$inferSelect;
 export type NewPlayerNotification = typeof playerNotifications.$inferInsert;
+export type NewsPost = typeof newsPosts.$inferSelect;
+export type NewNewsPost = typeof newsPosts.$inferInsert;
 export type PlayerRoundStat = typeof playerRoundStats.$inferSelect;
 export type NewPlayerRoundStat = typeof playerRoundStats.$inferInsert;
 export type PlayerTotalStat = typeof playerTotalStats.$inferSelect;
@@ -857,6 +887,7 @@ export const schema = {
   competitionClubs,
   clubChatMessages,
   playerNotifications,
+  newsPosts,
   playerRoundStats,
   playerTotalStats,
 };

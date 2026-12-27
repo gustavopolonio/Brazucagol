@@ -8,6 +8,7 @@ import { publicPlayersRoutes } from "./routes/players";
 import { publicClubsRoutes } from "./routes/clubs";
 import { cupsRoutes } from "./routes/cups";
 import { leaguesRoutes } from "./routes/leagues";
+import { publicNewsRoutes } from "./routes/news";
 import { adminRoutes } from "./plugins/adminRoutes";
 import { startSocketServer } from "./sockets";
 import { paymentsRoutes } from "./routes/payments";
@@ -31,6 +32,7 @@ fastify.register(publicPlayersRoutes);
 fastify.register(publicClubsRoutes);
 fastify.register(cupsRoutes);
 fastify.register(leaguesRoutes);
+fastify.register(publicNewsRoutes);
 fastify.register(paymentsRoutes);
 
 // Protected routes (logged-in users)
