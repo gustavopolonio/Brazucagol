@@ -17,6 +17,7 @@ import { useTransferPassToJoinClub } from "@/services/playerTransfer";
 import { getLoggedPlayerPendingIncomingTransferProposals } from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
 import { canCreatePlayer } from "@/lib/authorization";
+import { avatarConfigSchema } from "@/utils/avatarConfig";
 
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
   fastify.get("/players", async (request, reply) => {
@@ -31,6 +32,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
         .select({
           id: players.id,
           name: players.name,
+          avatar: players.avatar,
           levelNumber: players.level,
           levelTitle: levels.title,
           levelIconUrl: levels.iconUrl,
@@ -84,6 +86,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
 
       return reply.status(200).send({
         name: player.name,
+        avatar: player.avatar,
         level: {
           number: player.levelNumber,
           title: player.levelTitle ?? null,
@@ -243,9 +246,10 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
     const createPlayerBodySchema = z.object({
       playerName: z.string().trim().min(3).max(100),
       clubId: z.uuid(),
+      avatar: avatarConfigSchema.optional(),
     });
 
-    const { playerName, clubId } = createPlayerBodySchema.parse(request.body);
+    const { playerName, clubId, avatar } = createPlayerBodySchema.parse(request.body);
     const session = request.authSession!;
 
     if (!canCreatePlayer(session.user.role)) {
@@ -280,6 +284,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           .values({
             name: playerName,
             userId: session.user.id,
+            avatar,
           })
           .returning();
 

@@ -40,6 +40,7 @@ export const publicClubsRoutes = async (fastify: FastifyInstance) => {
         .select({
           id: players.id,
           name: players.name,
+          avatar: players.avatar,
           role: clubMembers.role,
           levelIconUrl: levels.iconUrl,
         })
