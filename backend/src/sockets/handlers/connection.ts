@@ -5,6 +5,7 @@ import {
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
 import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
+import { GLOBAL_CHAT_ROOM_NAME, syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 
 function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
   return resolvePlayerIdFromSocketHandshake({
@@ -34,8 +35,8 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
     return;
   }
 
-  socket.join(`player:${playerId}`);
-  await handleGameplaySocketConnected(playerId);
+  socket.join([`player:${playerId}`, GLOBAL_CHAT_ROOM_NAME]);
+  await Promise.all([handleGameplaySocketConnected(playerId), syncPlayerClubChatRoom(playerId)]);
 
   // A logout during the steps above may have missed this socket (not in the room yet) or cleared the
   // presence before it was started. The session is already deleted in both cases, so check it again.

@@ -17,6 +17,15 @@ export function emitToPlayer(playerId: string, event: string, payload: unknown) 
   }
 }
 
+export function emitToRooms(roomNames: string[], event: string, payload: unknown) {
+  try {
+    const io = getSocketServer();
+    io.to(roomNames).emit(event, payload);
+  } catch {
+    // Socket.IO server not initialized; ignore emits in worker-only processes.
+  }
+}
+
 export function disconnectPlayerSockets(playerId: string) {
   getSocketServer().in(`player:${playerId}`).disconnectSockets(true);
 }

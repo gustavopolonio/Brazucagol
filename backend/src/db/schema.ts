@@ -157,6 +157,7 @@ export const players = pgTable(
     level: integer("level").default(1).notNull(),
     coins: integer("coins").default(0).notNull(),
     vipExpiresAt: timestamp("vip_expires_at", { withTimezone: true }),
+    chatMutedUntil: timestamp("chat_muted_until", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -676,17 +677,73 @@ export const clubMembers = pgTable(
   ]
 );
 
-export const clubChatMessages = pgTable("club_chat_messages", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  clubId: uuid("club_id")
-    .notNull()
-    .references(() => clubs.id, { onDelete: "cascade" }),
-  playerId: uuid("player_id")
-    .notNull()
-    .references(() => players.id, { onDelete: "cascade" }),
-  message: text("message").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const clubChatMessages = pgTable(
+  "club_chat_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The admin's user: admins have no player.
+    deletedBy: uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    index("club_chat_messages_club_created_at_idx").on(table.clubId, table.createdAt, table.id),
+  ]
+);
+
+export const globalChatMessages = pgTable(
+  "global_chat_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    senderPlayerId: uuid("sender_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    body: varchar("body", { length: 500 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The admin's user: admins have no player.
+    deletedBy: uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [index("global_chat_messages_created_at_idx").on(table.createdAt, table.id)]
+);
+
+export const playerPrivateMessages = pgTable(
+  "player_private_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    senderPlayerId: uuid("sender_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    recipientPlayerId: uuid("recipient_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    body: varchar("body", { length: 500 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "player_private_messages_not_self_check",
+      sql`${table.senderPlayerId} <> ${table.recipientPlayerId}`
+    ),
+    index("player_private_messages_conversation_idx").on(
+      table.senderPlayerId,
+      table.recipientPlayerId,
+      table.createdAt
+    ),
+    index("player_private_messages_recipient_read_at_idx").on(
+      table.recipientPlayerId,
+      table.readAt
+    ),
+  ]
+);
 
 export const playerNotifications = pgTable(
   "player_notifications",
@@ -822,6 +879,10 @@ export type ClubMember = typeof clubMembers.$inferSelect;
 export type NewClubMember = typeof clubMembers.$inferInsert;
 export type ClubChatMessage = typeof clubChatMessages.$inferSelect;
 export type NewClubChatMessage = typeof clubChatMessages.$inferInsert;
+export type GlobalChatMessage = typeof globalChatMessages.$inferSelect;
+export type NewGlobalChatMessage = typeof globalChatMessages.$inferInsert;
+export type PlayerPrivateMessage = typeof playerPrivateMessages.$inferSelect;
+export type NewPlayerPrivateMessage = typeof playerPrivateMessages.$inferInsert;
 export type PlayerNotification = typeof playerNotifications.$inferSelect;
 export type NewPlayerNotification = typeof playerNotifications.$inferInsert;
 export type PlayerRoundStat = typeof playerRoundStats.$inferSelect;
@@ -856,6 +917,8 @@ export const schema = {
   matches,
   competitionClubs,
   clubChatMessages,
+  globalChatMessages,
+  playerPrivateMessages,
   playerNotifications,
   playerRoundStats,
   playerTotalStats,
