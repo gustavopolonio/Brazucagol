@@ -259,7 +259,7 @@ export const brazilianClubs: BrazilianClub[] = [
     name: "Athletic",
     city: "São João del-Rei",
     state: "MG",
-    stadium: "Arena Sicredi",
+    stadium: "Joaquim Portugal",
     division: "B",
     logoUrl:
       "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/Athletic_Club_%28Minas_Gerais%29.svg/330px-Athletic_Club_%28Minas_Gerais%29.svg.png",
@@ -513,7 +513,7 @@ export const brazilianClubs: BrazilianClub[] = [
     name: "Brusque",
     city: "Brusque",
     state: "SC",
-    stadium: "Arena Simon",
+    stadium: "Augusto Bauer",
     division: "C",
     logoUrl:
       "https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Brusque_Futebol_Clube_logo.svg/330px-Brusque_Futebol_Clube_logo.svg.png",
@@ -645,7 +645,7 @@ export const brazilianClubs: BrazilianClub[] = [
     name: "Paysandu",
     city: "Belém",
     state: "PA",
-    stadium: "Curuzu",
+    stadium: "Mangueirão",
     division: "C",
     logoUrl:
       "https://upload.wikimedia.org/wikipedia/pt/thumb/2/2f/PaysanduSC.png/330px-PaysanduSC.png",
