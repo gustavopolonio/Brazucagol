@@ -7,6 +7,7 @@ import {
   type ClubRoleValue,
 } from "@/repositories/clubMembersRepository";
 import { getPlayerById } from "@/repositories/playerRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { isVipActive } from "@/utils/gameplay";
 
 export type ClubPresidencyChangeResult = {
@@ -37,7 +38,7 @@ export async function claimPresidency(
   playerId: string,
   clubId: string
 ): Promise<ClubPresidencyChangeResult> {
-  return db.transaction(async (transaction) => {
+  const claimResult = await db.transaction(async (transaction) => {
     await lockActiveClubMembersByClubId({ db: transaction, clubId });
 
     const clubMembership = await getClubMembershipByPlayerAndClubForUpdate({
@@ -94,6 +95,10 @@ export async function claimPresidency(
       playerId,
     };
   });
+
+  await unlockAchievement(playerId, "became_president");
+
+  return claimResult;
 }
 
 export async function makePresidencyAvailable(

@@ -3,6 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
 import { getLoggedPlayerInventory } from "@/services/playerInventory";
 import {
@@ -296,6 +297,8 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
 
         return createdPlayer;
       });
+
+      await unlockAchievement(player.id, "joined_club");
 
       return reply.status(201).send({
         player,

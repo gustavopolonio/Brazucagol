@@ -15,6 +15,7 @@ import {
   upsertPlayerItemQuantityIncrease,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
 
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
@@ -155,6 +156,8 @@ export async function useTransferPassToJoinClub({
       deniedPendingProposals,
     };
   });
+
+  await unlockAchievement(transactionResult.playerId, "first_transfer");
 
   await Promise.all(
     transactionResult.deniedPendingProposals.flatMap((deniedProposal) => [
