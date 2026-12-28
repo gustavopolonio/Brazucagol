@@ -1,6 +1,6 @@
 # Penalty animations
 
-`public/penalty/penalty-animations.glb` (0.44 MB): the skeleton of the avatar and 37 clips for the kicker (9 for each of his three builds: 4 with the right foot and 5 with the left) and the goalkeeper (10). It has no meshes. It is separate from `avatar.glb` (already 4.5 MB) so only the penalty loads it.
+`public/penalty/penalty-animations.glb` (0.44 MB): the skeleton of the avatar and 37 clips in total: 27 for the kicker (9 for each of his three builds: 4 with the right foot and 5 with the left) and 10 for the goalkeeper. It has no meshes. It is separate from `avatar.glb` (already 4.5 MB) so only the penalty loads it.
 
 ```
 /Applications/Blender.app/Contents/MacOS/Blender -b frontend/avatar-source/avatar.blend --python-exit-code 1 --python frontend/avatar-source/build_penalty_animations.py
@@ -45,7 +45,7 @@ const clipAfterKick = `kicker_watch${footName}${buildName}`;
 His clips are the mirror of the right-footed ones: the run-up, the hips, the arms and both legs. For the kicker and the ball only the names of the clips change. The ball is hit at the same place and moment, and goes to the side that the name says. So each clip is the mirror of the kick to the **other** side: `penalty_kick_left_footed_left` is the mirror of `penalty_kick_right`.
 
 - **He starts on the other side of the ball**: 1.04 m to the right of the right-footed one (`startPlace`), and he ends 0.2 m to the right of where that one ends (`endPlace`). The clips do it: the group of the kicker stays where it is.
-- **Play `kicker_idle_left_footed` and not `idle` until he kicks.** `idle` would put him at the right-footed start, and he would slide 1.04 m sideways when the kick begins. It is `kicker_watch_left_footed` at the start: he breathes, but does not look around like in `idle`.
+- **Play `kicker_idle_left_footed` and not `idle` until he kicks.** `idle` would put him at the right-footed start, and he would slide 1.04 m sideways when the kick begins. `kicker_idle_left_footed` is the clip at the start: he breathes, but does not look around like in `idle`.
 - **The camera has to change sides too.** The one of `penaltyFraming.ts` stands to the right, where it sees the ball next to a right-footed kicker. From there a left-footed one hides the ball during the run-up: most of it on a wide screen, a part of it on a phone. With the opposite `x` in `position` and `target` the picture is the same as for the right-footed one, in a mirror.
 
 The script makes them from the right-footed clips (`left_footed`), also the ones of each build. A change of a right-footed kick changes the left-footed one by itself.
