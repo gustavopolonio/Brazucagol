@@ -1,0 +1,43 @@
+import { clamp01, mix, smoothStep } from "./motionMath.ts";
+import { GOAL_HALF_WIDTH, GOAL_LINE_Z, type FieldPoint } from "./penaltyField.ts";
+
+export type PenaltyFraming = { position: FieldPoint; target: FieldPoint; fieldOfView: number };
+
+type FramingPreset = { position: FieldPoint; target: FieldPoint; fieldOfView: number };
+
+// Behind the kicker, to his right and high enough to see the goalkeeper's feet over his head. A tall screen needs to be close, with a wide lens.
+const PORTRAIT: FramingPreset = { position: { x: 0.5, y: 3.2, z: 7.3 }, target: { x: 0.04, y: 0.5, z: -2 }, fieldOfView: 50 };
+const LANDSCAPE: FramingPreset = { position: { x: 1.5, y: 3.6, z: 9.8 }, target: { x: 0.2, y: 0.1, z: -5 }, fieldOfView: 34 };
+const PORTRAIT_ASPECT = 0.6;
+const LANDSCAPE_ASPECT = 1.5;
+const GOAL_MARGIN = 0.4;
+
+function mixPoints(from: FieldPoint, to: FieldPoint, amount: number): FieldPoint {
+  return { x: mix(from.x, to.x, amount), y: mix(from.y, to.y, amount), z: mix(from.z, to.z, amount) };
+}
+
+/** `aspect` is width / height. The whole goal always fits in the width. */
+export function getPenaltyFraming(aspect: number): PenaltyFraming {
+  const amount = smoothStep(clamp01((aspect - PORTRAIT_ASPECT) / (LANDSCAPE_ASPECT - PORTRAIT_ASPECT)));
+  const position = mixPoints(PORTRAIT.position, LANDSCAPE.position, amount);
+  const target = mixPoints(PORTRAIT.target, LANDSCAPE.target, amount);
+  const viewAngle = Math.atan2(target.x - position.x, position.z - target.z);
+  const goalAngles = [-1, 1].map((side) => {
+    const postX = side * (GOAL_HALF_WIDTH + GOAL_MARGIN);
+    return Math.abs(Math.atan2(postX - position.x, position.z - GOAL_LINE_Z) - viewAngle);
+  });
+  const fieldOfViewForGoal = (2 * Math.atan(Math.tan(Math.max(...goalAngles)) / aspect) * 180) / Math.PI;
+  return { position, target, fieldOfView: Math.max(mix(PORTRAIT.fieldOfView, LANDSCAPE.fieldOfView, amount), fieldOfViewForGoal) };
+}
+
+const HIGHEST_PIXEL_RATIO = 2;
+const LOW_QUALITY_HIGHEST_PIXEL_RATIO = 1.5;
+// The scene fills the screen, so a large screen gets fewer pixels per point.
+const MOST_PIXELS = 3_700_000;
+const LOW_QUALITY_MOST_PIXELS = 900_000;
+
+export function getPenaltyPixelRatio(width: number, height: number, devicePixelRatio: number, isLowQuality: boolean): number {
+  const highest = isLowQuality ? LOW_QUALITY_HIGHEST_PIXEL_RATIO : HIGHEST_PIXEL_RATIO;
+  const mostPixels = isLowQuality ? LOW_QUALITY_MOST_PIXELS : MOST_PIXELS;
+  return Math.max(0.75, Math.min(highest, devicePixelRatio, Math.sqrt(mostPixels / (width * height))));
+}

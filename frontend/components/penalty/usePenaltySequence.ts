@@ -1,0 +1,56 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
+import type { RequestPenaltyResult } from "./usePenaltyResult";
+
+// After a hiccup (or a hidden tab) the sequence continues from where it was instead of jumping.
+const LONGEST_FRAME_SECONDS = 0.1;
+
+/** Runs the sequence with its own clock, so it also ends when the 3D scene cannot be drawn. */
+export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinished: () => void) {
+  // The scene reads the time from the ref at every frame; the state only changes with the phase.
+  const sequenceRef = useRef<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
+  const [sequence, setSequence] = useState<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
+  const isMountedRef = useRef(false);
+
+  const sendEvent = useCallback((event: PenaltySequenceEvent) => {
+    const previous = sequenceRef.current;
+    const next = advancePenaltySequence(previous, event);
+    sequenceRef.current = next;
+    if (next.phase !== previous.phase || next.kickTypeId !== previous.kickTypeId || next.isFinished !== previous.isFinished) setSequence(next);
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    let lastTime = performance.now();
+    let request = window.requestAnimationFrame(function passTime(time) {
+      request = window.requestAnimationFrame(passTime);
+      sendEvent({ type: "timePassed", seconds: Math.min(LONGEST_FRAME_SECONDS, Math.max(0, time - lastTime) / 1000) });
+      lastTime = time;
+    });
+    return () => {
+      isMountedRef.current = false;
+      window.cancelAnimationFrame(request);
+    };
+  }, [sendEvent]);
+
+  useEffect(() => {
+    if (sequence.isFinished) onFinished();
+  }, [onFinished, sequence.isFinished]);
+
+  const startChoosing = useCallback(() => sendEvent({ type: "sceneReady" }), [sendEvent]);
+  const cancel = useCallback(() => sendEvent({ type: "cancelled" }), [sendEvent]);
+
+  const chooseKick = useCallback(async (kickTypeId: string) => {
+    if (sequenceRef.current.phase !== "choosing" || sequenceRef.current.kickTypeId !== null) return;
+    sendEvent({ type: "kickChosen", kickTypeId });
+    try {
+      const { outcome } = await requestResult();
+      if (isMountedRef.current) sendEvent({ type: "resultReceived", outcome });
+    } catch {
+      if (isMountedRef.current) cancel();
+    }
+  }, [cancel, requestResult, sendEvent]);
+
+  return { sequence, sequenceRef, startChoosing, chooseKick, cancel };
+}

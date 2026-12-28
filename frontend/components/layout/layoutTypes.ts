@@ -20,6 +20,7 @@ export type AccountOption = {
 };
 
 export type ActionButtonData = {
+  id: "auto" | "penalty" | "freeKick" | "trail";
   label: string;
   primaryColor: string;
   secondaryColor: string;
