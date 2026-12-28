@@ -5,18 +5,15 @@ import * as THREE from "three";
 import { USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
+import { createGeometryCopier } from "./geometryCopies";
+
 // Goal, ball, pitch, stadium and goalkeeper (avatar-source/README-penalty-scene.md). Only this scene loads it.
-const PENALTY_MODEL_URL = "/penalty/penalty-scene.glb";
+export const PENALTY_MODEL_URL = "/penalty/penalty-scene.glb";
 // See-through: what is behind the net must still be drawn.
 const NET_MATERIAL = "goal_net";
 
 export function usePenaltyModel() {
   return useGLTF(PENALTY_MODEL_URL, USES_DRACO);
-}
-
-/** The next opening downloads it again. */
-export function forgetPenaltyModel() {
-  useGLTF.clear(PENALTY_MODEL_URL);
 }
 
 export function getPartOfModel(model: THREE.Object3D, name: string): THREE.Object3D {
@@ -66,31 +63,19 @@ export function disposeSkeletons(character: THREE.Object3D) {
   });
 }
 
-/** The same vertices in another object: disposing it does not touch who else draws them. */
-function shareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(source.index);
-  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
-  geometry.morphAttributes = source.morphAttributes;
-  geometry.morphTargetsRelative = source.morphTargetsRelative;
-  geometry.groups = source.groups;
-  geometry.drawRange = source.drawRange;
-  geometry.boundingBox = source.boundingBox;
-  geometry.boundingSphere = source.boundingSphere;
-  return geometry;
-}
-
 /**
- * A canvas stays subscribed to every geometry it drew until that geometry is disposed. The other avatars of the page draw
- * the ones of the avatar file, so this scene draws its own: disposing them lets the closed canvas go and leaves the file
- * alone. Call it before the first picture; the returned function undoes it.
+ * Gives a character of the avatar file its own geometries. A closed canvas is only let go when every geometry it drew is
+ * disposed, and the ones of the file cannot be: the other avatars of the page draw them. The copies can, because they share
+ * no object with the file, only the arrays (geometryCopies.ts). Call it before the first picture; the returned function
+ * disposes the copies and puts the geometries of the file back.
  */
 export function separateGeometries(character: THREE.Object3D): () => void {
   const separated: { mesh: THREE.Mesh; original: THREE.BufferGeometry }[] = [];
+  const copyGeometry = createGeometryCopier();
   character.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     separated.push({ mesh: object, original: object.geometry });
-    object.geometry = shareGeometry(object.geometry);
+    object.geometry = copyGeometry(object.geometry);
   });
   return () => {
     for (const { mesh, original } of separated) {

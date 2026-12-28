@@ -22,13 +22,15 @@ import { Goal } from "./Goal";
 import { Goalkeeper } from "./Goalkeeper";
 import { KickerAvatar } from "./KickerAvatar";
 import { PenaltyCamera } from "./PenaltyCamera";
-import { forgetPenaltyModel, ModelRelease } from "./penaltyModel";
+import { ModelRelease, PENALTY_MODEL_URL } from "./penaltyModel";
 import { Pitch } from "./Pitch";
 import { StadiumBackdrop } from "./StadiumBackdrop";
 
 const LOW_QUALITY_FRAMES_PER_SECOND = 30;
 // Below the first number of frames per second the scene draws fewer pixels.
 const FRAME_RATE_BOUNDS: [number, number] = [26, 55];
+// Everything the scene downloads.
+const MODEL_URLS = [PENALTY_MODEL_URL, AVATAR_3D_MODEL_URL];
 // The first picture compiles the materials, so the player can only choose after it.
 const FRAMES_UNTIL_READY = 2;
 
@@ -60,33 +62,31 @@ function ReadySignal({ onReady }: Readonly<{ onReady: () => void }>) {
   return null;
 }
 
-function AvatarModelCheck() {
-  useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
+function ModelCheck({ url }: Readonly<{ url: string }>) {
+  useGLTF(url, USES_DRACO);
   return null;
 }
 
-function ForgetAvatarModel() {
-  useEffect(() => useGLTF.clear(AVATAR_3D_MODEL_URL), []);
+function ForgetModel({ url }: Readonly<{ url: string }>) {
+  useEffect(() => useGLTF.clear(url), [url]);
   return null;
 }
 
 /**
  * Drawn when a model could not be downloaded. A failure is remembered until it is forgotten, so without this opening the
- * scene again would fail again. The avatar is only forgotten if it failed too: the other avatars of the page use it.
+ * scene again would fail again. Only what failed is forgotten: the rest does not have to be downloaded again, and the other
+ * avatars of the page use the avatar.
  */
 function LoadFailure({ onLoadFailed }: Readonly<{ onLoadFailed: () => void }>) {
-  useEffect(() => {
-    forgetPenaltyModel();
-    onLoadFailed();
-  }, [onLoadFailed]);
+  useEffect(() => onLoadFailed(), [onLoadFailed]);
 
-  return (
-    <Avatar3dErrorBoundary fallback={<ForgetAvatarModel />}>
+  return MODEL_URLS.map((url) => (
+    <Avatar3dErrorBoundary fallback={<ForgetModel url={url} />} key={url}>
       <Suspense fallback={null}>
-        <AvatarModelCheck />
+        <ModelCheck url={url} />
       </Suspense>
     </Avatar3dErrorBoundary>
-  );
+  ));
 }
 
 type PenaltyCanvasProps = {

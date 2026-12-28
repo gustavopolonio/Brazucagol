@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import * as THREE from "three";
+
 import { getBallState, getBounceHeight, getNetHit, NET_BULGE_DEPTH } from "./ballMotion.ts";
 import { getGoalkeeperState } from "./goalkeeperMotions.ts";
 import { getKickerState } from "./kickerMotions.ts";
@@ -21,6 +23,7 @@ import {
   type PenaltySequence,
   type PenaltySequenceEvent,
 } from "./penaltySequence.ts";
+import { createGeometryCopier } from "./scene/geometryCopies.ts";
 
 const OUTCOMES: PenaltyOutcome[] = ["goal", "saved", "missed"];
 const TOTAL_SECONDS = Object.values(PENALTY_PHASE_SECONDS).reduce((total, seconds) => total + seconds, 0);
@@ -351,4 +354,47 @@ test("pixel ratio: is limited by the quality and by the size of the screen", () 
   assert.equal(getPenaltyPixelRatio(390, 844, 3, true), 1.5);
   assert.equal(getPenaltyPixelRatio(390, 844, 1, false), 1);
   assert.ok(getPenaltyPixelRatio(2560, 1440, 2, false) < 1.1);
+});
+
+test("a copied geometry has its own objects over the same arrays", () => {
+  const position = new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3);
+  const color = new THREE.BufferAttribute(new Uint8Array(12), 4, true);
+  const interleaved = new THREE.InterleavedBuffer(new Float32Array(15), 5);
+  const source = new THREE.BufferGeometry();
+  source.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  source.setAttribute("position", position);
+  source.setAttribute("color", color);
+  source.setAttribute("normal", new THREE.InterleavedBufferAttribute(interleaved, 3, 0));
+  source.setAttribute("uv", new THREE.InterleavedBufferAttribute(interleaved, 2, 3));
+  source.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(9), 3)];
+  source.morphTargetsRelative = true;
+  const neighbor = new THREE.BufferGeometry().setAttribute("position", position);
+
+  const copyGeometry = createGeometryCopier();
+  const copy = copyGeometry(source);
+
+  assert.ok(source.index && copy.index);
+  assert.notEqual(copy.index, source.index);
+  assert.equal(copy.index.array, source.index.array);
+  assert.deepEqual(Object.keys(copy.attributes), Object.keys(source.attributes));
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    const copiedAttribute = copy.attributes[name];
+    assert.notEqual(copiedAttribute, attribute, name);
+    assert.equal(copiedAttribute.array, attribute.array, name);
+    assert.equal(copiedAttribute.itemSize, attribute.itemSize, name);
+    assert.equal(copiedAttribute.normalized, attribute.normalized, name);
+    assert.equal(copiedAttribute.count, attribute.count, name);
+  }
+
+  // The GPU gets one buffer for all the attributes that are woven together, so they must keep having one in common.
+  const { normal, uv } = copy.attributes;
+  assert.ok(normal instanceof THREE.InterleavedBufferAttribute && uv instanceof THREE.InterleavedBufferAttribute);
+  assert.notEqual(normal.data, interleaved);
+  assert.equal(normal.data, uv.data);
+  assert.equal(uv.offset, 3);
+
+  assert.notEqual(copy.morphAttributes.position?.[0], source.morphAttributes.position[0]);
+  assert.equal(copy.morphAttributes.position?.[0].array, source.morphAttributes.position[0].array);
+  assert.equal(copy.morphTargetsRelative, true);
+  assert.equal(copyGeometry(neighbor).attributes.position, copy.attributes.position);
 });
