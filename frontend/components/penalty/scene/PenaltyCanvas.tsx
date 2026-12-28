@@ -2,7 +2,7 @@
 
 import { PerformanceMonitor, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Suspense, useEffect, useRef, useState, type RefObject } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import * as THREE from "three";
 
 import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
@@ -29,6 +29,23 @@ const LOW_QUALITY_FRAMES_PER_SECOND = 30;
 const FRAME_RATE_BOUNDS: [number, number] = [26, 55];
 // The first picture compiles the materials, so the player can only choose after it.
 const FRAMES_UNTIL_READY = 2;
+
+function subscribeToViewport(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  window.addEventListener("orientationchange", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    window.removeEventListener("orientationchange", onChange);
+  };
+}
+
+/** Follows the size of the screen: turning the phone or resizing the window changes how many pixels are affordable. */
+function usePixelRatio(isLowQuality: boolean, isTooSlow: boolean): number {
+  return useSyncExternalStore(subscribeToViewport, () => {
+    const pixelRatio = getPenaltyPixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, isLowQuality || isTooSlow);
+    return isTooSlow ? Math.min(1, pixelRatio) : pixelRatio;
+  });
+}
 
 function ReadySignal({ onReady }: Readonly<{ onReady: () => void }>) {
   const drawnFramesRef = useRef(0);
@@ -72,10 +89,7 @@ export function PenaltyCanvas({ sequence, sequenceRef, kickerConfig, kickerKit, 
   const isTooSlowRef = useRef(false);
   const [isTooSlow, setIsTooSlow] = useState(false);
   const isLowQuality = quality === "low";
-  const [pixelRatios] = useState(() => {
-    const getPixelRatio = (isCheap: boolean) => getPenaltyPixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, isCheap);
-    return { normal: getPixelRatio(isLowQuality), reduced: Math.min(1, getPixelRatio(true)) };
-  });
+  const pixelRatio = usePixelRatio(isLowQuality, isTooSlow);
 
   // A slow scene is the sign of a weak phone: from the next time on, everything uses the low quality.
   useEffect(() => {
@@ -94,7 +108,7 @@ export function PenaltyCanvas({ sequence, sequenceRef, kickerConfig, kickerKit, 
   return (
     <Canvas
       camera={{ near: 0.5, far: 60 }}
-      dpr={isTooSlow ? pixelRatios.reduced : pixelRatios.normal}
+      dpr={pixelRatio}
       frameloop={isLowQuality ? "demand" : "always"}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }}
     >

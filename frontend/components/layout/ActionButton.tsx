@@ -1,19 +1,22 @@
 'use client';
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEventHandler } from "react";
 
 import { Button } from "@/components/ui/Button";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
+import { cn } from "@/lib/cn";
 
 type ActionButtonProps = {
   actionButton: ActionButtonData;
   // Only for development: ignores the mock cooldown.
   isForcedReady?: boolean;
-  onClick?: () => void;
+  // It only shows the state of something automatic: never clickable.
+  isInformational?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
 };
 
-export function ActionButton({ actionButton, isForcedReady = false, onClick }: Readonly<ActionButtonProps>) {
+export function ActionButton({ actionButton, isForcedReady = false, isInformational = false, onClick }: Readonly<ActionButtonProps>) {
   const [mockRemainingSeconds, setRemainingSeconds] = useState(actionButton.cooldownRemainingSeconds);
   const remainingSeconds = isForcedReady ? 0 : mockRemainingSeconds;
 
@@ -51,8 +54,11 @@ export function ActionButton({ actionButton, isForcedReady = false, onClick }: R
 
   return (
     <Button
-      className="group flex min-h-27 flex-col items-center justify-end gap-2 text-center transition enabled:hover:-translate-y-1 disabled:opacity-100"
-      disabled={!isAvailable}
+      className={cn(
+        "group flex min-h-27 flex-col items-center justify-end gap-2 text-center transition enabled:hover:-translate-y-1 disabled:opacity-100",
+        isInformational && "disabled:cursor-default",
+      )}
+      disabled={isInformational || !isAvailable}
       onClick={onClick}
       variant="unstyled"
     >

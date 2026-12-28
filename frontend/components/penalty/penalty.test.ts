@@ -9,9 +9,11 @@ import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
 import {
   advancePenaltySequence,
+  canClosePenalty,
   getSecondsSincePhase,
   INITIAL_PENALTY_SEQUENCE,
   PENALTY_PHASE_SECONDS,
+  PENALTY_RESULT_TIMEOUT_SECONDS,
   TIMED_PENALTY_PHASES,
   type PenaltyOutcome,
   type PenaltyPhase,
@@ -85,7 +87,7 @@ test("sequence: waits for the scene, for the choice and for the result", () => {
   assert.equal(wait(INITIAL_PENALTY_SEQUENCE, 60).phase, "idle");
   const choosing = play([{ type: "sceneReady" }]);
   assert.equal(wait(choosing, 60).phase, "choosing");
-  assert.equal(wait(play([{ type: "kickChosen", kickTypeId: "left" }], choosing), 60).phase, "choosing");
+  assert.equal(wait(play([{ type: "kickChosen", kickTypeId: "left" }], choosing), 1).phase, "choosing");
 });
 
 test("sequence: choosing locks the input", () => {
@@ -109,13 +111,57 @@ test("sequence: a long frame does not lose time", () => {
   assert.equal(wait(startKick("center", "saved"), 100).isFinished, true);
 });
 
-test("sequence: can be cancelled before the kick and not during it", () => {
-  const cancelled = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }, { type: "cancelled" }]);
-  assert.equal(cancelled.phase, "closing");
-  assert.equal(play([{ type: "resultReceived", outcome: "goal" }], cancelled), cancelled);
-  assert.equal(wait(cancelled, PENALTY_PHASE_SECONDS.closing).isFinished, true);
+test("sequence: can be closed until the player chooses", () => {
+  for (const events of [[], [{ type: "sceneReady" }]] as PenaltySequenceEvent[][]) {
+    const open = play(events);
+    assert.equal(canClosePenalty(open), true);
+    const closing = play([{ type: "closeRequested" }], open);
+    assert.equal(closing.phase, "closing");
+    assert.equal(wait(closing, PENALTY_PHASE_SECONDS.closing).isFinished, true);
+  }
+});
+
+test("sequence: choosing commits the kick, so it cannot be closed while it waits or during the kick", () => {
+  const waiting = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }]);
+  assert.equal(canClosePenalty(waiting), false);
+  assert.equal(play([{ type: "closeRequested" }], waiting), waiting);
+  for (const phase of TIMED_PENALTY_PHASES) {
+    const kicking = wait(startKick("left", "goal"), getStartOf(phase) + 0.01);
+    assert.equal(kicking.phase, phase);
+    assert.equal(canClosePenalty(kicking), false);
+    assert.equal(play([{ type: "closeRequested" }], kicking), kicking);
+  }
+});
+
+test("sequence: fails when the result does not arrive in time, counted from the choice", () => {
+  const thinking = wait(play([{ type: "sceneReady" }]), 60);
+  const waiting = play([{ type: "kickChosen", kickTypeId: "left" }], thinking);
+  assert.equal(PENALTY_RESULT_TIMEOUT_SECONDS, 8);
+  const almost = wait(waiting, PENALTY_RESULT_TIMEOUT_SECONDS - 0.1);
+  assert.equal(almost.phase, "choosing");
+  assert.equal(play([{ type: "resultReceived", outcome: "goal" }], almost).phase, "runUp");
+  assert.equal(wait(almost, 0.2).phase, "failed");
+});
+
+test("sequence: a failed request stops the kick until the player closes it", () => {
+  const failed = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }, { type: "resultFailed" }]);
+  assert.equal(failed.phase, "failed");
+  assert.equal(wait(failed, 60).phase, "failed");
+  assert.equal(play([{ type: "resultReceived", outcome: "goal" }], failed), failed);
+  assert.deepEqual(getBallState(failed).position, BALL_SPOT);
+  assert.equal(getKickerState(failed, "placeKick").animation, "idle");
+  assert.equal(canClosePenalty(failed), true);
+  const closing = play([{ type: "closeRequested" }], failed);
+  assert.equal(closing.phase, "closing");
+  assert.equal(wait(closing, PENALTY_PHASE_SECONDS.closing).isFinished, true);
+});
+
+test("sequence: a failure only counts while the result is pending", () => {
+  assert.equal(play([{ type: "resultFailed" }]), INITIAL_PENALTY_SEQUENCE);
+  const choosing = play([{ type: "sceneReady" }]);
+  assert.equal(play([{ type: "resultFailed" }], choosing), choosing);
   const running = startKick("left", "goal");
-  assert.equal(play([{ type: "cancelled" }], running), running);
+  assert.equal(play([{ type: "resultFailed" }], running), running);
 });
 
 test("sequence: seconds since a phase are negative before it and keep counting after it", () => {

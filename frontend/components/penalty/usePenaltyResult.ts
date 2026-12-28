@@ -2,7 +2,7 @@ import { getForcedPenaltyOutcome } from "./penaltyDevelopmentOptions";
 import type { PenaltyOutcome } from "./penaltySequence";
 
 export type PenaltyResult = { outcome: PenaltyOutcome };
-// Rejects when there is no result: the scene then closes.
+// Rejects when there is no result. The sequence itself stops waiting after PENALTY_RESULT_TIMEOUT_SECONDS.
 export type RequestPenaltyResult = () => Promise<PenaltyResult>;
 
 const MOCK_LATENCY_MILLISECONDS = 150;
@@ -15,8 +15,13 @@ function drawMockOutcome(): PenaltyOutcome {
   return draw < MOCK_GOAL_CHANCE + MOCK_SAVE_CHANCE ? "saved" : "missed";
 }
 
-const requestMockResult: RequestPenaltyResult = () => new Promise((resolve) => {
-  window.setTimeout(() => resolve({ outcome: getForcedPenaltyOutcome() ?? drawMockOutcome() }), MOCK_LATENCY_MILLISECONDS);
+const requestMockResult: RequestPenaltyResult = () => new Promise((resolve, reject) => {
+  window.setTimeout(() => {
+    const outcome = getForcedPenaltyOutcome() ?? drawMockOutcome();
+    if (outcome === "timeout") return;
+    if (outcome === "error") reject(new Error("Forced penalty error"));
+    else resolve({ outcome });
+  }, MOCK_LATENCY_MILLISECONDS);
 });
 
 /** MOCK: #108 replaces the body with the server's result. The direction is not sent because it is only visual. */

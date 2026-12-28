@@ -12,7 +12,7 @@ import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 import { DEFAULT_GOALKEEPER_KIT, type GoalkeeperKit } from "./goalkeeperKit";
 import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
-import { PENALTY_PHASE_SECONDS, type PenaltyOutcome } from "./penaltySequence";
+import { canClosePenalty, PENALTY_PHASE_SECONDS, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
 import { usePenaltyResult } from "./usePenaltyResult";
 import { usePenaltySequence } from "./usePenaltySequence";
@@ -29,6 +29,17 @@ function SceneUnavailable({ onReady }: Readonly<{ onReady: () => void }>) {
   return null;
 }
 
+/** Tab goes around the buttons of the dialog and never reaches the page behind it. */
+function keepFocusInside(dialog: HTMLElement, event: KeyboardEvent) {
+  const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button:enabled"));
+  const focusedIndex = buttons.findIndex((button) => button === document.activeElement);
+  const step = event.shiftKey ? -1 : 1;
+  const firstIndex = event.shiftKey ? buttons.length - 1 : 0;
+  const nextIndex = focusedIndex === -1 ? firstIndex : (focusedIndex + step + buttons.length) % buttons.length;
+  event.preventDefault();
+  (buttons[nextIndex] ?? dialog).focus();
+}
+
 type PenaltySceneProps = {
   onClose: () => void;
   // Both come from the clubs; the defaults are used until the clubs API exists.
@@ -39,10 +50,10 @@ type PenaltySceneProps = {
 export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeperKit = DEFAULT_GOALKEEPER_KIT }: Readonly<PenaltySceneProps>) {
   const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
   const requestResult = usePenaltyResult();
-  const { sequence, sequenceRef, startChoosing, chooseKick, cancel } = usePenaltySequence(requestResult, onClose);
+  const { sequence, sequenceRef, startChoosing, chooseKick, requestClose } = usePenaltySequence(requestResult, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome } = sequence;
-  const canCancel = phase === "idle" || phase === "choosing";
+  const hasChosen = kickTypeId !== null;
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -55,14 +66,20 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
     };
   }, []);
 
+  // The chosen button is disabled and would lose the focus.
+  useEffect(() => {
+    if (hasChosen) dialogRef.current?.focus();
+  }, [hasChosen]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") cancel();
+      if (event.key === "Escape") requestClose();
+      if (event.key === "Tab" && dialogRef.current) keepFocusInside(dialogRef.current, event);
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [cancel]);
+  }, [requestClose]);
 
   return createPortal(
     <div
@@ -91,11 +108,11 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
 
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between pt-[calc(env(safe-area-inset-top)+16px)] pr-[calc(env(safe-area-inset-right)+16px)] pb-[calc(env(safe-area-inset-bottom)+20px)] pl-[calc(env(safe-area-inset-left)+16px)]">
         <div className="flex min-h-12 w-full items-start justify-end">
-          {canCancel ? (
+          {canClosePenalty(sequence) && phase !== "failed" ? (
             <Button
               aria-label="Fechar pênalti"
               className="pointer-events-auto flex h-12 w-12 items-center justify-center bg-black/45 text-white hover:bg-black/60"
-              onClick={cancel}
+              onClick={requestClose}
               radius="full"
             >
               <X aria-hidden />
@@ -114,6 +131,17 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
           </div>
         ) : null}
       </div>
+
+      {phase === "failed" ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-6">
+          <div className="flex w-full max-w-sm flex-col items-center gap-5 rounded-[20px] bg-white p-6 text-center shadow-[0_28px_70px_rgba(0,0,0,0.4)]" role="alert">
+            <p className="text-lg font-black text-(--homepage-panel-text-strong)">Não foi possível cobrar o pênalti agora. Tente novamente.</p>
+            <Button autoFocus className="min-h-12 w-full touch-manipulation text-base font-black" onClick={requestClose} radius="xl" variant="primary">
+              Fechar
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {/* On the empty grass, so it does not cover what happens in the goal. */}
       <div aria-live="assertive" className="pointer-events-none absolute inset-x-0 bottom-[12%] flex justify-center px-4">

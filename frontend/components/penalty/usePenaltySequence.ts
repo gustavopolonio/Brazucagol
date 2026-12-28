@@ -39,7 +39,7 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
   }, [onFinished, sequence.isFinished]);
 
   const startChoosing = useCallback(() => sendEvent({ type: "sceneReady" }), [sendEvent]);
-  const cancel = useCallback(() => sendEvent({ type: "cancelled" }), [sendEvent]);
+  const requestClose = useCallback(() => sendEvent({ type: "closeRequested" }), [sendEvent]);
 
   const chooseKick = useCallback(async (kickTypeId: string) => {
     if (sequenceRef.current.phase !== "choosing" || sequenceRef.current.kickTypeId !== null) return;
@@ -48,9 +48,9 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
       const { outcome } = await requestResult();
       if (isMountedRef.current) sendEvent({ type: "resultReceived", outcome });
     } catch {
-      if (isMountedRef.current) cancel();
+      if (isMountedRef.current) sendEvent({ type: "resultFailed" });
     }
-  }, [cancel, requestResult, sendEvent]);
+  }, [requestResult, sendEvent]);
 
-  return { sequence, sequenceRef, startChoosing, chooseKick, cancel };
+  return { sequence, sequenceRef, startChoosing, chooseKick, requestClose };
 }
