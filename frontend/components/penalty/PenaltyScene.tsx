@@ -12,7 +12,7 @@ import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 import { DEFAULT_GOALKEEPER_KIT, type GoalkeeperKit } from "./goalkeeperKit";
 import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
-import { canClosePenalty, PENALTY_PHASE_SECONDS, type PenaltyOutcome } from "./penaltySequence";
+import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
 import { usePenaltyResult } from "./usePenaltyResult";
 import { usePenaltySequence } from "./usePenaltySequence";
@@ -27,8 +27,8 @@ const RESULT_FAILURE_TEXT = "Não foi possível cobrar o pênalti agora. Tente n
 const SCENE_FAILURE_TEXT = "Não foi possível carregar a cena do pênalti.";
 
 /** Without WebGL the player still chooses and sees the result. */
-function SceneUnavailable({ onReady }: Readonly<{ onReady: () => void }>) {
-  useEffect(() => onReady(), [onReady]);
+function SceneUnavailable({ onReady }: Readonly<{ onReady: (kickMoments: Record<string, KickMoments>) => void }>) {
+  useEffect(() => onReady({}), [onReady]);
   return null;
 }
 
@@ -105,7 +105,6 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
           kickerKit={kickerKit}
           onLoadFailed={failScene}
           onReady={startChoosing}
-          sequence={sequence}
           sequenceRef={sequenceRef}
         />
       </Avatar3dErrorBoundary>

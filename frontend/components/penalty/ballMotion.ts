@@ -1,8 +1,7 @@
-import { getGoalkeeperState, getSavePoint } from "./goalkeeperMotions.ts";
 import { clamp01, mix } from "./motionMath.ts";
 import { AD_BOARDS_Z, BALL_RADIUS, BALL_SPOT, getNetDepth, GOAL_LINE_Z, type FieldPoint } from "./penaltyField.ts";
 import { getPenaltyKickType, type PenaltyKickType } from "./penaltyKickTypes.ts";
-import { getSecondsSincePhase, PENALTY_PHASE_SECONDS, type PenaltyOutcome, type PenaltySequence } from "./penaltySequence.ts";
+import { getKickMoments, getSecondsSincePhase, PENALTY_PHASE_SECONDS, type PenaltyOutcome, type PenaltySequence } from "./penaltySequence.ts";
 
 const GRAVITY = 9.8;
 const BOUNCE_STRENGTH = 0.45;
@@ -30,6 +29,8 @@ export type BallState = {
   rotation: number;
   // Seconds since the ball touched the net, or null.
   netSeconds: number | null;
+  // From now on the gloves of the goalkeeper move it, and `position` is only where they caught it.
+  isHeld: boolean;
 };
 
 /** How much of the deepest bulge the net has: 0 to 1. */
@@ -59,8 +60,8 @@ export function getBounceHeight(startHeight: number, startSpeed: number, seconds
   }
 }
 
-function getFlightEnd(kickType: PenaltyKickType, outcome: PenaltyOutcome): FieldPoint {
-  if (outcome === "saved") return getSavePoint(kickType.id);
+function getFlightEnd(kickType: PenaltyKickType, outcome: PenaltyOutcome, savePlace: FieldPoint): FieldPoint {
+  if (outcome === "saved") return savePlace;
   const { x, y } = outcome === "goal" ? kickType.target : kickType.missedTarget;
   return { x, y, z: GOAL_LINE_Z + (outcome === "missed" && kickType.missedTarget.hitsPost ? BALL_RADIUS : 0) };
 }
@@ -77,19 +78,19 @@ function getFlightPoint(kickType: PenaltyKickType, flightEnd: FieldPoint, progre
 export function getBallState(sequence: PenaltySequence): BallState {
   const { kickTypeId, outcome } = sequence;
   const flightSeconds = getSecondsSincePhase(sequence, "flight");
-  if (kickTypeId === null || outcome === null || flightSeconds <= 0) return { position: BALL_SPOT, rotation: 0, netSeconds: null };
+  if (kickTypeId === null || outcome === null || flightSeconds <= 0) return { position: BALL_SPOT, rotation: 0, netSeconds: null, isHeld: false };
 
   const kickType = getPenaltyKickType(kickTypeId);
-  const flightEnd = getFlightEnd(kickType, outcome);
+  const flightEnd = getFlightEnd(kickType, outcome, getKickMoments(sequence).savePlace);
   const progress = clamp01(flightSeconds / PENALTY_PHASE_SECONDS.flight);
   const secondsAfterFlight = flightSeconds - PENALTY_PHASE_SECONDS.flight;
   const getRotation = (turningSeconds: number) => turningSeconds * kickType.curve.turnsPerSecond * Math.PI * 2;
   if (secondsAfterFlight <= 0) {
-    return { position: getFlightPoint(kickType, flightEnd, progress), rotation: getRotation(flightSeconds), netSeconds: null };
+    return { position: getFlightPoint(kickType, flightEnd, progress), rotation: getRotation(flightSeconds), netSeconds: null, isHeld: false };
   }
 
   if (outcome === "saved") {
-    return { position: getGoalkeeperState(sequence, 0).hands, rotation: getRotation(PENALTY_PHASE_SECONDS.flight), netSeconds: null };
+    return { position: flightEnd, rotation: getRotation(PENALTY_PHASE_SECONDS.flight), netSeconds: null, isHeld: true };
   }
 
   if (outcome === "missed" && kickType.missedTarget.hitsPost) {
@@ -102,6 +103,7 @@ export function getBallState(sequence: PenaltySequence): BallState {
       },
       rotation: getRotation(PENALTY_PHASE_SECONDS.flight - secondsAfterFlight / 2),
       netSeconds: null,
+      isHeld: false,
     };
   }
 
@@ -112,7 +114,7 @@ export function getBallState(sequence: PenaltySequence): BallState {
   const freeDepth = outcome === "goal" ? getNetDepth(flightEnd.y) - BALL_RADIUS : GOAL_LINE_Z - VANISHING_Z;
   const freeSeconds = Math.min(secondsAfterFlight, freeDepth / -speedZ);
   const stopped = { x: flightEnd.x + speedX * freeSeconds, y: getBounceHeight(flightEnd.y, speedY, freeSeconds), z: flightEnd.z + speedZ * freeSeconds };
-  if (freeSeconds === secondsAfterFlight) return { position: stopped, rotation: getRotation(flightSeconds), netSeconds: null };
+  if (freeSeconds === secondsAfterFlight) return { position: stopped, rotation: getRotation(flightSeconds), netSeconds: null, isHeld: false };
 
   const stoppedSeconds = secondsAfterFlight - freeSeconds;
   const rebound = NET_REBOUND_DISTANCE * (1 - (1 - clamp01(stoppedSeconds / NET_REBOUND_SECONDS)) ** 2);
@@ -121,5 +123,6 @@ export function getBallState(sequence: PenaltySequence): BallState {
     position: { x: stopped.x, y: getBounceHeight(stopped.y, 0, stoppedSeconds), z: stopped.z - bulge + rebound },
     rotation: getRotation(PENALTY_PHASE_SECONDS.flight + freeSeconds),
     netSeconds: outcome === "goal" ? stoppedSeconds : null,
+    isHeld: false,
   };
 }

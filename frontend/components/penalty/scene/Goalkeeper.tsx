@@ -1,30 +1,20 @@
 "use client";
 
-import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor } from "@/components/avatar3d/avatar3dMaterials";
-import { AVATAR_3D_MODEL_URL, USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import { Avatar3dGroundShadow } from "@/components/avatar3d/Avatar3dStudio";
 
 import { getGoalkeeperKitColors, type GoalkeeperKit } from "../goalkeeperKit";
-import { getGoalkeeperState, type GoalkeeperState } from "../goalkeeperMotions";
-import { SHADOW_HEIGHT } from "../penaltyField";
+import { getGoalkeeperPoses, type PenaltyClips } from "../penaltyClips";
+import { GOALKEEPER_Z } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
-import { BoneOverlay, HANGING_REST_ROTATION, STRAIGHT_REST_ROTATION } from "./boneOverlay";
+import { keepAlwaysDrawn, moveHeldBall, moveShadow, poseCharacter, type HeldBall } from "./characterPose";
 import { disposeSkeletons, getPartOfModel, usePenaltyModel } from "./penaltyModel";
-
-const SIDES = [
-  { name: "left", outwards: 1 },
-  { name: "right", outwards: -1 },
-];
-const THIGH_LENGTH = 0.275;
-const SHIN_LENGTH = 0.41;
-const WAITING_CLIP = "idle";
 
 /**
  * A copy of the goalkeeper with the avatar's materials. Far from the camera nobody sees the details of the cloth, so they
@@ -41,46 +31,23 @@ function createGoalkeeper(model: THREE.Object3D): THREE.Object3D {
     updateLipColor(material);
     object.material = material;
   });
+  keepAlwaysDrawn(character);
   return character;
-}
-
-type LimbBones = { outwards: number; arm: BoneOverlay; forearm: BoneOverlay; thigh: BoneOverlay; shin: BoneOverlay; foot: BoneOverlay };
-
-function findLimbBones(avatar: THREE.Object3D): LimbBones[] {
-  return SIDES.flatMap(({ name, outwards }) => {
-    const bones = ["arm", "forearm", "leg", "shin", "foot"].map((boneName) => avatar.getObjectByName(`${boneName}_${name}`));
-    if (bones.some((bone) => bone === undefined)) return [];
-    const [arm, forearm, thigh, shin, foot] = bones.map((bone) => new BoneOverlay(bone as THREE.Object3D));
-    return [{ outwards, arm, forearm, thigh, shin, foot }];
-  });
-}
-
-// PLACEHOLDER for the real clips of the goalkeeper (#106).
-function poseLimbs(limbs: LimbBones[], { armDirection, crouchAngle }: GoalkeeperState) {
-  const [armOutwards, armUp, armForwards] = armDirection;
-  for (const { outwards, arm, forearm, thigh, shin, foot } of limbs) {
-    arm.point(outwards * armOutwards, armUp, armForwards, 1);
-    forearm.bend(STRAIGHT_REST_ROTATION, 0, 1);
-    thigh.bend(HANGING_REST_ROTATION, -crouchAngle, 1);
-    shin.bend(STRAIGHT_REST_ROTATION, crouchAngle * 2, 1);
-    foot.bend(STRAIGHT_REST_ROTATION, -crouchAngle, 1);
-  }
 }
 
 type GoalkeeperProps = {
   sequenceRef: RefObject<PenaltySequence>;
+  // Written at every frame. The ball reads it, so it has to be mounted after the goalkeeper.
+  heldBallRef: RefObject<HeldBall>;
+  clips: PenaltyClips;
   kit: GoalkeeperKit;
 };
 
-export function Goalkeeper({ sequenceRef, kit }: Readonly<GoalkeeperProps>) {
+export function Goalkeeper({ sequenceRef, heldBallRef, clips, kit }: Readonly<GoalkeeperProps>) {
   const { scene } = usePenaltyModel();
-  // He has the skeleton of the avatar, so its clips move him too.
-  const { animations } = useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
   const character = useMemo(() => createGoalkeeper(scene), [scene]);
-  const { actions } = useAnimations(animations, character);
-  const bodyRef = useRef<THREE.Group>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const shadowRef = useRef<THREE.Group>(null);
-  const limbsRef = useRef<LimbBones[] | null>(null);
 
   useEffect(() => {
     return () => {
@@ -100,32 +67,27 @@ export function Goalkeeper({ sequenceRef, kit }: Readonly<GoalkeeperProps>) {
     });
   }, [character, kit]);
 
-  // Until his own waiting clip exists (#106).
-  useEffect(() => {
-    actions[WAITING_CLIP]?.play();
-  }, [actions]);
+  useLayoutEffect(() => {
+    const mixer = new THREE.AnimationMixer(character);
+    mixerRef.current = mixer;
+    return () => {
+      mixerRef.current = null;
+      mixer.stopAllAction();
+      mixer.uncacheRoot(character);
+    };
+  }, [character]);
 
-  // Runs after the clip was applied: useAnimations was registered before.
   useFrame(({ clock }) => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const state = getGoalkeeperState(sequenceRef.current, clock.elapsedTime);
-    const crouchDrop = (THIGH_LENGTH + SHIN_LENGTH) * (1 - Math.cos(state.crouchAngle));
-    body.position.set(state.position.x, state.position.y - crouchDrop, state.position.z);
-    body.rotation.z = -state.tilt;
-    // The shadow stays on the grass, under the middle of the body.
-    const lying = Math.abs(Math.sin(state.tilt));
-    shadowRef.current?.position.set(state.position.x + Math.sin(state.tilt) * 0.9, SHADOW_HEIGHT, state.position.z);
-    shadowRef.current?.scale.set(1 + lying, 1, 1);
-    limbsRef.current ??= findLimbBones(character);
-    poseLimbs(limbsRef.current, state);
+    if (!mixerRef.current) return;
+    const poses = getGoalkeeperPoses(sequenceRef.current, clips, clock.elapsedTime);
+    poseCharacter(mixerRef.current, poses);
+    moveHeldBall(heldBallRef.current, character, poses[poses.length - 1].clip);
+    if (shadowRef.current) moveShadow(shadowRef.current, character);
   });
 
   return (
     <>
-      <group ref={bodyRef}>
-        <primitive object={character} position={[0, 0, 0]} />
-      </group>
+      <primitive object={character} position={[0, 0, GOALKEEPER_Z]} />
       <group ref={shadowRef}>
         <Avatar3dGroundShadow />
       </group>

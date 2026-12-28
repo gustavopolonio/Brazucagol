@@ -119,7 +119,8 @@ type Avatar3dModelProps = {
   config: Avatar3dConfig;
   clubKit: Avatar3dKit;
   isCaptain: boolean;
-  animation: Avatar3dAnimation;
+  // null = whoever draws the model moves it (the penalty has clips of its own).
+  animation: Avatar3dAnimation | null;
   // Read once, when the model mounts.
   quality: Avatar3dQuality;
 };
@@ -210,7 +211,7 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
   }, [clonedScene, clubKit, config, isCaptain, numberTexture, shirtTexture, shortsTexture]);
 
   useEffect(() => {
-    const action = actions[clipName];
+    const action = clipName === null ? null : actions[clipName];
     if (!action) return;
     const previousAction = currentActionRef.current === action ? null : currentActionRef.current;
     currentActionRef.current = action;

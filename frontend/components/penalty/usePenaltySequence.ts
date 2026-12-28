@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { startPenaltyResultDeadline, type PenaltyResultDeadline } from "./penaltyResultDeadline";
-import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, LONGEST_FRAME_SECONDS, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
+import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, LONGEST_FRAME_SECONDS, type KickMoments, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
 import type { RequestPenaltyResult } from "./usePenaltyResult";
 
 /** Runs the sequence with its own clock, so it also ends when the 3D scene cannot be drawn. */
@@ -39,7 +39,7 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
     if (sequence.isFinished) onFinished();
   }, [onFinished, sequence.isFinished]);
 
-  const startChoosing = useCallback(() => sendEvent({ type: "sceneReady" }), [sendEvent]);
+  const startChoosing = useCallback((kickMoments: Record<string, KickMoments>) => sendEvent({ type: "sceneReady", kickMoments }), [sendEvent]);
   const failScene = useCallback(() => sendEvent({ type: "sceneFailed" }), [sendEvent]);
   const requestClose = useCallback(() => sendEvent({ type: "closeRequested" }), [sendEvent]);
 
