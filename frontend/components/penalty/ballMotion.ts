@@ -14,7 +14,7 @@ const NET_HITS = [
   { morphName: "net_hit_center", x: 0 },
   { morphName: "net_hit_right", x: 2.88 },
 ];
-const NET_BULGE_DEPTH = 0.55;
+export const NET_BULGE_DEPTH = 0.55;
 const NET_BULGE_SPEED = 22;
 const NET_SETTLING_SPEED = 3.2;
 const NET_REBOUND_DISTANCE = 0.45;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { getBallState, getBounceHeight, getNetHit } from "./ballMotion.ts";
+import { getBallState, getBounceHeight, getNetHit, NET_BULGE_DEPTH } from "./ballMotion.ts";
 import { getGoalkeeperState } from "./goalkeeperMotions.ts";
 import { getKickerState } from "./kickerMotions.ts";
 import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, getNetDepth } from "./penaltyField.ts";
@@ -285,7 +285,7 @@ test("goal: the net moves where the ball hits it and settles, and the ball never
       const hit = getNetHit(ball);
       if (hit) assert.equal(hit.morphName, morphNames[id]);
       strongest = Math.max(strongest, hit?.strength ?? 0);
-      const deepest = getNetDepth(ball.position.y) + 0.55 * (hit?.strength ?? 0);
+      const deepest = getNetDepth(ball.position.y) + NET_BULGE_DEPTH * (hit?.strength ?? 0);
       assert.ok(GOAL_LINE_Z - ball.position.z + BALL_RADIUS <= deepest + 0.02, `${id}: through the net`);
     }
     assert.ok(strongest > 0.6);

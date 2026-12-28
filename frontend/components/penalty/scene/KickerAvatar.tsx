@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
 
 import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
@@ -15,7 +15,7 @@ import { SHADOW_HEIGHT } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { BoneOverlay, HANGING_REST_ROTATION, STRAIGHT_REST_ROTATION } from "./boneOverlay";
-import { disposeSkeletons } from "./penaltyModel";
+import { disposeSkeletons, separateGeometries } from "./penaltyModel";
 
 type KickingBones = { thigh: BoneOverlay; shin: BoneOverlay; spine: BoneOverlay };
 
@@ -44,11 +44,18 @@ type KickerAvatarProps = {
 
 export function KickerAvatar({ sequenceRef, animation, kickerAnimation, config, clubKit, quality }: Readonly<KickerAvatarProps>) {
   const avatarRef = useRef<THREE.Group>(null);
+  const modelRef = useRef<THREE.Group>(null);
   const bonesRef = useRef<KickingBones | null>(null);
 
-  useEffect(() => {
-    const characters = [...(avatarRef.current?.children ?? [])];
-    return () => characters.forEach(disposeSkeletons);
+  // Before the first picture. The model is one object for as long as the scene is open, and when this is undone it may
+  // already be out of the group, so it is kept here.
+  useLayoutEffect(() => {
+    const characters = [...(modelRef.current?.children ?? [])];
+    const undoSeparations = characters.map(separateGeometries);
+    return () => {
+      undoSeparations.forEach((undoSeparation) => undoSeparation());
+      characters.forEach(disposeSkeletons);
+    };
   }, []);
 
   // Runs after the clips were applied: the hooks of Avatar3dModel, a child, were registered before.
@@ -64,7 +71,9 @@ export function KickerAvatar({ sequenceRef, animation, kickerAnimation, config, 
 
   return (
     <group ref={avatarRef}>
-      <Avatar3dModel animation={animation} clubKit={clubKit} config={config} isCaptain quality={quality} />
+      <group ref={modelRef}>
+        <Avatar3dModel animation={animation} clubKit={clubKit} config={config} isCaptain quality={quality} />
+      </group>
       <group position={[0, SHADOW_HEIGHT, 0]}>
         <Avatar3dGroundShadow />
       </group>

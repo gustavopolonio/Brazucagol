@@ -2,7 +2,7 @@ import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
-import { AVATAR_3D_MODEL_URL, USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
+import { USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 // Goal, ball, pitch, stadium and goalkeeper (avatar-source/README-penalty-scene.md). Only this scene loads it.
@@ -14,7 +14,7 @@ export function usePenaltyModel() {
   return useGLTF(PENALTY_MODEL_URL, USES_DRACO);
 }
 
-/** Forgets a download that failed, so that the next opening tries again. */
+/** The next opening downloads it again. */
 export function forgetPenaltyModel() {
   useGLTF.clear(PENALTY_MODEL_URL);
 }
@@ -66,6 +66,40 @@ export function disposeSkeletons(character: THREE.Object3D) {
   });
 }
 
+/** The same vertices in another object: disposing it does not touch who else draws them. */
+function shareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(source.index);
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.morphAttributes = source.morphAttributes;
+  geometry.morphTargetsRelative = source.morphTargetsRelative;
+  geometry.groups = source.groups;
+  geometry.drawRange = source.drawRange;
+  geometry.boundingBox = source.boundingBox;
+  geometry.boundingSphere = source.boundingSphere;
+  return geometry;
+}
+
+/**
+ * A canvas stays subscribed to every geometry it drew until that geometry is disposed. The other avatars of the page draw
+ * the ones of the avatar file, so this scene draws its own: disposing them lets the closed canvas go and leaves the file
+ * alone. Call it before the first picture; the returned function undoes it.
+ */
+export function separateGeometries(character: THREE.Object3D): () => void {
+  const separated: { mesh: THREE.Mesh; original: THREE.BufferGeometry }[] = [];
+  character.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    separated.push({ mesh: object, original: object.geometry });
+    object.geometry = shareGeometry(object.geometry);
+  });
+  return () => {
+    for (const { mesh, original } of separated) {
+      mesh.geometry.dispose();
+      mesh.geometry = original;
+    }
+  };
+}
+
 function releaseModel(model: THREE.Object3D) {
   model.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -76,16 +110,15 @@ function releaseModel(model: THREE.Object3D) {
 }
 
 /**
- * Both files stay in memory for the next time, and every canvas that drew them stays subscribed to them. Releasing them
- * here empties the GPU and lets the closed canvas go; the other avatars send theirs to the GPU again by themselves.
+ * The file stays in memory for the next time, and every canvas that drew it stays subscribed to it. Releasing it here
+ * empties the GPU and lets the closed canvas go. Only this scene draws it (for the avatar file see separateGeometries).
  */
 export function ModelRelease() {
-  const { scene: penaltyModel } = usePenaltyModel();
-  const { scene: avatarModel } = useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
+  const { scene } = usePenaltyModel();
 
   useEffect(() => {
-    return () => [penaltyModel, avatarModel].forEach(releaseModel);
-  }, [avatarModel, penaltyModel]);
+    return () => releaseModel(scene);
+  }, [scene]);
 
   return null;
 }

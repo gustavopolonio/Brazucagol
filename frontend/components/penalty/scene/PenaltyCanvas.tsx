@@ -1,12 +1,13 @@
 "use client";
 
-import { PerformanceMonitor } from "@react-three/drei";
+import { PerformanceMonitor, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import * as THREE from "three";
 
 import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
 import { Avatar3dErrorBoundary } from "@/components/avatar3d/Avatar3dErrorBoundary";
+import { AVATAR_3D_MODEL_URL, USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import { Avatar3dFrameLimiter } from "@/components/avatar3d/Avatar3dStudio";
 import { useAvatar3dQualityStore } from "@/stores/avatar3dQualityStore";
 
@@ -59,14 +60,33 @@ function ReadySignal({ onReady }: Readonly<{ onReady: () => void }>) {
   return null;
 }
 
-/** Drawn when a model could not be downloaded. The failure is forgotten, so opening the scene again tries again. */
+function AvatarModelCheck() {
+  useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
+  return null;
+}
+
+function ForgetAvatarModel() {
+  useEffect(() => useGLTF.clear(AVATAR_3D_MODEL_URL), []);
+  return null;
+}
+
+/**
+ * Drawn when a model could not be downloaded. A failure is remembered until it is forgotten, so without this opening the
+ * scene again would fail again. The avatar is only forgotten if it failed too: the other avatars of the page use it.
+ */
 function LoadFailure({ onLoadFailed }: Readonly<{ onLoadFailed: () => void }>) {
   useEffect(() => {
     forgetPenaltyModel();
     onLoadFailed();
   }, [onLoadFailed]);
 
-  return null;
+  return (
+    <Avatar3dErrorBoundary fallback={<ForgetAvatarModel />}>
+      <Suspense fallback={null}>
+        <AvatarModelCheck />
+      </Suspense>
+    </Avatar3dErrorBoundary>
+  );
 }
 
 type PenaltyCanvasProps = {
