@@ -15,6 +15,7 @@ import bpy
 import numpy
 from io_scene_gltf2.io.exp import meshopt
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 if "solve_pose" not in globals():
     SOURCE_DIRECTORY = os.path.dirname(bpy.data.filepath)
@@ -255,7 +256,7 @@ KICKS = {
         "leg_heading": ((0.90, -12), (1.05, -16), (1.20, -3), (1.36, 6), (1.60, 4), (1.80, 0)),
         "leg_outwards": (9, 11, 14, 10, 4, 3),
         "toes_out": ((0.90, 0), (1.08, 10), (1.20, 16), (1.36, 6), (1.60, 6), (1.80, 10)),
-        "strike": (Vector((0.045, -0.290, 0.055)), 26.0, -14.0),
+        "strike": (Vector((0.045, -0.292, 0.056)), 26.0, -14.0),
         "chest_turn": ((0, 0), (0.33, -8), (0.56, 10), (0.80, -6), (1.05, 18), (1.20, 2), (1.36, -16), (1.60, -8), (1.90, 0), (KICK_SECONDS, 0)),
         "look": 0.0,
     },
@@ -756,6 +757,99 @@ add_clip("keeper_save_pose", SAVE_SECONDS, holding_ball, **HELD_BALL)
 add_both_sides("keeper_save_pose_{}", CURL_SECONDS, keeper_maker(CURL, None, CURL_LEGS), **HELD_BALL)
 add_clip("keeper_beaten", BEATEN_SECONDS, keeper_maker(BEATEN, STANDING_FEET_OF_KEEPER))
 add_both_sides("keeper_beaten_{}", DESPAIR_SECONDS, keeper_maker(DESPAIR, None, DESPAIR_LEGS))
+
+# ----------------------------------------------------------------- the builds
+# The frontend makes the legs of the lean and of the fat kicker thinner and thicker with the size of the leg bones. The bent shin and
+# the boot below get it askew. With the angles of the medium build the boots would float 3 cm over the grass or sink into it, and the
+# kick would miss the ball or go through it. So these builds have their own version of each clip, as they have of idle.
+LEG_GIRTHS = {"lean": 0.92, "fat": 1.10}  # BUILD_BONE_SCALES in Avatar3dModel.tsx, across the bone
+SOLE = (TOE_PIVOT, HEEL_PIVOT, TOE_TIP)
+RIGHT = FORWARD.cross(UP)
+
+
+def nearest_of_boot(place):
+    """The point of the right boot that is nearest to a place. Both are seen from the ankle of the resting pose."""
+    bpy.context.view_layer.update()
+    # Blender does not move the boots that are hidden. The one that is visible is as thick as the others.
+    boot, = (child for child in armature_object.children if child.parent_bone == "foot_right" and child.name.split(".")[0] == "Boot" and child.visible_get())
+    posed_foot = armature_object.matrix_world @ pose_bones["foot_right"].matrix
+    to_ankle = Matrix.Translation(-Vector(BONE_DEFINITIONS["foot_right"][0])) @ armature.bones["foot_right"].matrix_local @ posed_foot.inverted() @ boot.matrix_world
+    tree = BVHTree.FromPolygons([to_ankle @ vertex.co for vertex in boot.data.vertices], [polygon.vertices[:] for polygon in boot.data.polygons])
+    return tree.find_nearest(place)[0]
+
+
+def lowest_of_sole(foot):
+    return min((foot @ point).z for point in SOLE)
+
+
+def turned_to(rotation, direction, new_direction):
+    """The rotation, with the least turn that brings one of its directions to another one."""
+    return (rotation @ direction).rotation_difference(new_direction).to_matrix() @ rotation
+
+
+def fitted_leg(girth, thigh, shin, foot, boot_contact, near_ball):
+    """Solves a leg of the medium build again for another girth: the sole keeps its slope, its height and the place of its toes.
+
+    It gets the rotations of the three parts in the space of the clip. It returns the one of the thigh like that, and the ones of the shin
+    and of the foot from their parent. near_ball: 0 to 1, how much boot_contact (the point that meets the ball) keeps its place, and not the toes.
+    """
+    thickness = Matrix.Diagonal((girth, girth, 1))
+    down = Vector((0, 0, -1))
+    knee = thigh @ down * THIGH_LENGTH
+    ankle = medium_ankle = knee + shin @ down * SHIN_LENGTH  # from the hip, like all places here
+    bent_shin = thigh.inverted() @ shin
+    ahead = (foot @ FORWARD) * Vector((1, 1, 0))
+    # the toes of a longer boot are farther, so the ankle stays over the same grass
+    toes = medium_ankle + foot @ TOE_PIVOT + ahead / max(ahead.length, 0.5) * -TOE_PIVOT.y * (girth - 1)
+    for _ in range(12):  # the boot depends on the angles and the angles on the boot: it settles at once
+        distance, direction = min(ankle.length, LONGEST_LEG), ankle.normalized()
+        front = (knee - direction * knee.dot(direction)).normalized()
+        # The shin is stretched across the thigh. lead: the cosine between the thigh and the way to the ankle that gives the shin its length.
+        squeeze = 1 - 1 / girth ** 2
+        excess = THIGH_LENGTH ** 2 - SHIN_LENGTH ** 2 + (distance / girth) ** 2
+        lead = min(excess / (distance * (THIGH_LENGTH + math.sqrt(THIGH_LENGTH ** 2 - squeeze * excess))), 1.0)
+        thigh_direction = direction * lead + front * math.sqrt(1 - lead ** 2)
+        new_thigh = turned_to(thigh, down, thigh_direction)
+        new_shin = turned_to(bent_shin, down, thickness.inverted() @ new_thigh.inverted() @ (direction * distance - thigh_direction * THIGH_LENGTH))
+        parent = new_thigh @ thickness @ new_shin
+        # what the foot has to be before the stretch, so that it points and lies as in the medium build after it
+        toes_direction, side_direction = (parent.inverted() @ foot @ axis for axis in (FORWARD, RIGHT))
+        toes_direction.normalize()
+        sole_direction = side_direction.cross(toes_direction).normalized()
+        new_foot = (Matrix((toes_direction, toes_direction.cross(sole_direction), sole_direction)).transposed()
+                    @ Matrix((FORWARD, RIGHT, UP)))
+        boot = parent @ new_foot
+        ankle = toes - boot @ TOE_PIVOT
+        if near_ball:
+            ankle = ankle.lerp(medium_ankle + foot @ boot_contact - boot @ boot_contact, near_ball)
+        ankle.z = medium_ankle.z + lowest_of_sole(foot) - lowest_of_sole(boot)
+    return new_thigh, new_shin, new_foot
+
+
+def fitted_clip(pose_at, girth, boot_contact=None):
+    """The same clip for a build with other legs. boot_contact: the point of the right boot that kicks, from its ankle."""
+
+    def fitted_pose_at(seconds):
+        pose = dict(pose_at(seconds))
+        local, _ = solve_pose(pose)
+        turns = {name: rest_rotation[name] @ local[name].to_matrix() @ rest_rotation[name].inverted() for name in ("hips", *(f"{part}_{side_name}" for part in ("leg", "shin", "foot") for side_name in SIDES))}
+        for side_name in SIDES:
+            thigh = turns["hips"] @ turns[f"leg_{side_name}"]
+            shin = thigh @ turns[f"shin_{side_name}"]
+            near_ball = ease(CONTACT_SECONDS - 0.12, CONTACT_SECONDS, seconds) * (1 - ease(CONTACT_SECONDS, CONTACT_SECONDS + 0.16, seconds)) if boot_contact and side_name == "right" else 0.0
+            thigh, shin, foot = fitted_leg(girth, thigh, shin, shin @ turns[f"foot_{side_name}"], boot_contact, near_ball)
+            for part, turn in (("leg", turns["hips"].inverted() @ thigh), ("shin", shin), ("foot", foot)):
+                pose[f"{part}_{side_name}"] = ("bend", turn.to_quaternion())
+        return pose
+
+    return fitted_pose_at
+
+
+for build, girth in LEG_GIRTHS.items():
+    for name in (*(f"penalty_kick_{direction}" for direction in KICKS), "kicker_watch"):
+        clip = PENALTY_CLIPS[name]
+        boot_contact = nearest_of_boot(KICKS[name.rsplit("_", 1)[1]]["strike"][0]) if "ballContactSeconds" in clip["extras"] else None
+        add_clip(f"{name}_{build}", clip["seconds"], fitted_clip(clip["pose_at"], girth, boot_contact), **clip["extras"])
 
 # --------------------------------------------------------------------- export
 
