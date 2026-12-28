@@ -1,5 +1,3 @@
-import { DEFAULT_AVATAR_3D_CONFIG, type Avatar3dConfig, type Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
-
 export type GoalkeeperKit = {
   shirtColor: string;
   shortsColor: string;
@@ -18,32 +16,14 @@ export const DEFAULT_GOALKEEPER_KIT: GoalkeeperKit = {
   trimColor: "#1d1f26",
 };
 
-// PLACEHOLDER: the goalkeeper is a second avatar until his own model exists (#105).
-export const GOALKEEPER_AVATAR_CONFIG: Avatar3dConfig = {
-  ...DEFAULT_AVATAR_3D_CONFIG,
-  skinColor: "#d9a07a",
-  hairColor: "#2a1a12",
-  beardColor: "#2a1a12",
-  bootColor: "#22252d",
-  bootAccentColor: "#f4f6f8",
-  hairId: "hair_buzz",
-  beardId: "beard_stubble",
-  sockLengthId: "knee",
-  shirtNumber: 1,
-};
-
-export function createGoalkeeperAvatarKit({ shirtColor, shortsColor, sockColor, trimColor }: GoalkeeperKit): Avatar3dKit {
+// Names of the materials of his model.
+export function getGoalkeeperKitColors({ shirtColor, shortsColor, sockColor, gloveColor, trimColor }: GoalkeeperKit): Record<string, string> {
   return {
-    shirtPattern: "solid",
-    shirtColor,
-    shirtStripeColor: shirtColor,
-    shirtTrimColor: trimColor,
-    numberColor: trimColor,
-    shortsPattern: "solid",
-    shortsColor,
-    shortsStripeColor: shortsColor,
-    shortsTrimColor: shirtColor,
-    sockColor,
-    sockBandColor: trimColor,
+    gk_shirt: shirtColor,
+    gk_shorts: shortsColor,
+    gk_sock: sockColor,
+    gk_glove: gloveColor,
+    gk_trim: trimColor,
+    number: trimColor,
   };
 }

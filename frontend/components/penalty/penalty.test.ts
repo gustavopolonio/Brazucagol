@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { getBallState, getBounceHeight } from "./ballMotion.ts";
+import * as THREE from "three";
+
+import { getBallState, getBounceHeight, getNetHit, NET_BULGE_DEPTH } from "./ballMotion.ts";
 import { getGoalkeeperState } from "./goalkeeperMotions.ts";
 import { getKickerState } from "./kickerMotions.ts";
-import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z } from "./penaltyField.ts";
+import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, getNetDepth } from "./penaltyField.ts";
 import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
 import { startPenaltyResultDeadline } from "./penaltyResultDeadline.ts";
@@ -21,6 +23,7 @@ import {
   type PenaltySequence,
   type PenaltySequenceEvent,
 } from "./penaltySequence.ts";
+import { createGeometryCopier } from "./scene/geometryCopies.ts";
 
 const OUTCOMES: PenaltyOutcome[] = ["goal", "saved", "missed"];
 const TOTAL_SECONDS = Object.values(PENALTY_PHASE_SECONDS).reduce((total, seconds) => total + seconds, 0);
@@ -215,6 +218,15 @@ test("sequence: a failed request stops the kick until the player closes it", () 
   assert.equal(wait(closing, PENALTY_PHASE_SECONDS.closing).isFinished, true);
 });
 
+test("sequence: a scene that cannot be loaded only leaves the way out", () => {
+  const failed = play([{ type: "sceneFailed" }]);
+  assert.equal(failed.phase, "failed");
+  assert.equal(play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }], failed), failed);
+  assert.equal(play([{ type: "closeRequested" }], failed).phase, "closing");
+  const choosing = play([{ type: "sceneReady" }]);
+  assert.equal(play([{ type: "sceneFailed" }], choosing), choosing);
+});
+
 test("sequence: a failure only counts while the result is pending", () => {
   const choosing = play([{ type: "sceneReady" }]);
   const running = startKick("left", "goal");
@@ -261,8 +273,28 @@ test("goal: the ball ends in the net on the chosen side and the goalkeeper is fa
     const { hands } = getGoalkeeperState(atLine, 0);
     assert.ok(Math.hypot(hands.x - ball.x, hands.y - ball.y) > 1.2, id);
     const end = getBallState(wait(startKick(id, "goal"), getStartOf("closing"))).position;
-    assert.ok(end.z < GOAL_LINE_Z && end.z > GOAL_LINE_Z - GOAL_DEPTH && Math.abs(end.x) < GOAL_HALF_WIDTH);
+    assert.ok(end.z < GOAL_LINE_Z && end.z > GOAL_LINE_Z - getNetDepth(end.y) + BALL_RADIUS && Math.abs(end.x) < GOAL_HALF_WIDTH);
   }
+});
+
+test("goal: the net moves where the ball hits it and settles, and the ball never leaves it", () => {
+  const morphNames: Record<string, string> = { left: "net_hit_left", center: "net_hit_center", right: "net_hit_right" };
+  for (const { id } of PENALTY_KICK_TYPES) {
+    let sequence = startKick(id, "goal");
+    let strongest = 0;
+    while (sequence.phase !== "closing") {
+      sequence = wait(sequence, 1 / 120);
+      const ball = getBallState(sequence);
+      const hit = getNetHit(ball);
+      if (hit) assert.equal(hit.morphName, morphNames[id]);
+      strongest = Math.max(strongest, hit?.strength ?? 0);
+      const deepest = getNetDepth(ball.position.y) + NET_BULGE_DEPTH * (hit?.strength ?? 0);
+      assert.ok(GOAL_LINE_Z - ball.position.z + BALL_RADIUS <= deepest + 0.02, `${id}: through the net`);
+    }
+    assert.ok(strongest > 0.6);
+    assert.ok((getNetHit(getBallState(sequence))?.strength ?? 1) < 0.01);
+  }
+  assert.equal(getNetHit(getBallState(wait(startKick("left", "saved"), getStartOf("result")))), null);
 });
 
 test("saved: the ball reaches the goalkeeper's hands and stays there", () => {
@@ -282,7 +314,7 @@ test("missed: the ball never enters the goal", () => {
     while (!sequence.isFinished) {
       sequence = wait(sequence, 1 / 60);
       const { x, y, z } = getBallState(sequence).position;
-      const isInside = z < GOAL_LINE_Z && z > GOAL_LINE_Z - GOAL_DEPTH && Math.abs(x) < GOAL_HALF_WIDTH && y < GOAL_HEIGHT;
+      const isInside = z < GOAL_LINE_Z && z > GOAL_LINE_Z - GOAL_DEPTH_AT_GRASS && Math.abs(x) < GOAL_HALF_WIDTH && y < GOAL_HEIGHT;
       assert.equal(isInside, false, id);
     }
   }
@@ -322,4 +354,47 @@ test("pixel ratio: is limited by the quality and by the size of the screen", () 
   assert.equal(getPenaltyPixelRatio(390, 844, 3, true), 1.5);
   assert.equal(getPenaltyPixelRatio(390, 844, 1, false), 1);
   assert.ok(getPenaltyPixelRatio(2560, 1440, 2, false) < 1.1);
+});
+
+test("a copied geometry has its own objects over the same arrays", () => {
+  const position = new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3);
+  const color = new THREE.BufferAttribute(new Uint8Array(12), 4, true);
+  const interleaved = new THREE.InterleavedBuffer(new Float32Array(15), 5);
+  const source = new THREE.BufferGeometry();
+  source.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  source.setAttribute("position", position);
+  source.setAttribute("color", color);
+  source.setAttribute("normal", new THREE.InterleavedBufferAttribute(interleaved, 3, 0));
+  source.setAttribute("uv", new THREE.InterleavedBufferAttribute(interleaved, 2, 3));
+  source.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(9), 3)];
+  source.morphTargetsRelative = true;
+  const neighbor = new THREE.BufferGeometry().setAttribute("position", position);
+
+  const copyGeometry = createGeometryCopier();
+  const copy = copyGeometry(source);
+
+  assert.ok(source.index && copy.index);
+  assert.notEqual(copy.index, source.index);
+  assert.equal(copy.index.array, source.index.array);
+  assert.deepEqual(Object.keys(copy.attributes), Object.keys(source.attributes));
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    const copiedAttribute = copy.attributes[name];
+    assert.notEqual(copiedAttribute, attribute, name);
+    assert.equal(copiedAttribute.array, attribute.array, name);
+    assert.equal(copiedAttribute.itemSize, attribute.itemSize, name);
+    assert.equal(copiedAttribute.normalized, attribute.normalized, name);
+    assert.equal(copiedAttribute.count, attribute.count, name);
+  }
+
+  // The GPU gets one buffer for all the attributes that are woven together, so they must keep having one in common.
+  const { normal, uv } = copy.attributes;
+  assert.ok(normal instanceof THREE.InterleavedBufferAttribute && uv instanceof THREE.InterleavedBufferAttribute);
+  assert.notEqual(normal.data, interleaved);
+  assert.equal(normal.data, uv.data);
+  assert.equal(uv.offset, 3);
+
+  assert.notEqual(copy.morphAttributes.position?.[0], source.morphAttributes.position[0]);
+  assert.equal(copy.morphAttributes.position?.[0].array, source.morphAttributes.position[0].array);
+  assert.equal(copy.morphTargetsRelative, true);
+  assert.equal(copyGeometry(neighbor).attributes.position, copy.attributes.position);
 });

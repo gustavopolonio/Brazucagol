@@ -1,17 +1,22 @@
 "use client";
 
+import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
+import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-import { Avatar3dModel } from "@/components/avatar3d/Avatar3dModel";
+import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor } from "@/components/avatar3d/avatar3dMaterials";
+import { AVATAR_3D_MODEL_URL, USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import { Avatar3dGroundShadow } from "@/components/avatar3d/Avatar3dStudio";
 
-import { createGoalkeeperAvatarKit, GOALKEEPER_AVATAR_CONFIG, type GoalkeeperKit } from "../goalkeeperKit";
+import { getGoalkeeperKitColors, type GoalkeeperKit } from "../goalkeeperKit";
 import { getGoalkeeperState, type GoalkeeperState } from "../goalkeeperMotions";
+import { SHADOW_HEIGHT } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { BoneOverlay, HANGING_REST_ROTATION, STRAIGHT_REST_ROTATION } from "./boneOverlay";
+import { disposeSkeletons, getPartOfModel, usePenaltyModel } from "./penaltyModel";
 
 const SIDES = [
   { name: "left", outwards: 1 },
@@ -19,9 +24,25 @@ const SIDES = [
 ];
 const THIGH_LENGTH = 0.275;
 const SHIN_LENGTH = 0.41;
-const GLOVE_RADIUS = 0.085;
-const GLOVE_SCALE = new THREE.Vector3(0.75, 1.2, 0.8);
-const GLOVE_DISTANCE = 0.075;
+const WAITING_CLIP = "idle";
+
+/**
+ * A copy of the goalkeeper with the avatar's materials. Far from the camera nobody sees the details of the cloth, so they
+ * are always the cheap ones. The colors that do not belong to the kit come from the file.
+ */
+function createGoalkeeper(model: THREE.Object3D): THREE.Object3D {
+  const character = cloneSkeleton(getPartOfModel(model, "goalkeeper"));
+  character.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+    const { name, color, map } = object.material;
+    const material = createAvatar3dMaterial(name, object.name, object.geometry.hasAttribute("color"), "low");
+    material.color.copy(color);
+    material.map = map;
+    updateLipColor(material);
+    object.material = material;
+  });
+  return character;
+}
 
 type LimbBones = { outwards: number; arm: BoneOverlay; forearm: BoneOverlay; thigh: BoneOverlay; shin: BoneOverlay; foot: BoneOverlay };
 
@@ -51,34 +72,40 @@ type GoalkeeperProps = {
   kit: GoalkeeperKit;
 };
 
-// PLACEHOLDER: a second avatar until the goalkeeper's own model exists (#105).
 export function Goalkeeper({ sequenceRef, kit }: Readonly<GoalkeeperProps>) {
+  const { scene } = usePenaltyModel();
+  // He has the skeleton of the avatar, so its clips move him too.
+  const { animations } = useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
+  const character = useMemo(() => createGoalkeeper(scene), [scene]);
+  const { actions } = useAnimations(animations, character);
   const bodyRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Group>(null);
   const limbsRef = useRef<LimbBones[] | null>(null);
-  const avatarKit = useMemo(() => createGoalkeeperAvatarKit(kit), [kit]);
 
   useEffect(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const geometry = new THREE.SphereGeometry(GLOVE_RADIUS, 12, 10);
-    const material = new THREE.MeshLambertMaterial({ color: kit.gloveColor });
-    const gloves = SIDES.flatMap(({ name }) => {
-      const hand = body.getObjectByName(`hand_${name}`);
-      if (!hand) return [];
-      const glove = new THREE.Mesh(geometry, material);
-      glove.position.y = GLOVE_DISTANCE;
-      glove.scale.copy(GLOVE_SCALE);
-      hand.add(glove);
-      return [glove];
-    });
     return () => {
-      gloves.forEach((glove) => glove.removeFromParent());
-      geometry.dispose();
-      material.dispose();
+      disposeSkeletons(character);
+      character.traverse((object) => {
+        if (object instanceof THREE.Mesh) object.material.dispose();
+      });
     };
-  }, [kit.gloveColor]);
+  }, [character]);
 
+  useEffect(() => {
+    const kitColors = getGoalkeeperKitColors(kit);
+    character.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || !isAvatar3dMaterial(object.material)) return;
+      const kitColor = kitColors[object.material.name];
+      if (kitColor) object.material.color.set(kitColor);
+    });
+  }, [character, kit]);
+
+  // Until his own waiting clip exists (#106).
+  useEffect(() => {
+    actions[WAITING_CLIP]?.play();
+  }, [actions]);
+
+  // Runs after the clip was applied: useAnimations was registered before.
   useFrame(({ clock }) => {
     const body = bodyRef.current;
     if (!body) return;
@@ -88,17 +115,16 @@ export function Goalkeeper({ sequenceRef, kit }: Readonly<GoalkeeperProps>) {
     body.rotation.z = -state.tilt;
     // The shadow stays on the grass, under the middle of the body.
     const lying = Math.abs(Math.sin(state.tilt));
-    shadowRef.current?.position.set(state.position.x + Math.sin(state.tilt) * 0.9, 0, state.position.z);
+    shadowRef.current?.position.set(state.position.x + Math.sin(state.tilt) * 0.9, SHADOW_HEIGHT, state.position.z);
     shadowRef.current?.scale.set(1 + lying, 1, 1);
-    limbsRef.current ??= findLimbBones(body);
+    limbsRef.current ??= findLimbBones(character);
     poseLimbs(limbsRef.current, state);
   });
 
   return (
     <>
       <group ref={bodyRef}>
-        {/* Far from the camera nobody sees the details of the cloth, so he always uses the cheap materials. */}
-        <Avatar3dModel animation="idle" clubKit={avatarKit} config={GOALKEEPER_AVATAR_CONFIG} isCaptain={false} quality="low" />
+        <primitive object={character} position={[0, 0, 0]} />
       </group>
       <group ref={shadowRef}>
         <Avatar3dGroundShadow />
