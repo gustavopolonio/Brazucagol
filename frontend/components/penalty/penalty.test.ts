@@ -7,13 +7,14 @@ import { getKickerState } from "./kickerMotions.ts";
 import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z } from "./penaltyField.ts";
 import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
+import { startPenaltyResultDeadline } from "./penaltyResultDeadline.ts";
 import {
   advancePenaltySequence,
   canClosePenalty,
   getSecondsSincePhase,
   INITIAL_PENALTY_SEQUENCE,
+  LONGEST_FRAME_SECONDS,
   PENALTY_PHASE_SECONDS,
-  PENALTY_RESULT_TIMEOUT_SECONDS,
   TIMED_PENALTY_PHASES,
   type PenaltyOutcome,
   type PenaltyPhase,
@@ -133,14 +134,72 @@ test("sequence: choosing commits the kick, so it cannot be closed while it waits
   }
 });
 
-test("sequence: fails when the result does not arrive in time, counted from the choice", () => {
-  const thinking = wait(play([{ type: "sceneReady" }]), 60);
-  const waiting = play([{ type: "kickChosen", kickTypeId: "left" }], thinking);
-  assert.equal(PENALTY_RESULT_TIMEOUT_SECONDS, 8);
-  const almost = wait(waiting, PENALTY_RESULT_TIMEOUT_SECONDS - 0.1);
-  assert.equal(almost.phase, "choosing");
-  assert.equal(play([{ type: "resultReceived", outcome: "goal" }], almost).phase, "runUp");
-  assert.equal(wait(almost, 0.2).phase, "failed");
+test("sequence: fails when the result takes too long, and ignores it when it finally arrives", () => {
+  const waiting = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }]);
+  const failed = play([{ type: "resultTimedOut" }], waiting);
+  assert.equal(failed.phase, "failed");
+  assert.equal(play([{ type: "resultReceived", outcome: "goal" }], failed), failed);
+});
+
+test("sequence: the time of the animations never decides that the result is late", () => {
+  const waiting = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }]);
+  assert.equal(wait(waiting, 3600).phase, "choosing");
+});
+
+test("result deadline: expires once, after eight real seconds", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const onTimeout = mock.fn();
+  const deadline = startPenaltyResultDeadline(onTimeout);
+  mock.timers.tick(7999);
+  deadline.check();
+  assert.equal(onTimeout.mock.callCount(), 0);
+  mock.timers.tick(1);
+  assert.equal(onTimeout.mock.callCount(), 1);
+  deadline.check();
+  mock.timers.tick(60_000);
+  assert.equal(onTimeout.mock.callCount(), 1);
+});
+
+test("result deadline: never expires after it was cancelled", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const onTimeout = mock.fn();
+  const deadline = startPenaltyResultDeadline(onTimeout);
+  mock.timers.tick(7000);
+  deadline.cancel();
+  mock.timers.tick(60_000);
+  deadline.check();
+  assert.equal(onTimeout.mock.callCount(), 0);
+});
+
+test("result deadline: expires in the first frame when the timer was asleep", ({ mock }) => {
+  // Only the date is under control here, so the timer never gets to fire: like in a phone that was locked.
+  mock.timers.enable({ apis: ["Date"] });
+  const onTimeout = mock.fn();
+  const deadline = startPenaltyResultDeadline(onTimeout);
+  mock.timers.setTime(Date.now() + 30_000);
+  deadline.check();
+  assert.equal(onTimeout.mock.callCount(), 1);
+});
+
+test("result deadline: slow frames do not delay the failure", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  for (const framesPerSecond of [60, 10, 4, 1]) {
+    let sequence = play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }]);
+    let failedAt: number | null = null;
+    const start = Date.now();
+    const deadline = startPenaltyResultDeadline(() => {
+      sequence = play([{ type: "resultTimedOut" }], sequence);
+      failedAt = Date.now() - start;
+    });
+    const frameMilliseconds = Math.round(1000 / framesPerSecond);
+    for (let frame = 0; frame < framesPerSecond * 10; frame += 1) {
+      mock.timers.tick(frameMilliseconds);
+      sequence = wait(sequence, Math.min(LONGEST_FRAME_SECONDS, frameMilliseconds / 1000));
+      deadline.check();
+    }
+    assert.equal(sequence.phase, "failed");
+    assert.ok(failedAt !== null && failedAt >= 8000 && failedAt < 8020, `${framesPerSecond} fps: ${failedAt} ms`);
+  }
 });
 
 test("sequence: a failed request stops the kick until the player closes it", () => {
@@ -157,11 +216,11 @@ test("sequence: a failed request stops the kick until the player closes it", () 
 });
 
 test("sequence: a failure only counts while the result is pending", () => {
-  assert.equal(play([{ type: "resultFailed" }]), INITIAL_PENALTY_SEQUENCE);
   const choosing = play([{ type: "sceneReady" }]);
-  assert.equal(play([{ type: "resultFailed" }], choosing), choosing);
   const running = startKick("left", "goal");
-  assert.equal(play([{ type: "resultFailed" }], running), running);
+  for (const type of ["resultFailed", "resultTimedOut"] as const) {
+    for (const sequence of [INITIAL_PENALTY_SEQUENCE, choosing, running]) assert.equal(play([{ type }], sequence), sequence);
+  }
 });
 
 test("sequence: seconds since a phase are negative before it and keep counting after it", () => {

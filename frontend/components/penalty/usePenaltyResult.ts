@@ -2,7 +2,7 @@ import { getForcedPenaltyOutcome } from "./penaltyDevelopmentOptions";
 import type { PenaltyOutcome } from "./penaltySequence";
 
 export type PenaltyResult = { outcome: PenaltyOutcome };
-// Rejects when there is no result. The sequence itself stops waiting after PENALTY_RESULT_TIMEOUT_SECONDS.
+// Rejects when there is no result. The scene stops waiting after PENALTY_RESULT_TIMEOUT_MILLISECONDS.
 export type RequestPenaltyResult = () => Promise<PenaltyResult>;
 
 const MOCK_LATENCY_MILLISECONDS = 150;

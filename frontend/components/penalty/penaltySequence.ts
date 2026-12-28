@@ -17,12 +17,12 @@ export const PENALTY_PHASE_SECONDS: Record<TimedPenaltyPhase, number> = {
   closing: 0.35,
 };
 
-// How long the kicker waits for the result after the player chose.
-export const PENALTY_RESULT_TIMEOUT_SECONDS = 8;
+// After a hiccup (or a hidden tab) the animations continue from where they were instead of jumping.
+export const LONGEST_FRAME_SECONDS = 0.1;
 
 export type PenaltySequence = {
   phase: PenaltyPhase;
-  // Since this phase started, or since the choice while the result is pending.
+  // Since this phase started, in the time of the animations: slow frames make it slower than a real clock.
   phaseSeconds: number;
   // Set once: choosing locks the input.
   kickTypeId: string | null;
@@ -35,8 +35,9 @@ export type PenaltySequenceEvent =
   | { type: "kickChosen"; kickTypeId: string }
   | { type: "resultReceived"; outcome: PenaltyOutcome }
   | { type: "timePassed"; seconds: number }
-  // There is no result: the request failed. When it only takes too long, "timePassed" does the same.
+  // There is no result: the request failed, or it took too long (see penaltyResultDeadline.ts).
   | { type: "resultFailed" }
+  | { type: "resultTimedOut" }
   // Only before the choice, which commits the kick, or after a failure.
   | { type: "closeRequested" };
 
@@ -67,7 +68,6 @@ function startPhase(sequence: PenaltySequence, phase: PenaltyPhase): PenaltySequ
 function passTime(sequence: PenaltySequence, seconds: number): PenaltySequence {
   let { phase, phaseSeconds } = sequence;
   phaseSeconds += seconds;
-  if (isResultPending(sequence) && phaseSeconds >= PENALTY_RESULT_TIMEOUT_SECONDS) return startPhase(sequence, "failed");
   while (isTimedPhase(phase) && phaseSeconds >= PENALTY_PHASE_SECONDS[phase]) {
     const nextPhase: TimedPenaltyPhase | undefined = TIMED_PENALTY_PHASES[TIMED_PENALTY_PHASES.indexOf(phase) + 1];
     if (!nextPhase) return { ...sequence, phase, phaseSeconds: PENALTY_PHASE_SECONDS[phase], isFinished: true };
@@ -84,12 +84,13 @@ export function advancePenaltySequence(sequence: PenaltySequence, event: Penalty
   case "sceneReady":
     return phase === "idle" ? startPhase(sequence, "choosing") : sequence;
   case "kickChosen":
-    return phase === "choosing" && kickTypeId === null ? { ...startPhase(sequence, "choosing"), kickTypeId: event.kickTypeId } : sequence;
+    return phase === "choosing" && kickTypeId === null ? { ...sequence, kickTypeId: event.kickTypeId } : sequence;
   case "resultReceived":
     return isResultPending(sequence) ? { ...startPhase(sequence, "runUp"), outcome: event.outcome } : sequence;
   case "timePassed":
     return sequence.isFinished ? sequence : passTime(sequence, event.seconds);
   case "resultFailed":
+  case "resultTimedOut":
     return isResultPending(sequence) ? startPhase(sequence, "failed") : sequence;
   case "closeRequested":
     return canClosePenalty(sequence) ? startPhase(sequence, "closing") : sequence;

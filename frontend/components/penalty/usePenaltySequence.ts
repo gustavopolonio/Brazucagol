@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
+import { startPenaltyResultDeadline, type PenaltyResultDeadline } from "./penaltyResultDeadline";
+import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, LONGEST_FRAME_SECONDS, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
 import type { RequestPenaltyResult } from "./usePenaltyResult";
-
-// After a hiccup (or a hidden tab) the sequence continues from where it was instead of jumping.
-const LONGEST_FRAME_SECONDS = 0.1;
 
 /** Runs the sequence with its own clock, so it also ends when the 3D scene cannot be drawn. */
 export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinished: () => void) {
@@ -12,6 +10,7 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
   const sequenceRef = useRef<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
   const [sequence, setSequence] = useState<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
   const isMountedRef = useRef(false);
+  const deadlineRef = useRef<PenaltyResultDeadline | null>(null);
 
   const sendEvent = useCallback((event: PenaltySequenceEvent) => {
     const previous = sequenceRef.current;
@@ -27,9 +26,11 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
       request = window.requestAnimationFrame(passTime);
       sendEvent({ type: "timePassed", seconds: Math.min(LONGEST_FRAME_SECONDS, Math.max(0, time - lastTime) / 1000) });
       lastTime = time;
+      deadlineRef.current?.check();
     });
     return () => {
       isMountedRef.current = false;
+      deadlineRef.current?.cancel();
       window.cancelAnimationFrame(request);
     };
   }, [sendEvent]);
@@ -44,11 +45,15 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
   const chooseKick = useCallback(async (kickTypeId: string) => {
     if (sequenceRef.current.phase !== "choosing" || sequenceRef.current.kickTypeId !== null) return;
     sendEvent({ type: "kickChosen", kickTypeId });
+    const deadline = startPenaltyResultDeadline(() => sendEvent({ type: "resultTimedOut" }));
+    deadlineRef.current = deadline;
     try {
       const { outcome } = await requestResult();
       if (isMountedRef.current) sendEvent({ type: "resultReceived", outcome });
     } catch {
       if (isMountedRef.current) sendEvent({ type: "resultFailed" });
+    } finally {
+      deadline.cancel();
     }
   }, [requestResult, sendEvent]);
 
