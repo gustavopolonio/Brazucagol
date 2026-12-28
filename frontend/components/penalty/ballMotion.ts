@@ -1,14 +1,22 @@
 import { getGoalkeeperState, getSavePoint } from "./goalkeeperMotions.ts";
 import { clamp01, mix } from "./motionMath.ts";
-import { AD_BOARDS_Z, BALL_RADIUS, BALL_SPOT, GOAL_DEPTH, GOAL_LINE_Z, type FieldPoint } from "./penaltyField.ts";
+import { AD_BOARDS_Z, BALL_RADIUS, BALL_SPOT, getNetDepth, GOAL_LINE_Z, type FieldPoint } from "./penaltyField.ts";
 import { getPenaltyKickType, type PenaltyKickType } from "./penaltyKickTypes.ts";
 import { getSecondsSincePhase, PENALTY_PHASE_SECONDS, type PenaltyOutcome, type PenaltySequence } from "./penaltySequence.ts";
 
 const GRAVITY = 9.8;
 const BOUNCE_STRENGTH = 0.45;
 const SMALLEST_BOUNCE_SPEED = 0.4;
-// How far behind the goal line the net stops the ball, and how far it comes back while it falls.
-const NET_STOP_DEPTH = GOAL_DEPTH - 0.1;
+// The net gives way where the ball hits it, swings back and pushes the ball, which comes back a little while it falls.
+// The model has one moving net for each part of the goal (avatar-source/README-penalty-scene.md): x is its middle.
+const NET_HITS = [
+  { morphName: "net_hit_left", x: -2.88 },
+  { morphName: "net_hit_center", x: 0 },
+  { morphName: "net_hit_right", x: 2.88 },
+];
+const NET_BULGE_DEPTH = 0.55;
+const NET_BULGE_SPEED = 22;
+const NET_SETTLING_SPEED = 3.2;
 const NET_REBOUND_DISTANCE = 0.45;
 const NET_REBOUND_SECONDS = 0.7;
 // After the post: back to the pitch and outwards.
@@ -23,6 +31,18 @@ export type BallState = {
   // Seconds since the ball touched the net, or null.
   netSeconds: number | null;
 };
+
+/** How much of the deepest bulge the net has: 0 to 1. */
+function getNetStrength(netSeconds: number): number {
+  return (1 - Math.exp(-NET_BULGE_SPEED * netSeconds)) * Math.exp(-NET_SETTLING_SPEED * netSeconds);
+}
+
+/** Which part of the net moves, and how much. */
+export function getNetHit({ position, netSeconds }: BallState): { morphName: string; strength: number } | null {
+  if (netSeconds === null) return null;
+  const nearest = NET_HITS.reduce((best, candidate) => (Math.abs(candidate.x - position.x) < Math.abs(best.x - position.x) ? candidate : best));
+  return { morphName: nearest.morphName, strength: getNetStrength(netSeconds) };
+}
 
 /** Height of a ball that is falling and bouncing on the grass. */
 export function getBounceHeight(startHeight: number, startSpeed: number, seconds: number): number {
@@ -89,15 +109,16 @@ export function getBallState(sequence: PenaltySequence): BallState {
   const speedX = (flightEnd.x - BALL_SPOT.x - 4 * kickType.curve.sideways) / PENALTY_PHASE_SECONDS.flight;
   const speedY = (flightEnd.y - BALL_SPOT.y - 4 * kickType.curve.upwards) / PENALTY_PHASE_SECONDS.flight;
   const speedZ = (flightEnd.z - BALL_SPOT.z) / PENALTY_PHASE_SECONDS.flight;
-  const freeDepth = outcome === "goal" ? NET_STOP_DEPTH : GOAL_LINE_Z - VANISHING_Z;
+  const freeDepth = outcome === "goal" ? getNetDepth(flightEnd.y) - BALL_RADIUS : GOAL_LINE_Z - VANISHING_Z;
   const freeSeconds = Math.min(secondsAfterFlight, freeDepth / -speedZ);
   const stopped = { x: flightEnd.x + speedX * freeSeconds, y: getBounceHeight(flightEnd.y, speedY, freeSeconds), z: flightEnd.z + speedZ * freeSeconds };
   if (freeSeconds === secondsAfterFlight) return { position: stopped, rotation: getRotation(flightSeconds), netSeconds: null };
 
   const stoppedSeconds = secondsAfterFlight - freeSeconds;
-  const rebound = 1 - (1 - clamp01(stoppedSeconds / NET_REBOUND_SECONDS)) ** 2;
+  const rebound = NET_REBOUND_DISTANCE * (1 - (1 - clamp01(stoppedSeconds / NET_REBOUND_SECONDS)) ** 2);
+  const bulge = outcome === "goal" ? NET_BULGE_DEPTH * getNetStrength(stoppedSeconds) : 0;
   return {
-    position: { x: stopped.x, y: getBounceHeight(stopped.y, 0, stoppedSeconds), z: stopped.z + NET_REBOUND_DISTANCE * rebound },
+    position: { x: stopped.x, y: getBounceHeight(stopped.y, 0, stoppedSeconds), z: stopped.z - bulge + rebound },
     rotation: getRotation(PENALTY_PHASE_SECONDS.flight + freeSeconds),
     netSeconds: outcome === "goal" ? stoppedSeconds : null,
   };

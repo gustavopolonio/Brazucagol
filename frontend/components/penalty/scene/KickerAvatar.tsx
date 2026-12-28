@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
 
 import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
@@ -11,9 +11,11 @@ import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import { getKickerState, type KickerState } from "../kickerMotions";
 import type { KickerAnimationId } from "../penaltyKickTypes";
+import { SHADOW_HEIGHT } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { BoneOverlay, HANGING_REST_ROTATION, STRAIGHT_REST_ROTATION } from "./boneOverlay";
+import { disposeSkeletons } from "./penaltyModel";
 
 type KickingBones = { thigh: BoneOverlay; shin: BoneOverlay; spine: BoneOverlay };
 
@@ -44,6 +46,11 @@ export function KickerAvatar({ sequenceRef, animation, kickerAnimation, config, 
   const avatarRef = useRef<THREE.Group>(null);
   const bonesRef = useRef<KickingBones | null>(null);
 
+  useEffect(() => {
+    const characters = [...(avatarRef.current?.children ?? [])];
+    return () => characters.forEach(disposeSkeletons);
+  }, []);
+
   // Runs after the clips were applied: the hooks of Avatar3dModel, a child, were registered before.
   useFrame(() => {
     const avatar = avatarRef.current;
@@ -58,7 +65,9 @@ export function KickerAvatar({ sequenceRef, animation, kickerAnimation, config, 
   return (
     <group ref={avatarRef}>
       <Avatar3dModel animation={animation} clubKit={clubKit} config={config} isCaptain quality={quality} />
-      <Avatar3dGroundShadow />
+      <group position={[0, SHADOW_HEIGHT, 0]}>
+        <Avatar3dGroundShadow />
+      </group>
     </group>
   );
 }

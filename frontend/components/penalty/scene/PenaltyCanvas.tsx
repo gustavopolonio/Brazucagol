@@ -1,12 +1,12 @@
 "use client";
 
-import { PerformanceMonitor, useGLTF } from "@react-three/drei";
+import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import * as THREE from "three";
 
 import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
-import { AVATAR_3D_MODEL_URL } from "@/components/avatar3d/Avatar3dModel";
+import { Avatar3dErrorBoundary } from "@/components/avatar3d/Avatar3dErrorBoundary";
 import { Avatar3dFrameLimiter } from "@/components/avatar3d/Avatar3dStudio";
 import { useAvatar3dQualityStore } from "@/stores/avatar3dQualityStore";
 
@@ -21,6 +21,7 @@ import { Goal } from "./Goal";
 import { Goalkeeper } from "./Goalkeeper";
 import { KickerAvatar } from "./KickerAvatar";
 import { PenaltyCamera } from "./PenaltyCamera";
+import { forgetPenaltyModel, ModelRelease } from "./penaltyModel";
 import { Pitch } from "./Pitch";
 import { StadiumBackdrop } from "./StadiumBackdrop";
 
@@ -58,18 +59,12 @@ function ReadySignal({ onReady }: Readonly<{ onReady: () => void }>) {
   return null;
 }
 
-/**
- * The model is shared with the other avatars and stays loaded, and every canvas that drew it stays subscribed to it.
- * Releasing it here lets the closed canvas go; the others send the model to the GPU again by themselves.
- */
-function SharedModelRelease() {
-  const { scene } = useGLTF(AVATAR_3D_MODEL_URL);
-
+/** Drawn when a model could not be downloaded. The failure is forgotten, so opening the scene again tries again. */
+function LoadFailure({ onLoadFailed }: Readonly<{ onLoadFailed: () => void }>) {
   useEffect(() => {
-    return () => scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) object.geometry.dispose();
-    });
-  }, [scene]);
+    forgetPenaltyModel();
+    onLoadFailed();
+  }, [onLoadFailed]);
 
   return null;
 }
@@ -81,9 +76,10 @@ type PenaltyCanvasProps = {
   kickerKit: Avatar3dKit;
   goalkeeperKit: GoalkeeperKit;
   onReady: () => void;
+  onLoadFailed: () => void;
 };
 
-export function PenaltyCanvas({ sequence, sequenceRef, kickerConfig, kickerKit, goalkeeperKit, onReady }: Readonly<PenaltyCanvasProps>) {
+export function PenaltyCanvas({ sequence, sequenceRef, kickerConfig, kickerKit, goalkeeperKit, onReady, onLoadFailed }: Readonly<PenaltyCanvasProps>) {
   // Read once: changing the quality rebuilds a canvas, and that must not happen in the middle of the kick.
   const [quality] = useState(() => useAvatar3dQualityStore.getState().quality);
   const isTooSlowRef = useRef(false);
@@ -118,24 +114,26 @@ export function PenaltyCanvas({ sequence, sequenceRef, kickerConfig, kickerKit, 
       <hemisphereLight args={["#eef4ff", "#6f8f58", 1.9]} />
       <directionalLight color="#fff0dc" intensity={2.5} position={[-4, 7, 7]} />
       <directionalLight color="#ffffff" intensity={1.2} position={[5, 5, -9]} />
-      <Suspense fallback={null}>
-        <StadiumBackdrop />
-        <Pitch />
-        <Goal sequenceRef={sequenceRef} />
-        <Ball sequenceRef={sequenceRef} />
-        <Goalkeeper kit={goalkeeperKit} sequenceRef={sequenceRef} />
-        <KickerAvatar
-          animation={getKickerState(sequence, kickType.kickerAnimation).animation}
-          clubKit={kickerKit}
-          config={kickerConfig}
-          kickerAnimation={kickType.kickerAnimation}
-          quality={quality}
-          sequenceRef={sequenceRef}
-        />
-        <SharedModelRelease />
-        <ReadySignal onReady={onReady} />
-        {isLowQuality || isTooSlow ? null : <PerformanceMonitor bounds={() => FRAME_RATE_BOUNDS} onDecline={handleSlowScene} />}
-      </Suspense>
+      <Avatar3dErrorBoundary fallback={<LoadFailure onLoadFailed={onLoadFailed} />}>
+        <Suspense fallback={null}>
+          <StadiumBackdrop quality={quality} />
+          <Pitch quality={quality} />
+          <Goal quality={quality} sequenceRef={sequenceRef} />
+          <Ball quality={quality} sequenceRef={sequenceRef} />
+          <Goalkeeper kit={goalkeeperKit} sequenceRef={sequenceRef} />
+          <KickerAvatar
+            animation={getKickerState(sequence, kickType.kickerAnimation).animation}
+            clubKit={kickerKit}
+            config={kickerConfig}
+            kickerAnimation={kickType.kickerAnimation}
+            quality={quality}
+            sequenceRef={sequenceRef}
+          />
+          <ModelRelease />
+          <ReadySignal onReady={onReady} />
+          {isLowQuality || isTooSlow ? null : <PerformanceMonitor bounds={() => FRAME_RATE_BOUNDS} onDecline={handleSlowScene} />}
+        </Suspense>
+      </Avatar3dErrorBoundary>
     </Canvas>
   );
 }

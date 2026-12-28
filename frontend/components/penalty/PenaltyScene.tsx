@@ -23,6 +23,9 @@ const OUTCOME_TEXTS: Record<PenaltyOutcome, { text: string; className: string }>
   missed: { text: "Pra fora!", className: "text-white" },
 };
 
+const RESULT_FAILURE_TEXT = "Não foi possível cobrar o pênalti agora. Tente novamente.";
+const SCENE_FAILURE_TEXT = "Não foi possível carregar a cena do pênalti.";
+
 /** Without WebGL the player still chooses and sees the result. */
 function SceneUnavailable({ onReady }: Readonly<{ onReady: () => void }>) {
   useEffect(() => onReady(), [onReady]);
@@ -50,7 +53,7 @@ type PenaltySceneProps = {
 export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeperKit = DEFAULT_GOALKEEPER_KIT }: Readonly<PenaltySceneProps>) {
   const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
   const requestResult = usePenaltyResult();
-  const { sequence, sequenceRef, startChoosing, chooseKick, requestClose } = usePenaltySequence(requestResult, onClose);
+  const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(requestResult, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome } = sequence;
   const hasChosen = kickTypeId !== null;
@@ -100,6 +103,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
           goalkeeperKit={goalkeeperKit}
           kickerConfig={kickerConfig}
           kickerKit={kickerKit}
+          onLoadFailed={failScene}
           onReady={startChoosing}
           sequence={sequence}
           sequenceRef={sequenceRef}
@@ -135,7 +139,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
       {phase === "failed" ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-6">
           <div className="flex w-full max-w-sm flex-col items-center gap-5 rounded-[20px] bg-white p-6 text-center shadow-[0_28px_70px_rgba(0,0,0,0.4)]" role="alert">
-            <p className="text-lg font-black text-(--homepage-panel-text-strong)">Não foi possível cobrar o pênalti agora. Tente novamente.</p>
+            <p className="text-lg font-black text-(--homepage-panel-text-strong)">{hasChosen ? RESULT_FAILURE_TEXT : SCENE_FAILURE_TEXT}</p>
             <Button autoFocus className="min-h-12 w-full touch-manipulation text-base font-black" onClick={requestClose} radius="xl" variant="primary">
               Fechar
             </Button>

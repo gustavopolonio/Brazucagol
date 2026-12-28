@@ -1,7 +1,7 @@
 export type PenaltyOutcome = "goal" | "saved" | "missed";
 
 // "idle" lasts until the scene is loaded, "choosing" until the player chose and the result arrived, and "failed" (there was
-// no result) until the player closes it.
+// no scene or no result) until the player closes it.
 export type PenaltyPhase = "idle" | "choosing" | "failed" | "runUp" | "kick" | "flight" | "reaction" | "result" | "closing";
 export type TimedPenaltyPhase = Exclude<PenaltyPhase, "idle" | "choosing" | "failed">;
 
@@ -32,6 +32,8 @@ export type PenaltySequence = {
 
 export type PenaltySequenceEvent =
   | { type: "sceneReady" }
+  // The 3D models could not be downloaded.
+  | { type: "sceneFailed" }
   | { type: "kickChosen"; kickTypeId: string }
   | { type: "resultReceived"; outcome: PenaltyOutcome }
   | { type: "timePassed"; seconds: number }
@@ -83,6 +85,8 @@ export function advancePenaltySequence(sequence: PenaltySequence, event: Penalty
   switch (event.type) {
   case "sceneReady":
     return phase === "idle" ? startPhase(sequence, "choosing") : sequence;
+  case "sceneFailed":
+    return phase === "idle" ? startPhase(sequence, "failed") : sequence;
   case "kickChosen":
     return phase === "choosing" && kickTypeId === null ? { ...sequence, kickTypeId: event.kickTypeId } : sequence;
   case "resultReceived":

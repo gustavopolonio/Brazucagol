@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { getBallState, getBounceHeight } from "./ballMotion.ts";
+import { getBallState, getBounceHeight, getNetHit } from "./ballMotion.ts";
 import { getGoalkeeperState } from "./goalkeeperMotions.ts";
 import { getKickerState } from "./kickerMotions.ts";
-import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z } from "./penaltyField.ts";
+import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, getNetDepth } from "./penaltyField.ts";
 import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
 import { startPenaltyResultDeadline } from "./penaltyResultDeadline.ts";
@@ -215,6 +215,15 @@ test("sequence: a failed request stops the kick until the player closes it", () 
   assert.equal(wait(closing, PENALTY_PHASE_SECONDS.closing).isFinished, true);
 });
 
+test("sequence: a scene that cannot be loaded only leaves the way out", () => {
+  const failed = play([{ type: "sceneFailed" }]);
+  assert.equal(failed.phase, "failed");
+  assert.equal(play([{ type: "sceneReady" }, { type: "kickChosen", kickTypeId: "left" }], failed), failed);
+  assert.equal(play([{ type: "closeRequested" }], failed).phase, "closing");
+  const choosing = play([{ type: "sceneReady" }]);
+  assert.equal(play([{ type: "sceneFailed" }], choosing), choosing);
+});
+
 test("sequence: a failure only counts while the result is pending", () => {
   const choosing = play([{ type: "sceneReady" }]);
   const running = startKick("left", "goal");
@@ -261,8 +270,28 @@ test("goal: the ball ends in the net on the chosen side and the goalkeeper is fa
     const { hands } = getGoalkeeperState(atLine, 0);
     assert.ok(Math.hypot(hands.x - ball.x, hands.y - ball.y) > 1.2, id);
     const end = getBallState(wait(startKick(id, "goal"), getStartOf("closing"))).position;
-    assert.ok(end.z < GOAL_LINE_Z && end.z > GOAL_LINE_Z - GOAL_DEPTH && Math.abs(end.x) < GOAL_HALF_WIDTH);
+    assert.ok(end.z < GOAL_LINE_Z && end.z > GOAL_LINE_Z - getNetDepth(end.y) + BALL_RADIUS && Math.abs(end.x) < GOAL_HALF_WIDTH);
   }
+});
+
+test("goal: the net moves where the ball hits it and settles, and the ball never leaves it", () => {
+  const morphNames: Record<string, string> = { left: "net_hit_left", center: "net_hit_center", right: "net_hit_right" };
+  for (const { id } of PENALTY_KICK_TYPES) {
+    let sequence = startKick(id, "goal");
+    let strongest = 0;
+    while (sequence.phase !== "closing") {
+      sequence = wait(sequence, 1 / 120);
+      const ball = getBallState(sequence);
+      const hit = getNetHit(ball);
+      if (hit) assert.equal(hit.morphName, morphNames[id]);
+      strongest = Math.max(strongest, hit?.strength ?? 0);
+      const deepest = getNetDepth(ball.position.y) + 0.55 * (hit?.strength ?? 0);
+      assert.ok(GOAL_LINE_Z - ball.position.z + BALL_RADIUS <= deepest + 0.02, `${id}: through the net`);
+    }
+    assert.ok(strongest > 0.6);
+    assert.ok((getNetHit(getBallState(sequence))?.strength ?? 1) < 0.01);
+  }
+  assert.equal(getNetHit(getBallState(wait(startKick("left", "saved"), getStartOf("result")))), null);
 });
 
 test("saved: the ball reaches the goalkeeper's hands and stays there", () => {
@@ -282,7 +311,7 @@ test("missed: the ball never enters the goal", () => {
     while (!sequence.isFinished) {
       sequence = wait(sequence, 1 / 60);
       const { x, y, z } = getBallState(sequence).position;
-      const isInside = z < GOAL_LINE_Z && z > GOAL_LINE_Z - GOAL_DEPTH && Math.abs(x) < GOAL_HALF_WIDTH && y < GOAL_HEIGHT;
+      const isInside = z < GOAL_LINE_Z && z > GOAL_LINE_Z - GOAL_DEPTH_AT_GRASS && Math.abs(x) < GOAL_HALF_WIDTH && y < GOAL_HEIGHT;
       assert.equal(isInside, false, id);
     }
   }
