@@ -77,10 +77,35 @@ def ease(start, end, seconds):
 FORWARD, UP = Vector((0, -1, 0)), Vector((0, 0, 1))
 HIP_JOINTS = {side_name: Vector(BONE_DEFINITIONS[f"leg_{side_name}"][0]) - Vector(BONE_DEFINITIONS["hips"][0]) for side_name in ("left", "right")}
 SIDES = {"left": 1, "right": -1}
-# From the ankle of a foot that stands flat: the ground under it, and the first and the last stud (boots do not bend).
-SOLE_DROP = -ankle_z
-TOE_PIVOT, HEEL_PIVOT = Vector((0, -0.214, SOLE_DROP)), Vector((0, 0.068, SOLE_DROP))
-TOE_TIP = Vector((0, -0.235, SOLE_DROP + 0.033))
+
+
+def sole_outline():
+    """The lowest corners of the three boots together, seen from the side and from the ankle: from the sole to the tip, and from it to the heel.
+
+    Boots do not bend: they roll over these corners, and the corner on the grass never slides.
+    """
+    places = []
+    for part in armature_object.children:
+        if part.parent_bone == "foot_left" and part.name.startswith("Boot"):
+            # where the skeleton rests, also for the boots that are hidden (Blender does not move them); the end of the bone holds them
+            foot = armature.bones["foot_left"]
+            resting = Matrix.Translation(-foot.head_local) @ foot.matrix_local @ Matrix.Translation((0, foot.length, 0)) @ part.matrix_parent_inverse @ part.matrix_basis
+            places += [resting @ vertex.co for vertex in part.data.vertices]
+    lowest = min(places, key=lambda place: place.z)
+    outline = []
+    for side in (-1, 1):
+        corners = [Vector((0, lowest.y, lowest.z))]
+        while True:  # the next corner is the one with the flattest way to it, until the way is steeper than any foot
+            ways = [(math.atan2(place.z - corners[-1].z, side * (place.y - corners[-1].y)), place) for place in places if side * (place.y - corners[-1].y) > 1e-4]
+            slope, corner = min(ways, key=lambda way: way[0], default=(math.inf, None))
+            if slope > math.radians(80):
+                break
+            corners.append(Vector((0, corner.y, corner.z)))
+        outline.append(corners)
+    return outline
+
+
+TOE_CORNERS, HEEL_CORNERS = sole_outline()
 LONGEST_LEG, SOFT_REACH = LEG_LENGTH * 0.9985, LEG_LENGTH * 0.985  # a knee that never locks does not snap either
 
 
@@ -130,13 +155,24 @@ def leg_angles(reach, base, side):
     return numpy.array((math.degrees(math.atan2(-reach.y, depth)) + lead, outwards, knee))
 
 
+def rolled_to(pitch, girth=1.0):
+    """The corner of the sole that is on the grass, and how far the foot has rolled to get there. girth: how much longer the boot is."""
+    corners = TOE_CORNERS if pitch > 0 else HEEL_CORNERS
+    corner, rolled = corners[0], corners[0].y * girth
+    for next_corner in corners[1:]:
+        way = (next_corner - corner) * Vector((1, girth, 1))
+        if abs(pitch) < math.degrees(math.atan2(way.z, abs(way.y))):
+            break
+        corner, rolled = next_corner, rolled + math.copysign(way.length, way.y)
+    return corner, Vector((0, rolled, corners[0].z))
+
+
 def planted_foot(footprint, heading, pitch):
-    """Ankle and rotation of a foot on the grass. pitch: degrees the heel is up (it turns over the toes) or, below 0, the toes are."""
-    turn = Matrix.Rotation(math.radians(heading), 3, "Z")
+    """Ankle and rotation of a foot on the grass. pitch: degrees the heel is up (it rolls over the toes) or, below 0, the toes are."""
+    turn = heading_matrix(heading)
     rotation = turn @ Matrix.Rotation(math.radians(pitch), 3, "X")
-    pivot = TOE_PIVOT if pitch > 0 else HEEL_PIVOT
-    toe_depth = (rotation @ (TOE_TIP - pivot)).z  # from 57 degrees on it stands on the tip
-    return Vector(footprint) + turn @ pivot - rotation @ pivot + UP * max(0.0, -toe_depth), rotation
+    corner, place_on_grass = rolled_to(pitch)
+    return Vector(footprint) + turn @ place_on_grass - rotation @ corner, rotation
 
 
 def blend_rotation(first, second, amount):
@@ -287,14 +323,25 @@ KICKER_ARMS = {
     "right": ((0.0, (4, 22, 20)), (0.14, (-10, 28, 58)), (0.33, (38, 37, 74)), (0.56, (-38, 24, 90)), (0.80, (40, 37, 74)), (1.05, (-30, 36, 74)),
               (1.20, (14, 42, 52)), (1.38, (46, 44, 36)), (1.62, (24, 34, 32)), (1.90, (2, 26, 22)), (KICK_SECONDS, (0, 24, 20))),
 }
-HIPS_DROP = ((0.0, 0.0082), (0.12, 0.045), (0.25, 0.046), (0.40, 0.070), (0.535, 0.044), (0.645, 0.074), (0.775, 0.048), (0.885, 0.078), (1.02, 0.066), (1.11, 0.082), (1.22, 0.048),
-             (1.38, 0.030), (1.60, 0.044), (1.74, 0.062), (1.96, 0.020), (KICK_SECONDS, 0.0082))
+STANDING_DROP = 0.0165  # a little lower than in idle: both feet reach the grass with knees that are not locked
+HIPS_DROP = ((0.0, STANDING_DROP), (0.12, 0.045), (0.25, 0.046), (0.40, 0.070), (0.535, 0.044), (0.645, 0.074), (0.775, 0.048), (0.885, 0.078), (1.02, 0.066), (1.11, 0.082), (1.22, 0.048),
+             (1.38, 0.030), (1.60, 0.044), (1.74, 0.062), (1.96, 0.025), (KICK_SECONDS, STANDING_DROP))
 HIPS_PITCH = ((0.0, 0), (0.14, 10), (0.40, 12), (0.80, 9), (1.05, -4), (1.20, -6), (1.36, -9), (1.60, 2), (1.80, 5), (2.02, 1), (KICK_SECONDS, 0))
 HIPS_ROLL = ((0.0, 0), (0.60, 0), (0.90, 2), (1.10, 12), (1.24, 12), (1.42, 6), (1.66, 0), (1.90, 0), (KICK_SECONDS, 0))
 CHEST_PITCH = ((0.0, -1.3), (0.14, 7), (0.40, 8), (0.80, 7), (1.05, -2), (1.20, 12), (1.36, 22), (1.60, 12), (1.86, 2), (KICK_SECONDS, -1.3))
 CHEST_ROLL = ((0.0, 1), (0.60, 0), (0.90, 0), (1.10, -4), (1.24, -5), (1.42, -3), (1.70, 0), (KICK_SECONDS, 1))
 # where the face points to: down to the ball until the foot meets it, then after the ball
 HEAD_PITCH = ((0.0, -1), (0.20, 6), (0.60, 10), (0.95, 20), (1.20, 24), (1.30, 20), (1.52, -2), (1.80, -3), (KICK_SECONDS, -1))
+
+
+def standing_foot(side_name, hips_ground):
+    """The footprint of the standing pose of idle."""
+    spread, turn = next((math.radians(spread), turn) for name, spread, turn in STANDING_FEET if name == side_name)
+    return Vector((hips_ground[0] + HIP_JOINTS[side_name].x - LEG_LENGTH * math.sin(spread), hips_ground[1], ankle_z)), turn
+
+
+def knee_direction(side_name, hips_rotation, foot_rotation):
+    return Matrix.Rotation(math.radians(SIDES[side_name] * 5), 3, "Z") @ ((hips_rotation @ FORWARD).normalized() + (foot_rotation @ FORWARD).normalized() * 0.4 + FORWARD * 0.2)
 
 
 def kick_maker(direction):
@@ -313,13 +360,6 @@ def kick_maker(direction):
     arms = {side_name: smooth_curve(keys) for side_name, keys in KICKER_ARMS.items()}
     head_turn = smooth_curve(((0.0, 0), (0.30, -12), (1.10, -14), (1.26, -10), (1.55, kick["look"]), (1.90, kick["look"]), (KICK_SECONDS, 0)))
     standing_arms = arm_quaternions(STANDING_KICKER)
-
-    def standing_foot(side_name, hips_ground):
-        """The footprint of the standing pose."""
-        spread = math.radians(next(value for name, value, _ in STANDING_FEET if name == side_name))
-        turn = next(value for name, _, value in STANDING_FEET if name == side_name)
-        hip = HIP_JOINTS[side_name]
-        return Vector((hips_ground[0] + hip.x - LEG_LENGTH * math.sin(spread), hips_ground[1], ankle_z)), turn
 
     def run_step(side_name, lands, leaves):
         """A step of the run: under the hips in the middle of the support, turned to where he runs."""
@@ -372,7 +412,7 @@ def kick_maker(direction):
         for side_name, side in SIDES.items():
             hip_place = hips_place + hips_rotation @ HIP_JOINTS[side_name]
             ankle_place, foot_rotation = feet[side_name].at(seconds)
-            knee_front = Matrix.Rotation(math.radians(side * 5), 3, "Z") @ ((hips_rotation @ FORWARD).normalized() + (foot_rotation @ FORWARD).normalized() * 0.4 + FORWARD * 0.2)
+            knee_front = knee_direction(side_name, hips_rotation, foot_rotation)
             if side_name == "right" and LEG_LEAVES < seconds < LEG_LANDS:
                 thigh, outwards, knee = leg_curve(seconds)
                 ankle_place, air_front, air_rotation = free_leg(hip_place, heading_matrix(curves["leg_heading"](seconds)), thigh, outwards, knee, shared["toes"](seconds), curves["toes_out"](seconds), side)
@@ -733,7 +773,13 @@ WATCH_SECONDS = BREATH_SECONDS
 
 def watching(seconds):
     pose = standing_proud("fat", seconds, look=lambda moment: 0.0)
-    pose["hips_offset"] = Vector(pose["hips_offset"]) + Vector((BALL_PLACE.x + KICK_END.x, BALL_PLACE.y + KICK_END.y, 0))
+    hips_ground = BALL_PLACE.xy + KICK_END
+    breath = pose["hips_offset"][2] - STANDING_KICKER["hips_offset"][2]
+    pose["hips_offset"] = Vector((*hips_ground, breath - STANDING_DROP))
+    hips_place = pose["hips_offset"] + Vector((0, 0, HIP_Z))
+    for side_name in SIDES:
+        foot_rotation = heading_matrix(standing_foot(side_name, hips_ground)[1])
+        leg_pose(pose, side_name, hips_place + HIP_JOINTS[side_name], standing_foot(side_name, hips_ground)[0], knee_direction(side_name, Matrix.Identity(3), foot_rotation), foot_rotation)
     return pose
 
 
@@ -763,8 +809,8 @@ add_both_sides("keeper_beaten_{}", DESPAIR_SECONDS, keeper_maker(DESPAIR, None, 
 # the boot below get it askew. With the angles of the medium build the boots would float 3 cm over the grass or sink into it, and the
 # kick would miss the ball or go through it. So these builds have their own version of each clip, as they have of idle.
 LEG_GIRTHS = {"lean": 0.92, "fat": 1.10}  # BUILD_BONE_SCALES in Avatar3dModel.tsx, across the bone
-SOLE = (TOE_PIVOT, HEEL_PIVOT, TOE_TIP)
 RIGHT = FORWARD.cross(UP)
+SHIN_STIFFNESS = 25.0  # degrees: where the size of the shin can do little for the boot, it does less and not more
 
 
 def nearest_of_boot(place):
@@ -778,29 +824,38 @@ def nearest_of_boot(place):
     return tree.find_nearest(place)[0]
 
 
-def lowest_of_sole(foot):
-    return min((foot @ point).z for point in SOLE)
-
-
 def turned_to(rotation, direction, new_direction):
     """The rotation, with the least turn that brings one of its directions to another one."""
     return (rotation @ direction).rotation_difference(new_direction).to_matrix() @ rotation
 
 
-def fitted_leg(girth, thigh, shin, foot, boot_contact, near_ball):
-    """Solves a leg of the medium build again for another girth: the sole keeps its slope, its height and the place of its toes.
+def slant_of_sole(parent, foot):
+    """Degrees between the sides of a boot and a right angle to its length, when it hangs on parent and has to point and lie like foot."""
+    ahead = (parent.inverted() @ foot @ FORWARD).normalized()
+    side = parent.inverted() @ foot @ RIGHT
+    return math.degrees(math.asin((parent @ (side - ahead * ahead.dot(side))).normalized().dot(foot @ FORWARD)))
 
-    It gets the rotations of the three parts in the space of the clip. It returns the one of the thigh like that, and the ones of the shin
-    and of the foot from their parent. near_ball: 0 to 1, how much boot_contact (the point that meets the ball) keeps its place, and not the toes.
+
+def fitted_leg(girth, thigh, shin, foot, boot_contact, near_ball):
+    """Solves a leg of the medium build again for another girth: the sole keeps its slope and rolls over the same grass.
+
+    It gets the rotations of the three parts in the space of the clip. It returns the one of the thigh like that, the ones of the shin
+    and of the foot from their parent, and the sizes of the shin and of the foot. The sizes take away what the angle of the thigh does to
+    the boot: without them it would get longer, shorter and slanted while it stands, and it would slide on the grass. The one of the foot
+    makes it as in idle: girth times as long and wide, and as high as in the medium build. The one of the shin (a few percent wider and
+    flatter, or the other way) keeps its sides straight.
+    near_ball: 0 to 1, how much boot_contact (the point that meets the ball) keeps its place, and not the sole.
     """
     thickness = Matrix.Diagonal((girth, girth, 1))
     down = Vector((0, 0, -1))
     knee = thigh @ down * THIGH_LENGTH
     ankle = medium_ankle = knee + shin @ down * SHIN_LENGTH  # from the hip, like all places here
     bent_shin = thigh.inverted() @ shin
-    ahead = (foot @ FORWARD) * Vector((1, 1, 0))
-    # the toes of a longer boot are farther, so the ankle stays over the same grass
-    toes = medium_ankle + foot @ TOE_PIVOT + ahead / max(ahead.length, 0.5) * -TOE_PIVOT.y * (girth - 1)
+    pitch = math.asin(min(max(-(foot @ FORWARD).z, -1.0), 1.0))
+    ahead = (foot @ FORWARD * math.cos(pitch) + foot @ UP * math.sin(pitch)) * Vector((1, 1, 0))  # where the foot points to, also when it stands on its tip
+    (corner, place_on_grass), (new_corner, new_place_on_grass) = (rolled_to(math.degrees(pitch), size) for size in (1.0, girth))
+    # a longer boot rolls farther from the same footprint
+    new_place_on_grass = medium_ankle + foot @ corner - ahead.normalized() * (new_place_on_grass.y - place_on_grass.y)
     for _ in range(12):  # the boot depends on the angles and the angles on the boot: it settles at once
         distance, direction = min(ankle.length, LONGEST_LEG), ankle.normalized()
         front = (knee - direction * knee.dot(direction)).normalized()
@@ -812,6 +867,11 @@ def fitted_leg(girth, thigh, shin, foot, boot_contact, near_ball):
         new_thigh = turned_to(thigh, down, thigh_direction)
         new_shin = turned_to(bent_shin, down, thickness.inverted() @ new_thigh.inverted() @ (direction * distance - thigh_direction * THIGH_LENGTH))
         parent = new_thigh @ thickness @ new_shin
+        slant, slant_of_wider_shin = slant_of_sole(parent, foot), slant_of_sole(parent @ Matrix.Diagonal((1.01, 0.99, 1)), foot)
+        change = (slant_of_wider_shin - slant) / 0.01
+        wider = -slant * change / (change ** 2 + SHIN_STIFFNESS ** 2)
+        shin_size = Vector((1 + wider, 1 - wider, 1))
+        parent = parent @ Matrix.Diagonal(shin_size)
         # what the foot has to be before the stretch, so that it points and lies as in the medium build after it
         toes_direction, side_direction = (parent.inverted() @ foot @ axis for axis in (FORWARD, RIGHT))
         toes_direction.normalize()
@@ -819,11 +879,12 @@ def fitted_leg(girth, thigh, shin, foot, boot_contact, near_ball):
         new_foot = (Matrix((toes_direction, toes_direction.cross(sole_direction), sole_direction)).transposed()
                     @ Matrix((FORWARD, RIGHT, UP)))
         boot = parent @ new_foot
-        ankle = toes - boot @ TOE_PIVOT
+        size = Vector((girth / (boot @ RIGHT).length, girth / (boot @ FORWARD).length, 1 / (boot @ UP).dot(foot @ UP)))
+        boot = boot @ Matrix.Diagonal(size)
+        ankle = new_place_on_grass - boot @ new_corner
         if near_ball:
             ankle = ankle.lerp(medium_ankle + foot @ boot_contact - boot @ boot_contact, near_ball)
-        ankle.z = medium_ankle.z + lowest_of_sole(foot) - lowest_of_sole(boot)
-    return new_thigh, new_shin, new_foot
+    return new_thigh, new_shin, new_foot, shin_size, size
 
 
 def fitted_clip(pose_at, girth, boot_contact=None):
@@ -837,9 +898,12 @@ def fitted_clip(pose_at, girth, boot_contact=None):
             thigh = turns["hips"] @ turns[f"leg_{side_name}"]
             shin = thigh @ turns[f"shin_{side_name}"]
             near_ball = ease(CONTACT_SECONDS - 0.12, CONTACT_SECONDS, seconds) * (1 - ease(CONTACT_SECONDS, CONTACT_SECONDS + 0.16, seconds)) if boot_contact and side_name == "right" else 0.0
-            thigh, shin, foot = fitted_leg(girth, thigh, shin, shin @ turns[f"foot_{side_name}"], boot_contact, near_ball)
+            thigh, shin, foot, *sizes = fitted_leg(girth, thigh, shin, shin @ turns[f"foot_{side_name}"], boot_contact, near_ball)
             for part, turn in (("leg", turns["hips"].inverted() @ thigh), ("shin", shin), ("foot", foot)):
                 pose[f"{part}_{side_name}"] = ("bend", turn.to_quaternion())
+            # along the axes of the bones: their X is the one of the character, their Y points down and their Z backwards
+            for part, size in zip(("shin", "foot"), sizes):
+                pose[f"{part}_{side_name}_size"] = (size.x, size.z, size.y)
         return pose
 
     return fitted_pose_at
@@ -854,6 +918,17 @@ for build, girth in LEG_GIRTHS.items():
 # --------------------------------------------------------------------- export
 
 
+def key_sizes(action_name, poses):
+    """The sizes of the shins and feet, in the clips that have them. The other clips have no track for a size."""
+    for bone_name in (f"{part}_{side_name}" for part in ("shin", "foot") for side_name in SIDES):
+        if f"{bone_name}_size" in poses[0][1]:
+            for frame, pose in poses:
+                pose_bones[bone_name].scale = pose[f"{bone_name}_size"]
+                pose_bones[bone_name].keyframe_insert("scale", frame=frame)
+            pose_bones[bone_name].scale = (1, 1, 1)
+            MOVING_TRACKS.add((action_name, bone_name, "scale"))
+
+
 def build_penalty_actions():
     """One action per clip, with its extras as custom properties."""
     armature_object.animation_data.action = None
@@ -863,7 +938,9 @@ def build_penalty_actions():
     scene.render.fps, scene.render.fps_base = PENALTY_FRAMES_PER_SECOND, 1.0
     for name, clip in PENALTY_CLIPS.items():
         frame_count = round(clip["seconds"] * PENALTY_FRAMES_PER_SECOND)
-        action = build_action(name, [(1 + frame, clip["pose_at"](frame / PENALTY_FRAMES_PER_SECOND)) for frame in range(frame_count + 1)])
+        poses = [(1 + frame, clip["pose_at"](frame / PENALTY_FRAMES_PER_SECOND)) for frame in range(frame_count + 1)]
+        action = build_action(name, poses)
+        key_sizes(name, poses)
         for extra_name, value in clip["extras"].items():
             action[extra_name] = value
 
