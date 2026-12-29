@@ -1,12 +1,15 @@
 "use client";
 
-import { Check, Dices, Eye, Footprints, Lock, Minus, Plus, Scissors, Shirt, Smile, UserRound } from "lucide-react";
+import { Bookmark, Check, Dices, Eye, Footprints, Lock, Minus, Plus, Scissors, Shirt, Smile, UserRound } from "lucide-react";
 import { useId, useState, type ComponentType, type KeyboardEvent } from "react";
 
+import { ActionFeedbackBox } from "@/components/ui/ActionFeedbackBox";
 import { Button } from "@/components/ui/Button";
+import { InfoBox } from "@/components/ui/InfoBox";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
+import type { ActionFeedback } from "@/lib/transfer-messages";
 
 import { MAX_SHIRT_NUMBER, type Avatar3dAnimation, type Avatar3dConfig, type Avatar3dKit } from "./avatar3dConfig";
 import {
@@ -33,9 +36,10 @@ import {
   isAvatar3dOptionOwned,
   type Avatar3dOption,
 } from "./avatar3dOptions";
+import { Avatar3dSavedAvatars } from "./Avatar3dSavedAvatars";
 import { Avatar3dZoomPreview } from "./Avatar3dZoomPreview";
 
-type EditorTab = "body" | "hair" | "face" | "beard" | "kit" | "boots";
+type EditorTab = "body" | "hair" | "face" | "beard" | "kit" | "boots" | "saved";
 
 type Avatar3dEditorProps = {
   clubKit?: Avatar3dKit;
@@ -44,8 +48,16 @@ type Avatar3dEditorProps = {
   ownedOptionIds: string[];
   onBuyOption: (optionId: string) => void;
   onClose: () => void;
-  onSave: (config: Avatar3dConfig) => void;
+  onDraftChange: (draftConfig: Avatar3dConfig) => void;
+  // A saved avatar is in use now, and also in the preview.
+  onEquipped: () => void;
+  // Returns why it was not saved: the editor then stays open. `null` when it was saved.
+  onSave: (config: Avatar3dConfig) => Promise<ActionFeedback | null>;
   open: boolean;
+  // Changes that were not saved the last time, to go on from there.
+  restoredDraft: Avatar3dConfig | null;
+  // Only with real data.
+  showsSavedAvatars: boolean;
 };
 
 const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: ComponentType<{ className?: string; strokeWidth?: number }> }> = [
@@ -56,6 +68,7 @@ const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: ComponentType<{ c
   { id: "kit", label: "Uniforme", icon: Shirt },
   { id: "boots", label: "Chuteiras", icon: Footprints },
 ];
+const SAVED_AVATARS_TAB: (typeof EDITOR_TABS)[number] = { id: "saved", label: "Salvos", icon: Bookmark };
 
 const PREVIEW_ANIMATIONS: Array<{ id: Avatar3dAnimation; label: string }> = [
   { id: "idle", label: "Parado" },
@@ -208,16 +221,34 @@ function ShirtNumberField({ shirtNumber, onChange }: Readonly<{ shirtNumber: num
   );
 }
 
-export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionIds, onBuyOption, onClose, onSave, open }: Readonly<Avatar3dEditorProps>) {
-  const [draftConfig, setDraftConfig] = useState(currentConfig);
+export function Avatar3dEditor({
+  clubKit,
+  isCaptain,
+  currentConfig,
+  ownedOptionIds,
+  onBuyOption,
+  onClose,
+  onDraftChange,
+  onEquipped,
+  onSave,
+  open,
+  restoredDraft,
+  showsSavedAvatars,
+}: Readonly<Avatar3dEditorProps>) {
+  const [draftConfig, setDraftConfig] = useState(restoredDraft ?? currentConfig);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<ActionFeedback | null>(null);
   const [selectedTab, setSelectedTab] = useState<EditorTab>("body");
   const [previewAnimation, setPreviewAnimation] = useState<Avatar3dAnimation>("idle");
   const editorId = useId();
   const panelId = `${editorId}-panel`;
   const getTabId = (tab: EditorTab) => `${editorId}-tab-${tab}`;
+  const tabs = showsSavedAvatars ? [...EDITOR_TABS, SAVED_AVATARS_TAB] : EDITOR_TABS;
 
   function update(change: Partial<Avatar3dConfig>) {
-    setDraftConfig((previousConfig) => ({ ...previousConfig, ...change }));
+    const nextConfig = { ...draftConfig, ...change };
+    setDraftConfig(nextConfig);
+    onDraftChange(nextConfig);
   }
 
   // The dice never change the shirt number; the kit and the armband are not the player's to choose.
@@ -251,27 +282,40 @@ export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionI
 
   // Only the selected tab is reached with Tab; the arrows, Home and End go to the others.
   function handleTabListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const selectedIndex = EDITOR_TABS.findIndex((tab) => tab.id === selectedTab);
+    const selectedIndex = tabs.findIndex((tab) => tab.id === selectedTab);
     const nextIndexes: Record<string, number> = {
-      ArrowRight: (selectedIndex + 1) % EDITOR_TABS.length,
-      ArrowLeft: (selectedIndex - 1 + EDITOR_TABS.length) % EDITOR_TABS.length,
+      ArrowRight: (selectedIndex + 1) % tabs.length,
+      ArrowLeft: (selectedIndex - 1 + tabs.length) % tabs.length,
       Home: 0,
-      End: EDITOR_TABS.length - 1,
+      End: tabs.length - 1,
     };
     const nextIndex = nextIndexes[event.key];
     if (nextIndex === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    setSelectedTab(EDITOR_TABS[nextIndex].id);
+    setSelectedTab(tabs[nextIndex].id);
     event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[nextIndex]?.focus();
   }
 
-  function handleSave() {
-    onSave(draftConfig);
-    onClose();
+  async function handleSave() {
+    setSaveFailure(null);
+    setIsSaving(true);
+    const failure = await onSave(draftConfig);
+    setIsSaving(false);
+
+    if (failure) {
+      setSaveFailure(failure);
+    } else {
+      onClose();
+    }
+  }
+
+  // Closed while it saves, the editor could not tell that the changes were not saved.
+  function handleClose() {
+    if (!isSaving) onClose();
   }
 
   return (
-    <Modal className="w-full overflow-hidden rounded-[22px]" onClose={onClose} open={open} title="Editar jogador">
+    <Modal className="w-full overflow-hidden rounded-[22px]" onClose={handleClose} open={open} title="Editar jogador">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(250px,360px)_1fr]">
         <div className="space-y-4">
           <Avatar3dZoomPreview animation={previewAnimation} clubKit={clubKit} config={draftConfig} isCaptain={isCaptain} />
@@ -294,20 +338,23 @@ export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionI
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap" onClick={handleSave} radius="xl" size="md" variant="primary">
+            <Button className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap" disabled={isSaving} onClick={handleSave} radius="xl" size="md" variant="primary">
               <Check className="h-4 w-4" strokeWidth={2.6} />
-              Salvar
+              {isSaving ? "Salvando..." : "Salvar"}
             </Button>
-            <Button className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap" onClick={handleRandomize} radius="xl" size="md" variant="secondary">
+            <Button className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap" disabled={isSaving} onClick={handleRandomize} radius="xl" size="md" variant="secondary">
               <Dices className="h-4 w-4" strokeWidth={2.6} />
               Aleatório
             </Button>
           </div>
+          {saveFailure ? <ActionFeedbackBox feedback={saveFailure} /> : null}
+          {restoredDraft && !saveFailure ? <InfoBox>Recuperamos as mudanças que você não tinha salvado.</InfoBox> : null}
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <div aria-label="Partes do jogador" className="flex gap-2 overflow-x-auto pb-1" onKeyDown={handleTabListKeyDown} role="tablist">
-            {EDITOR_TABS.map((tab) => {
+        {/* A change made while it saves would be lost. */}
+        <div className="min-w-0 space-y-4" inert={isSaving}>
+          <div aria-label="Partes do jogador" className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap" onKeyDown={handleTabListKeyDown} role="tablist">
+            {tabs.map((tab) => {
               const Icon = tab.icon;
               const isSelected = selectedTab === tab.id;
               return (
@@ -407,6 +454,17 @@ export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionI
                   selected={draftConfig.guardColor}
                 />
               </div>
+            ) : null}
+
+            {selectedTab === "saved" ? (
+              <Avatar3dSavedAvatars
+                draftConfig={draftConfig}
+                equippedConfig={currentConfig}
+                onEquipped={(equippedConfig) => {
+                  setDraftConfig(equippedConfig);
+                  onEquipped();
+                }}
+              />
             ) : null}
           </div>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { DEFAULT_CLUB_KIT, type Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
@@ -74,7 +74,8 @@ export function PenaltyScene({
   goalkeeperKit = DEFAULT_GOALKEEPER_KIT,
   wallKit = DEFAULT_WALL_KIT,
 }: Readonly<PenaltySceneProps>) {
-  const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
+  // Read once: the avatar may still be loading, and the clips of the other foot must not come in during a kick.
+  const [kickerConfig] = useState(() => usePlayerAvatar3dStore.getState().avatar3dConfig);
   const resultSource = usePenaltyResult();
   const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(actionId, resultSource, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
