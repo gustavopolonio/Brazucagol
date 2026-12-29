@@ -20,13 +20,13 @@ const fixedProfileStatLabels = [
 ];
 
 const headerPanelData: HeaderPanelData = {
-  teamName: "Auriverde FC",
-  teamLeague: "Liga Ouro - Série A",
+  teamName: "Palmeiras",
+  teamLeague: "Liga Brazucagol - Série A",
   levelLabel: "Nível 24",
   currentGoals: 1981,
   nextLevelGoalsRequired: 2389,
   teamBadge: {
-    shortName: "AV",
+    shortName: "PAL",
     imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/SE_Palmeiras_2025_crest.png/250px-SE_Palmeiras_2025_crest.png",
   },
   profileStats: [
