@@ -17,6 +17,10 @@ import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import {
+  evaluateGoalAchievements,
+  type EvaluateGoalAchievementsParams,
+} from "@/services/achievements";
 import { AUTO_GOAL_SCHEDULE_KEY } from "@/redis/keys/gameplayPresence";
 import { AUTO_GOAL_SCORED_CHANNEL, buildAutoGoalClaimKey } from "@/redis/keys/autoGoal";
 import { getNextAutoGoalTimestamp, resolveCooldownTtlInSeconds } from "@/utils/gameplay";
@@ -38,6 +42,7 @@ type AutoGoalProcessResult =
       status: "scored";
       cooldownTtlInSeconds: number;
       matchId: string;
+      achievementProgress: EvaluateGoalAchievementsParams;
       goalResult: {
         status: "scored";
         matchId: string;
@@ -101,7 +106,25 @@ async function isPlayerStillDue(playerId: string, now: number): Promise<boolean>
   return scheduledTimestamp <= now;
 }
 
+// XX: never put back a player whose presence was cleared in the meantime
+async function rescheduleAutoGoal(playerId: string, nextTimestamp: number): Promise<void> {
+  await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, "XX", nextTimestamp, playerId);
+}
+
+async function rescheduleAutoGoalAfterError(
+  playerId: string,
+  nextTimestamp: number
+): Promise<void> {
+  try {
+    await rescheduleAutoGoal(playerId, nextTimestamp);
+  } catch (error) {
+    console.error(`Failed to reschedule auto-goal for player ${playerId}`, error);
+  }
+}
+
 async function processAutoGoalForPlayer(playerId: string, now: number): Promise<void> {
+  let timestampAfterScoredGoal: number | null = null;
+
   try {
     const isOffline = await isPlayerOffline(playerId, now);
 
@@ -175,15 +198,18 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         throw new Error("Player total stats not found.");
       }
 
+      const matchGoals =
+        updatedPlayerRoundStats.autoGoal +
+        updatedPlayerRoundStats.penaltyGoal +
+        updatedPlayerRoundStats.freeKickGoal +
+        updatedPlayerRoundStats.trailGoal;
+
       const effectiveTotalGoals =
         playerTotalStats.autoGoal +
         playerTotalStats.penaltyGoal +
         playerTotalStats.freeKickGoal +
         playerTotalStats.trailGoal +
-        updatedPlayerRoundStats.autoGoal +
-        updatedPlayerRoundStats.penaltyGoal +
-        updatedPlayerRoundStats.freeKickGoal +
-        updatedPlayerRoundStats.trailGoal;
+        matchGoals;
 
       const nextLevel = await getLevelForTotalGoals({
         db: transaction,
@@ -207,6 +233,14 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         status: "scored",
         cooldownTtlInSeconds,
         matchId: match.id,
+        achievementProgress: {
+          playerId,
+          didScore: true,
+          matchGoals,
+          totalGoals: effectiveTotalGoals,
+          previousLevel: player.level,
+          level: playerLevel,
+        },
         goalResult: {
           status: "scored",
           matchId: match.id,
@@ -221,12 +255,14 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
     });
 
     if (result.status === "scored") {
-      const nextAutoGoalTimestamp = getNextAutoGoalTimestamp(
+      await evaluateGoalAchievements(result.achievementProgress);
+
+      timestampAfterScoredGoal = getNextAutoGoalTimestamp(
         currentTime.getTime(),
         result.cooldownTtlInSeconds
       );
 
-      await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, nextAutoGoalTimestamp, playerId);
+      await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, timestampAfterScoredGoal, playerId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId: result.matchId });
       try {
         await redisClient.publish(AUTO_GOAL_SCORED_CHANNEL, JSON.stringify(result.goalResult));
@@ -235,11 +271,19 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
       }
     }
 
+    if (result.status === "match_not_found") {
+      await rescheduleAutoGoal(playerId, Date.now() + env.AUTO_GOAL_NO_MATCH_RETRY_DELAY_MS);
+    }
+
     if (result.status === "clear_presence") {
       await clearGameplayPresence(playerId);
     }
   } catch (error) {
-    await clearGameplayPresence(playerId);
+    // An error after the goal was saved must not retry early, or the player would score twice
+    await rescheduleAutoGoalAfterError(
+      playerId,
+      timestampAfterScoredGoal ?? Date.now() + env.AUTO_GOAL_RETRY_DELAY_MS
+    );
     throw error;
   }
 }

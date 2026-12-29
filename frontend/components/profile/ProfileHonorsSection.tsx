@@ -123,7 +123,7 @@ export function ProfileHonorsSection({
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-[#1f9d55]" strokeWidth={2.4} />
                 <span className="text-[13px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text)">
-                  Copa Brasil
+                  Copa do Brasil
                 </span>
               </div>
               <span className="text-[16px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
@@ -135,7 +135,7 @@ export function ProfileHonorsSection({
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-[#2563eb]" strokeWidth={2.4} />
                 <span className="text-[13px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text)">
-                  Copa Brazucagol
+                  Copa Brazuca
                 </span>
               </div>
               <span className="text-[16px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
