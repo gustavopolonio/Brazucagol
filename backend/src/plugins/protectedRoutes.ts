@@ -1,4 +1,5 @@
 import { protectedPlayersRoutes } from "@/routes/players";
+import { protectedPlayerAvatarsRoutes } from "@/routes/playerAvatars";
 import { protectedTransferProposalRoutes } from "@/routes/transferProposals";
 import { usersRoutes } from "@/routes/users";
 import { protectedClubsRoutes } from "@/routes/clubs";
@@ -15,6 +16,7 @@ export async function protectedRoutes(fastify: FastifyInstance) {
       gameplayScope.addHook("onRequest", requirePermission("gameplay.access"));
 
       gameplayScope.register(protectedPlayersRoutes);
+      gameplayScope.register(protectedPlayerAvatarsRoutes);
       gameplayScope.register(protectedClubsRoutes);
       gameplayScope.register(protectedTransferProposalRoutes);
     });

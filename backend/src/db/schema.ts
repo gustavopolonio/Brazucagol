@@ -14,6 +14,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import { isNull, sql } from "drizzle-orm";
+import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
 export const matchTypeEnum = pgEnum("match_type", ["league", "cup", "friendly"]);
 export const matchStatusEnum = pgEnum("match_status", ["pending", "in_progress", "finished"]);
@@ -163,12 +164,29 @@ export const players = pgTable(
     level: integer("level").default(1).notNull(),
     coins: integer("coins").default(0).notNull(),
     vipExpiresAt: timestamp("vip_expires_at", { withTimezone: true }),
+    avatar: jsonb("avatar").$type<PlayerAvatarConfig>(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("players_user_id_unique").on(table.userId),
     uniqueIndex("players_name_unique").on(table.name).where(isNull(table.deletedAt)),
+  ]
+);
+
+export const playerSavedAvatars = pgTable(
+  "player_saved_avatars",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 40 }).notNull(),
+    config: jsonb("config").$type<PlayerAvatarConfig>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_saved_avatars_player_id_name_unique").on(table.playerId, table.name),
   ]
 );
 
@@ -811,6 +829,8 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Player = typeof players.$inferSelect;
 export type NewPlayer = typeof players.$inferInsert;
+export type PlayerSavedAvatar = typeof playerSavedAvatars.$inferSelect;
+export type NewPlayerSavedAvatar = typeof playerSavedAvatars.$inferInsert;
 export type AuthUser = typeof users.$inferSelect;
 export type NewAuthUser = typeof users.$inferInsert;
 export type AuthSession = typeof sessions.$inferSelect;
@@ -890,6 +910,7 @@ export const schema = {
   sessions,
   verifications,
   players,
+  playerSavedAvatars,
   clubs,
   clubMembers,
   levels,
