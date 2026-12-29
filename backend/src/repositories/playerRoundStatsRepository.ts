@@ -1,5 +1,5 @@
-import { SQL, and, eq, gt, gte, sql } from "drizzle-orm";
-import { playerRoundStats, type PlayerRoundStat } from "@/db/schema";
+import { SQL, and, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { matches, playerRoundStats, type PlayerRoundStat } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
 export type PlayerRoundStatsRow = Pick<
@@ -160,30 +160,31 @@ export async function incrementPlayerRoundStatsColumns({
   return updatedPlayerRoundStats;
 }
 
-interface HasPenaltyAttemptSinceProps {
+interface GetLastPenaltyAttemptRoundDateProps {
   db: Transaction | DbClient;
   playerId: string;
-  sinceDate: Date;
 }
 
-export async function hasPenaltyAttemptSince({
+// Returns the start date of the most recent round in which the player attempted a penalty.
+export async function getLastPenaltyAttemptRoundDate({
   db,
   playerId,
-  sinceDate,
-}: HasPenaltyAttemptSinceProps): Promise<boolean> {
+}: GetLastPenaltyAttemptRoundDateProps): Promise<Date | null> {
   const rows = await db
     .select({
-      id: playerRoundStats.id,
+      roundDate: matches.date,
     })
     .from(playerRoundStats)
+    .innerJoin(matches, eq(playerRoundStats.matchId, matches.id))
     .where(
       and(
         eq(playerRoundStats.playerId, playerId),
         gt(playerRoundStats.penaltyAttempts, 0),
-        gte(playerRoundStats.createdAt, sinceDate)
+        isNotNull(matches.date)
       )
     )
+    .orderBy(desc(matches.date))
     .limit(1);
 
-  return rows.length > 0;
+  return rows[0]?.roundDate ?? null;
 }
