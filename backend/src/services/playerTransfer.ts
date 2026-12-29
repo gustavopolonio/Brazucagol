@@ -9,15 +9,20 @@ import {
   resolveClubTransferProposal,
 } from "@/repositories/clubTransferProposalsRepository";
 import { getClubByIdForUpdate } from "@/repositories/clubRepository";
+import { insertPlayerItemUsageLog } from "@/repositories/itemUsageLogsRepository";
 import {
   decrementPlayerItemQuantity,
   getPlayerOwnedItemByTypeForUpdate,
   upsertPlayerItemQuantityIncrease,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
+const TRANSFER_PASS_SELF_TRANSFER_USAGE_REASON = "transfer_pass_self_transfer";
 
 export interface UseTransferPassToJoinClubParams {
   userId: string;
@@ -112,6 +117,14 @@ export async function useTransferPassToJoinClub({
       role: "player",
     });
 
+    await insertPlayerItemUsageLog({
+      db: transaction,
+      itemId: transferPassItem.itemId,
+      playerId: player.id,
+      quantityUsed: 1,
+      reason: TRANSFER_PASS_SELF_TRANSFER_USAGE_REASON,
+    });
+
     const deniedPendingProposals: Array<{
       proposalId: string;
       actorPlayerId: string;
@@ -155,6 +168,10 @@ export async function useTransferPassToJoinClub({
       deniedPendingProposals,
     };
   });
+
+  await unlockAchievement(transactionResult.playerId, "first_transfer");
+  await syncPlayerClubChatRoom(transactionResult.playerId);
+  await syncPlayerClubRoom(transactionResult.playerId);
 
   await Promise.all(
     transactionResult.deniedPendingProposals.flatMap((deniedProposal) => [

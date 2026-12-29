@@ -6,18 +6,22 @@ import {
   buildSeasonRecordHourProcessedKey,
 } from "@/redis/keys/leaderboard";
 import {
-  getInProgressCupRoundId,
+  getInProgressCupRound,
   getInProgressLeagueRound,
   getInProgressSeasonId,
 } from "@/repositories/matchRepository";
+import { getSeasonStartsAtById } from "@/repositories/seasonRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
   checkHourSeasonRecordForHourKey,
+  listCompletedHourKeys,
   refreshCurrentHourLeaderboardSnapshot,
   refreshRoundLeaderboardSnapshot,
   refreshSeasonLeaderboardSnapshot,
 } from "@/services/leaderboardService";
 import { processHourLeaderboardRewards } from "@/services/hourLeaderboardRewardsService";
+import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { toZonedHourKey } from "@/utils";
 
 const HOUR_REWARD_PROCESSED_TTL_SECONDS = 60 * 60 * 2;
@@ -37,14 +41,55 @@ async function refreshActiveRoundSnapshots(): Promise<void> {
     return;
   }
 
-  const cupRoundId = await getInProgressCupRoundId({ db });
+  const cupRound = await getInProgressCupRound({ db });
 
-  if (!cupRoundId) {
+  if (!cupRound) {
     return;
   }
 
   // Cup round
-  await refreshRoundLeaderboardSnapshot({ roundId: cupRoundId });
+  const roundId = buildCupLeaderboardRoundId({
+    competitionId: cupRound.competitionId,
+    cupRoundId: cupRound.cupRoundId,
+  });
+
+  await refreshRoundLeaderboardSnapshot({ roundId });
+}
+
+interface CheckCompletedHourSeasonRecordsProps {
+  seasonId: string;
+  currentDate: Date;
+}
+
+async function checkCompletedHourSeasonRecords({
+  seasonId,
+  currentDate,
+}: CheckCompletedHourSeasonRecordsProps): Promise<void> {
+  const season = await getSeasonStartsAtById({ db, seasonId });
+  const hourKeys = listCompletedHourKeys({ currentDate, startedAt: season?.startsAt ?? null });
+
+  for (const hourKey of hourKeys) {
+    try {
+      const processedKey = buildSeasonRecordHourProcessedKey(hourKey);
+      const isAlreadyProcessed = await redisClient.exists(processedKey);
+
+      if (isAlreadyProcessed) {
+        continue;
+      }
+
+      await db.transaction((transaction) =>
+        checkHourSeasonRecordForHourKey({ db: transaction, seasonId, hourKey })
+      );
+
+      // Written only after the check succeeds, so a failed hour is checked again on the next tick.
+      await redisClient.set(processedKey, "1", "EX", env.HOUR_LEADERBOARD_TTL_SECONDS);
+    } catch (error) {
+      console.error(
+        `Hour season record check failed seasonId=${seasonId} hourKey=${hourKey}`,
+        error
+      );
+    }
+  }
 }
 
 export async function runLeaderboardSnapshotWorkerOnce() {
@@ -55,38 +100,19 @@ export async function runLeaderboardSnapshotWorkerOnce() {
   await refreshCurrentHourLeaderboardSnapshot();
   await refreshActiveRoundSnapshots();
 
-  const hourRewardProcessedKey = buildHourLeaderboardRewardProcessedKey(previousHourKey);
-
   if (previousHourKey !== currentHourKey) {
-    const hourRewardProcessed = await redisClient.set(
-      hourRewardProcessedKey,
-      "1",
-      "EX",
-      HOUR_REWARD_PROCESSED_TTL_SECONDS,
-      "NX"
-    );
-
-    if (hourRewardProcessed === "OK") {
-      try {
-        await processHourLeaderboardRewards(previousHourKey);
-      } catch (error) {
-        await redisClient.del(hourRewardProcessedKey);
-        throw error;
-      }
-    }
+    await processRewardBatchIfPending({
+      processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
+      processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
+      processRewards: () => processHourLeaderboardRewards(previousHourKey),
+    });
   }
 
   const seasonId = await getInProgressSeasonId({ db });
 
   if (seasonId) {
     await refreshSeasonLeaderboardSnapshot({ seasonId });
-
-    const processedKey = buildSeasonRecordHourProcessedKey(previousHourKey);
-    const processed = await redisClient.set(processedKey, "1", "EX", 60 * 60 * 2, "NX");
-
-    if (processed === "OK" && previousHourKey !== currentHourKey) {
-      await checkHourSeasonRecordForHourKey(seasonId, previousHourKey);
-    }
+    await checkCompletedHourSeasonRecords({ seasonId, currentDate });
   }
 }
 
