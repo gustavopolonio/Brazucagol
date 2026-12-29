@@ -691,6 +691,7 @@ export const clubMembers = pgTable(
       .references(() => clubs.id, { onDelete: "cascade" }),
     role: clubRoleEnum("role").default("player").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+    presidentAppointedAt: timestamp("president_appointed_at", { withTimezone: true }), // Last time this member became president
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
   (table) => [

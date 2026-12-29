@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { players, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
-export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt">;
+export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt" | "createdAt">;
 export type PlayerIdRow = Pick<Player, "id">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
@@ -23,6 +23,7 @@ export async function getPlayerById({
       id: players.id,
       level: players.level,
       vipExpiresAt: players.vipExpiresAt,
+      createdAt: players.createdAt,
     })
     .from(players)
     .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
