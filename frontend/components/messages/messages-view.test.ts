@@ -62,7 +62,7 @@ test("shows the messages with the local time, and only the own private ones with
   });
   assert.deepEqual([ownMessage.isOwn, ownMessage.isRead], [true, undefined]);
   assert.deepEqual([sentMessage.isRead, readMessage.isRead, receivedMessage.isRead], [false, true, undefined]);
-  assert.equal(deletedPlayerMessage.authorName, "Jogador excluído");
+  assert.equal(deletedPlayerMessage.authorName, "Jogador aposentado");
 });
 
 test("two deleted players are not the same author", () => {
@@ -95,7 +95,7 @@ test("shows the conversations with the last message", () => {
     [received.id, received.title, received.subtitle, received.lastMessageAt, received.unreadCount, received.imageUrl],
     ["other", "Lipe", "Fechado!", "09:05", 2, "https://crests.test/club.png"],
   );
-  assert.deepEqual([sent.title, sent.subtitle, sent.imageUrl], ["Jogador excluído", "Você: Fechado!", undefined]);
+  assert.deepEqual([sent.title, sent.subtitle, sent.imageUrl], ["Jogador aposentado", "Você: Fechado!", undefined]);
   assert.equal(formatLastMessageDate(SENT_AT, new Date(2026, 4, 2)), "01/05");
 });
 

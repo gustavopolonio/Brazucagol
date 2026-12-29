@@ -269,6 +269,122 @@ test("a reconnection loads what was missed, without gaps", async () => {
   assert.equal(useChatStore.getState().threads.global?.nextBefore, "message-151");
 });
 
+test("a deleted message goes away when the chat is opened or loaded again", async () => {
+  const { client, server } = createTestClient();
+  server.history.global = createMessages(1, 3);
+  client.start();
+  const closeGlobal = client.openThread("global");
+  await letRequestsFinish();
+  closeGlobal();
+
+  server.history.global = [createMessage(1), createMessage(3)];
+  client.openThread("global");
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), ["message-1", "message-3"]);
+
+  // The newest one.
+  server.history.global = [createMessage(1)];
+  client.reloadThread("global");
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), ["message-1"]);
+
+  server.history.global = [];
+  client.reloadThread("global");
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), []);
+});
+
+test("a reconnection removes the deleted messages of an open chat, and keeps the ones before the page", async () => {
+  const { client, server } = createTestClient();
+  server.history.global = createMessages(1, 120);
+  client.start();
+  client.openThread("global");
+  await letRequestsFinish();
+  client.loadOlderMessages("global");
+  await letRequestsFinish();
+  assert.deepEqual([getMessageIds("global").length, getMessageIds("global")[0]], [100, "message-21"]);
+
+  // One in the middle of the page and the newest one, while there was no connection. Another one is new.
+  server.history.global = createMessages(1, 121).filter(({ id }) => !["message-100", "message-120"].includes(id));
+  await reconnect();
+
+  const expectedIds = createMessages(21, 121)
+    .map(({ id }) => id)
+    .filter((id) => !["message-100", "message-120"].includes(id));
+  assert.deepEqual(getMessageIds("global"), expectedIds);
+  assert.equal(useChatStore.getState().threads.global?.nextBefore, "message-21");
+
+  client.loadOlderMessages("global");
+  await letRequestsFinish();
+  assert.deepEqual([getMessageIds("global").length, getMessageIds("global")[0]], [119, "message-1"]);
+});
+
+test("a message older than the page stays, also in the same millisecond as the start of the page", async () => {
+  const { client, server } = createTestClient();
+  const { createdAt } = createMessage(11);
+  server.history.global = createMessages(1, 60).map((message) =>
+    message.id === "message-10" ? { ...message, createdAt } : message,
+  );
+  client.start();
+  client.openThread("global");
+  await letRequestsFinish();
+  client.loadOlderMessages("global");
+  await letRequestsFinish();
+
+  client.reloadThread("global");
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), createMessages(1, 60).map(({ id }) => id));
+});
+
+test("a message that arrives while the chat is loaded again stays, and a deleted one does not", async () => {
+  const { client, listeners, server } = createTestClient();
+  server.history.global = createMessages(1, 3);
+  client.start();
+  client.openThread("global");
+  await letRequestsFinish();
+
+  // The server read the page before the message 4 was sent.
+  server.history.global = [createMessage(1), createMessage(3)];
+  client.reloadThread("global");
+  listeners.get("chat:global:message")?.(createMessage(4));
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), ["message-1", "message-3", "message-4"]);
+
+  // It was already there when this page was asked: now it is known that it was deleted.
+  client.reloadThread("global");
+  await letRequestsFinish();
+  assert.deepEqual(getMessageIds("global"), ["message-1", "message-3"]);
+});
+
+test("a page of older messages that arrives while the chat is loaded again stays", async () => {
+  const { client, server } = createTestClient();
+  server.history.global = createMessages(1, 60);
+  client.start();
+  client.openThread("global");
+  await letRequestsFinish();
+
+  client.loadOlderMessages("global");
+  client.reloadThread("global");
+  await letRequestsFinish();
+  assert.equal(getMessageIds("global").length, 60);
+  assert.equal(useChatStore.getState().threads.global?.nextBefore, null);
+});
+
+test("a message received before the resync does not hide a gap", async () => {
+  const { client, receive, server } = createTestClient();
+  server.history.global = createMessages(1, 60);
+  client.start();
+  client.openThread("global");
+  await letRequestsFinish();
+
+  // The messages from 61 to 199 were sent without a connection.
+  server.history.global = createMessages(1, 200);
+  await receive(createMessage(200));
+  await reconnect();
+  assert.deepEqual([getMessageIds("global").length, getMessageIds("global")[0]], [50, "message-151"]);
+  assert.equal(useChatStore.getState().threads.global?.nextBefore, "message-151");
+});
+
 test("a refresh that fails keeps the messages, but not the ones of a club that the player left", async () => {
   const { client, server } = createTestClient();
   server.history.club = [createMessage(1, { clubId: "club-1", scope: "club" })];

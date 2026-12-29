@@ -83,8 +83,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   in the mock data, because no endpoint has them.
 - The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
   same browser (`stores/sentProposalsStore.ts`), and does not know which ones were already answered.
-- After a transfer the header still shows the mock club, and "Comprar passe" in `/trocar-time` does nothing: the
-  header and the store have no real data yet (#120).
+- The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
+  tells that it happened: the header shows the previous club until the profile is loaded again.
+- "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
@@ -98,7 +99,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   `lib/realtime-subscription.ts`.
 - Chat: only private conversations have an unread count. The server keeps none for the global and club chats.
 - The server does not tell the sender when a private message is read, nor when a moderator deletes a message. The
-  mark "Lida" and the deletion show up when the conversation is loaded again.
+  mark "Lida" and the deletion show up when the conversation is loaded again: when it is opened, or after a
+  reconnection. Only its 50 newest messages are loaded again. The older ones that are already on the screen can stay
+  as they were until the page is reloaded.
 - A new private conversation can only start from the name of an author in the global or club chat. The buttons of the
   profile and the search of the top bar are still mock.
 - A conversation keeps at most 500 messages on the screen. The list has at most the 100 latest private conversations

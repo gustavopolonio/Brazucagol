@@ -72,35 +72,38 @@ function limitMessages(thread: ChatThread): ChatThread {
 }
 
 /**
- * Puts the newest page in the thread. The older messages stay only when the page reaches the ones that were
- * there when it was asked (`knownMessageIds`): otherwise some between them may be missing.
+ * Puts the newest page in the thread. The page is the truth for the time that it covers: from its oldest message
+ * on, or everything when there are no older ones (`nextBefore` is `null`). What happens to a message of the
+ * thread that is not in the page:
+ *
+ * - Older than the page: it stays only when the oldest message of the page is in the thread. Otherwise some
+ *   between them may be missing, and they are loaded again page by page.
+ * - In that time, and in the thread when the page was asked (`knownMessageIds`): it was deleted, so it goes away.
+ *   The server saves a message before it sends it, so the page would have it.
+ * - In that time, but added after the page was asked: it stays, because the server may have read the page before
+ *   the message existed. If it was deleted meanwhile, it goes away the next time.
  */
 function applyNewestPage(thread: ChatThread, page: ChatHistoryPage, knownMessageIds: string[]): ChatThread {
-  const lastKnownMessageId = knownMessageIds.at(-1);
-  const isContinuous =
-    thread.state.status === "ready" && page.messages.some(({ id }) => id === lastKnownMessageId);
+  const oldestPageMessage = page.nextBefore ? page.messages[0] : undefined;
+  // By position and not by date: messages of the same millisecond can be on both sides of the start of the page.
+  const oldestPageMessageIndex =
+    oldestPageMessage && thread.state.status === "ready"
+      ? thread.messages.findIndex(({ id }) => id === oldestPageMessage.id)
+      : -1;
+  const isContinuous = oldestPageMessageIndex !== -1;
+  const olderMessages = isContinuous ? thread.messages.slice(0, oldestPageMessageIndex) : [];
 
-  if (isContinuous) {
-    return limitMessages({
-      ...thread,
-      messages: mergeMessages(thread.messages, page.messages),
-      state: { status: "ready" },
-    });
-  }
+  const oldestTimestamp = oldestPageMessage ? Date.parse(oldestPageMessage.createdAt) : 0;
+  const answeredMessageIds = new Set([...knownMessageIds, ...page.messages.map(({ id }) => id)]);
+  const receivedMessages = thread.messages
+    .slice(olderMessages.length)
+    .filter(({ createdAt, id }) => !answeredMessageIds.has(id) && Date.parse(createdAt) >= oldestTimestamp);
 
-  // Received from the socket while the page was loading, or before the first page.
-  const oldestTimestamp = page.nextBefore && page.messages[0] ? Date.parse(page.messages[0].createdAt) : 0;
-  const receivedMessages = thread.messages.filter(
-    ({ createdAt, id }) =>
-      (thread.state.status !== "ready" || !knownMessageIds.includes(id)) && Date.parse(createdAt) >= oldestTimestamp,
-  );
+  const messages = mergeMessages([...olderMessages, ...page.messages], receivedMessages);
 
-  return {
-    messages: mergeMessages(receivedMessages, page.messages),
-    nextBefore: page.nextBefore,
-    olderMessagesStatus: "idle",
-    state: { status: "ready" },
-  };
+  return isContinuous
+    ? limitMessages({ ...thread, messages })
+    : { messages, nextBefore: page.nextBefore, olderMessagesStatus: "idle", state: { status: "ready" } };
 }
 
 function setThread(threadKey: ChatThreadKey, thread: ChatThread) {

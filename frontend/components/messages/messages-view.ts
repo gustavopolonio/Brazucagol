@@ -26,7 +26,7 @@ export type SendFailure = {
   retryAfterMilliseconds: number | null;
 };
 
-const DELETED_PLAYER_NAME = "Jogador excluído";
+const DELETED_PLAYER_NAME = "Jogador aposentado";
 
 export const GLOBAL_CHAT_THREAD: MessageThreadView = {
   accentColor: "#0ea5e9",
