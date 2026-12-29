@@ -9,6 +9,7 @@ import {
 } from "@/components/switch-club/switch-club-data";
 import { toSwitchClubData, type ClubOption, type SwitchClubData } from "@/components/switch-club/switch-club-view";
 import { getGameplayClient } from "@/lib/gameplay";
+import { getPlayerProfileClient } from "@/lib/player-profile";
 import type { ServerData } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 import { transferApi } from "@/lib/transfer-api";
@@ -45,6 +46,8 @@ function useServerSwitchClub(): SwitchClub {
         transferApi.switchClub(club.id).then(
           (takesEffectNextRound) => {
             getGameplayClient()?.refreshCurrentMatch();
+            // The header shows the club.
+            getPlayerProfileClient()?.refresh();
             return getTransferredFeedback(club.name, takesEffectNextRound);
           },
           (error: unknown) => getTransferErrorFeedback("switchClub", error),

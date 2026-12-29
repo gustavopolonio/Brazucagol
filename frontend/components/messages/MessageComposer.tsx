@@ -17,13 +17,17 @@ const maxTextareaHeight = 144;
 export function MessageComposer({
   disabled,
   draft,
+  isSending,
   layout = "page",
+  maxLength,
   onDraftChange,
   onSubmit,
 }: Readonly<{
   disabled?: boolean;
   draft: string;
+  isSending?: boolean;
   layout?: "floating" | "page";
+  maxLength?: number;
   onDraftChange: (draft: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }>) {
@@ -60,7 +64,7 @@ export function MessageComposer({
 
     event.preventDefault();
 
-    if (disabled || draft.trim().length === 0) {
+    if (disabled || isSending || draft.trim().length === 0) {
       return;
     }
 
@@ -84,6 +88,7 @@ export function MessageComposer({
             : "min-h-11 px-4 py-3 text-sm leading-6",
         )}
         disabled={disabled}
+        maxLength={maxLength}
         onChange={handleDraftChange}
         onKeyDown={handleDraftKeyDown}
         placeholder={disabled ? "Canal somente leitura" : "Escreva uma mensagem..."}
@@ -97,7 +102,7 @@ export function MessageComposer({
           "flex shrink-0 items-center justify-center rounded-full",
           layout === "floating" ? "h-10 w-10" : "h-11 w-11",
         )}
-        disabled={disabled || draft.trim().length === 0}
+        disabled={disabled || isSending || draft.trim().length === 0}
         type="submit"
         variant="primary"
       >

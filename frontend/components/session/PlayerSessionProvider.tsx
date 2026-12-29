@@ -5,9 +5,11 @@ import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState
 import { useSession } from "@/lib/auth-client";
 import { getGameSocketClient } from "@/lib/game-socket";
 import { getGameplayClient } from "@/lib/gameplay";
+import { startMessages } from "@/lib/messages";
 import { getPlayerProfileClient } from "@/lib/player-profile";
 import { LOADING_PLAYER_SESSION, resolvePlayerSession, type PlayerSessionStatus } from "@/lib/player-session";
 import { SERVER_URL } from "@/lib/server-url";
+import { limitSessionRefusals } from "@/lib/session-refusal";
 
 type PlayerSessionContextValue = {
   reloadSession: () => void;
@@ -32,7 +34,7 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
     setSession(currentSession);
   }
 
-  // The user is logged out when the session is loaded again and it ended.
+  // `SessionGuard` asks for the login when the session is loaded again.
   const handleSessionRefused = useEffectEvent(() => void refetch());
 
   // The user is a dependency because another account may have logged in, in another tab.
@@ -44,11 +46,15 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
     const gameSocketClient = getGameSocketClient();
     const gameplayClient = getGameplayClient();
     const playerProfileClient = getPlayerProfileClient();
+    // Only one for all of them: a session that ended is refused to the profile, the chat and the notifications.
+    const reportSessionRefusal = limitSessionRefusals(() => handleSessionRefused());
     gameplayClient?.start();
-    playerProfileClient?.start({ onSessionRefused: () => handleSessionRefused() });
+    playerProfileClient?.start({ onSessionRefused: reportSessionRefusal });
+    const stopMessages = startMessages(reportSessionRefusal);
     gameSocketClient?.connect();
 
     return () => {
+      stopMessages();
       gameplayClient?.stop();
       playerProfileClient?.stop();
       gameSocketClient?.disconnect();
@@ -63,7 +69,7 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
   return <PlayerSessionContext value={contextValue}>{children}</PlayerSessionContext>;
 }
 
-/** Keeps the game socket connected, and the gameplay and player profile stores updated, while there is a session with a player. */
+/** Keeps the game socket connected, and the stores updated, while there is a session with a player. */
 export function PlayerSessionProvider({ children }: Readonly<{ children: ReactNode }>) {
   if (!SERVER_URL) {
     return children;

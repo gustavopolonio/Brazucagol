@@ -32,6 +32,10 @@ type AllTimeRankingResponse = {
 /** What was read from the API. Nothing is known about its fields until they are checked. */
 export type Unverified<Value> = { [Key in keyof Value]?: unknown } | null | undefined;
 
+export function isDateText(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
 function isLevel(value: unknown): value is Level {
   const level = value as Unverified<Level>;
 

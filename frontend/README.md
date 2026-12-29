@@ -36,6 +36,10 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
   attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `lib/messages.ts`: `getMessagesClients()` keeps `stores/chatStore.ts` and `stores/notificationsStore.ts` equal to
+  the server while there is a session with a player. Messages are sent with HTTP and received by the socket. After
+  the socket connects again, the open conversation, the list of private ones and the notifications are loaded again.
+  A message is only text: never render it as HTML.
 - `lib/player-profile.ts`: `getPlayerProfileClient()` keeps `stores/playerProfileStore.ts` equal to `GET /players/me`
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
@@ -91,8 +95,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   in the mock data, because no endpoint has them.
 - The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
   same browser (`stores/sentProposalsStore.ts`), and does not know which ones were already answered.
-- After a transfer the header still shows the mock club, and "Comprar passe" in `/trocar-time` does nothing: the
-  header and the store have no real data yet (#120).
+- The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
+  tells that it happened: the header shows the previous club until the profile is loaded again.
+- "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
@@ -104,6 +109,19 @@ Without PR #55 a player that the server took out of play only comes back with a 
   (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
   25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
   `lib/realtime-subscription.ts`.
+- Chat: only private conversations have an unread count. The server keeps none for the global and club chats.
+- The server does not tell the sender when a private message is read, nor when a moderator deletes a message. The
+  mark "Lida" and the deletion show up when the conversation is loaded again: when it is opened, or after a
+  reconnection. Only its 50 newest messages are loaded again. The older ones that are already on the screen can stay
+  as they were until the page is reloaded.
+- A new private conversation can only start from the name of an author in the global or club chat. The buttons of the
+  profile and the search of the top bar are still mock.
+- A conversation keeps at most 500 messages on the screen. The list has at most the 100 latest private conversations
+  and the 100 latest notifications, because these two endpoints have no pages.
+- The chat API has no online status and no avatar: the players show the crest of their club, or
+  the first letter of their name.
+- A transfer proposal notification does not say which club it is, and has no button to answer it: the server
+  sends only ids.
 
 ## Checking against a throwaway backend
 

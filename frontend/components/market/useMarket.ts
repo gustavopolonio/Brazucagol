@@ -15,6 +15,7 @@ import { useServerAction } from "@/components/session/useServerAction";
 import { useServerData } from "@/components/session/useServerData";
 import { toClubOption, type ClubOption } from "@/components/switch-club/switch-club-view";
 import { getGameplayClient } from "@/lib/gameplay";
+import { getPlayerProfileClient } from "@/lib/player-profile";
 import { transferApi, type ClubPlayer } from "@/lib/transfer-api";
 import { getTransferErrorFeedback, getTransferredFeedback } from "@/lib/transfer-messages";
 import { useSentProposalsStore } from "@/stores/sentProposalsStore";
@@ -64,6 +65,8 @@ export function useMarket() {
         transferApi.acceptProposal(id).then(
           (takesEffectNextRound) => {
             getGameplayClient()?.refreshCurrentMatch();
+            // The header shows the club.
+            getPlayerProfileClient()?.refresh();
             return getTransferredFeedback(club.name, takesEffectNextRound);
           },
           (error: unknown) => getTransferErrorFeedback("accept", error),
