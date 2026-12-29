@@ -33,8 +33,8 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
-  attempt and returns its outcome; the action bar shows it for free kicks and trails, and the penalty scene
-  must show its own (#108).
+  attempt and returns its outcome; the action bar shows it for trails, and the 3D scene of the penalty and
+  of the free kick shows its own (`components/penalty/penaltyResult.ts`).
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
 sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
