@@ -9,6 +9,7 @@ import {
 import { getSeasonRecord } from "@/repositories/seasonRecordsRepository";
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
+import { unlockAchievementForPlayers } from "@/services/achievements";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonRecordReward = {
@@ -168,6 +169,11 @@ export async function processSeasonRecordRewards({
         },
       },
     ])
+  );
+
+  await unlockAchievementForPlayers(
+    rewardedPlayers.map((rewardedPlayer) => rewardedPlayer.playerId),
+    "season_record_holder"
   );
 
   console.log(

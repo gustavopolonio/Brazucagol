@@ -9,6 +9,7 @@ import {
   addMonths,
   buildRoundsTimeline,
   getCurrentRoundStart,
+  startOfMonth,
   type RoundSchedule,
 } from "@/components/rounds/rounds-data";
 import type { ViewMode } from "@/components/rounds/rounds-view-mode";
@@ -22,9 +23,7 @@ export function RoundsPage() {
   const currentRound = rounds.find((round) => round.roundKey === currentRoundStart.toISOString()) ?? rounds[0];
   const [viewMode, setViewMode] = useState<ViewMode>("day");
   const [selectedRoundKey, setSelectedRoundKey] = useState(currentRound.roundKey);
-  const [selectedMonth, setSelectedMonth] = useState(
-    new Date(currentRound.roundStart.getFullYear(), currentRound.roundStart.getMonth(), 1)
-  );
+  const [selectedMonth, setSelectedMonth] = useState(startOfMonth(currentRound.roundStart));
 
   const selectedRound = roundsByKey.get(selectedRoundKey) ?? currentRound;
   const selectedCompetition = selectedRound.activeCompetitions[0];
@@ -39,9 +38,7 @@ export function RoundsPage() {
     }
 
     setSelectedRoundKey(nextRoundSchedule.roundKey);
-    setSelectedMonth(
-      new Date(nextRoundSchedule.roundStart.getFullYear(), nextRoundSchedule.roundStart.getMonth(), 1)
-    );
+    setSelectedMonth(startOfMonth(nextRoundSchedule.roundStart));
   };
 
   const changeMonth = (direction: -1 | 1) => {
@@ -50,7 +47,7 @@ export function RoundsPage() {
 
   const selectRound = (round: RoundSchedule) => {
     setSelectedRoundKey(round.roundKey);
-    setSelectedMonth(new Date(round.roundStart.getFullYear(), round.roundStart.getMonth(), 1));
+    setSelectedMonth(startOfMonth(round.roundStart));
   };
 
   return (
@@ -81,9 +78,7 @@ export function RoundsPage() {
               setViewMode("day");
             }}
             onSelectCurrentMonth={() => {
-              setSelectedMonth(
-                new Date(currentRound.roundStart.getFullYear(), currentRound.roundStart.getMonth(), 1)
-              );
+              setSelectedMonth(startOfMonth(currentRound.roundStart));
             }}
             onViewModeChange={setViewMode}
             roundsByKey={roundsByKey}

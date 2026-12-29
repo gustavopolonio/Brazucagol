@@ -1,5 +1,12 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { clubs, type Club } from "@/db/schema";
+import { and, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import {
+  clubMembers,
+  clubs,
+  competitionClubs,
+  matches,
+  type Club,
+  type NewClub,
+} from "@/db/schema";
 import { db } from "@/lib/drizzle";
 import { Transaction } from "@/lib/drizzle";
 
@@ -96,6 +103,26 @@ export async function getClubCoinsForUpdate({
   return (result.rows[0] as ClubCoinsRow | undefined) ?? null;
 }
 
+interface IncrementClubCoinsProps {
+  db: Transaction;
+  clubId: string;
+  amount: number;
+}
+
+export async function incrementClubCoins({
+  db,
+  clubId,
+  amount,
+}: IncrementClubCoinsProps): Promise<ClubCoinsRow | null> {
+  const rows = await db
+    .update(clubs)
+    .set({ coins: sql`${clubs.coins} + ${amount}` })
+    .where(and(eq(clubs.id, clubId), isNull(clubs.deletedAt)))
+    .returning({ id: clubs.id, coins: clubs.coins });
+
+  return rows[0] ?? null;
+}
+
 interface DecrementClubCoinsProps {
   db: Transaction;
   clubId: string;
@@ -119,4 +146,114 @@ export async function decrementClubCoins({
   `);
 
   return (result.rows[0] as ClubCoinsRow | undefined) ?? null;
+}
+
+interface UpsertClubsByNameProps {
+  db: Transaction;
+  clubs: NewClub[];
+}
+
+export interface UpsertedClubRow {
+  name: string;
+  wasInserted: boolean;
+}
+
+// Returns only the clubs that were inserted or that had some value changed.
+export async function upsertClubsByName({
+  db,
+  clubs: clubsToUpsert,
+}: UpsertClubsByNameProps): Promise<UpsertedClubRow[]> {
+  return db
+    .insert(clubs)
+    .values(clubsToUpsert)
+    .onConflictDoUpdate({
+      target: clubs.name,
+      set: {
+        stadium: sql`excluded.stadium`,
+        city: sql`excluded.city`,
+        region: sql`excluded.region`,
+        logoUrl: sql`excluded.logo_url`,
+        primaryColor: sql`excluded.primary_color`,
+        secondaryColor: sql`excluded.secondary_color`,
+      },
+      setWhere: sql`
+        (${clubs.stadium}, ${clubs.city}, ${clubs.region}, ${clubs.logoUrl}, ${clubs.primaryColor}, ${clubs.secondaryColor})
+        is distinct from
+        (excluded.stadium, excluded.city, excluded.region, excluded.logo_url, excluded.primary_color, excluded.secondary_color)
+      `,
+    })
+    .returning({
+      name: clubs.name,
+      // xmax is only zero on rows that did not exist before this statement.
+      wasInserted: sql<boolean>`(xmax = 0)`,
+    });
+}
+
+interface DeleteUnusedClubsByNamesProps {
+  db: Transaction;
+  clubNames: string[];
+}
+
+interface DeleteUnusedClubsByNamesResult {
+  deletedClubNames: string[];
+  keptClubNames: string[];
+}
+
+// Deletes the clubs that never had a member (current or past), a match or a competition.
+export async function deleteUnusedClubsByNames({
+  db,
+  clubNames,
+}: DeleteUnusedClubsByNamesProps): Promise<DeleteUnusedClubsByNamesResult> {
+  // The lock stops a player from joining between the check and the (cascading) delete.
+  const lockedClubs = await db
+    .select({ id: clubs.id, name: clubs.name })
+    .from(clubs)
+    .where(inArray(clubs.name, clubNames))
+    .orderBy(clubs.name)
+    .for("update");
+
+  const deletedClubs = await db
+    .delete(clubs)
+    .where(
+      and(
+        inArray(
+          clubs.id,
+          lockedClubs.map((club) => club.id)
+        ),
+        notExists(
+          db
+            .select({ id: clubMembers.id })
+            .from(clubMembers)
+            .where(eq(clubMembers.clubId, clubs.id))
+        ),
+        notExists(
+          db
+            .select({ id: matches.id })
+            .from(matches)
+            .where(
+              or(
+                eq(matches.clubHomeId, clubs.id),
+                eq(matches.clubAwayId, clubs.id),
+                eq(matches.winnerClubId, clubs.id)
+              )
+            )
+        ),
+        notExists(
+          db
+            .select({ id: competitionClubs.id })
+            .from(competitionClubs)
+            .where(eq(competitionClubs.clubId, clubs.id))
+        )
+      )
+    )
+    .returning({ name: clubs.name });
+
+  const deletedClubNames = deletedClubs.map((club) => club.name);
+
+  return {
+    deletedClubNames,
+    keptClubNames: lockedClubs
+      .map((club) => club.name)
+      .filter((clubName) => !deletedClubNames.includes(clubName)),
+  };
 }

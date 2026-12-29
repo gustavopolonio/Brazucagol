@@ -15,7 +15,7 @@ import { assertClubManagementRoleAccess } from "@/services/clubAccess";
 import { createAndDeliverNotification } from "@/services/notification";
 import { assertPositiveInteger, assertStoreItemAllowsCoins } from "@/utils/validation";
 
-const CLUB_VIP_MANAGER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
+export const CLUB_VIP_MANAGER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
 
 export interface SpendClubCoinsParams {
   actorPlayerId: string;
@@ -86,6 +86,10 @@ export async function buyStoreItemWithClubCoins({
 
     if (!storeItem) {
       throw new Error("Store item not found.");
+    }
+
+    if (!storeItem.isAvailableInStore) {
+      throw new Error("Store item is not available in store.");
     }
 
     assertStoreItemAllowsCoins(

@@ -6,12 +6,13 @@ import {
   buildSeasonRecordHourProcessedKey,
 } from "@/redis/keys/leaderboard";
 import {
-  getInProgressCupRoundId,
+  getInProgressCupRound,
   getInProgressLeagueRound,
   getInProgressSeasonId,
 } from "@/repositories/matchRepository";
 import { getSeasonStartsAtById } from "@/repositories/seasonRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
   checkHourSeasonRecordForHourKey,
   listCompletedHourKeys,
@@ -40,14 +41,19 @@ async function refreshActiveRoundSnapshots(): Promise<void> {
     return;
   }
 
-  const cupRoundId = await getInProgressCupRoundId({ db });
+  const cupRound = await getInProgressCupRound({ db });
 
-  if (!cupRoundId) {
+  if (!cupRound) {
     return;
   }
 
   // Cup round
-  await refreshRoundLeaderboardSnapshot({ roundId: cupRoundId });
+  const roundId = buildCupLeaderboardRoundId({
+    competitionId: cupRound.competitionId,
+    cupRoundId: cupRound.cupRoundId,
+  });
+
+  await refreshRoundLeaderboardSnapshot({ roundId });
 }
 
 interface CheckCompletedHourSeasonRecordsProps {

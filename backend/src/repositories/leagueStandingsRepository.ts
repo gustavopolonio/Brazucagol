@@ -9,6 +9,8 @@ import {
 } from "@/db/schema";
 import { db, type Transaction } from "@/lib/drizzle";
 
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
 // Shared by the public table and the season rollover, so the table always shows who goes up or down.
 const STANDINGS_ORDER = [
   desc(leagueStandings.points),
@@ -60,7 +62,7 @@ export type LeagueFinalStandingRow = Pick<LeagueStanding, "clubId"> &
   Pick<LeagueDivision, "divisionNumber">;
 
 interface ListLeagueFinalStandingsProps {
-  db: Transaction;
+  db: Transaction | DbClient;
   competitionId: string;
 }
 

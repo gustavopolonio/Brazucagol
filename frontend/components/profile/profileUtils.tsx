@@ -1,9 +1,11 @@
+import { BRASILIA_TIME_ZONE } from "@/lib/brasiliaTime";
 import { Medal, Star } from "lucide-react";
 
 import type { RolePresentation } from "@/components/profile/profileTypes";
 
 export const numberFormatter = new Intl.NumberFormat("pt-BR");
 export const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: BRASILIA_TIME_ZONE,
   day: "2-digit",
   month: "2-digit",
   year: "numeric",

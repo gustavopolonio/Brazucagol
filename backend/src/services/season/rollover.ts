@@ -13,6 +13,7 @@ import {
   getSeasonForUpdate,
   getSeasonMatchesProgress,
 } from "@/repositories/seasonRepository";
+import { areSeasonClubPrizesPaid } from "@/services/clubPrizesService";
 import { bootstrapCup, COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
 import {
   assertValidDivisionClubIds,
@@ -84,7 +85,7 @@ async function areSeasonRewardsPaid({
     }
   }
 
-  return true;
+  return areSeasonClubPrizesPaid({ db, seasonId });
 }
 
 interface GetFinalDivisionClubIdsProps {

@@ -1,5 +1,6 @@
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
+import { evaluateRankAchievements } from "@/services/achievements";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 import { buildHourlyLeaderboardKey } from "@/redis/keys/leaderboard";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
@@ -37,7 +38,7 @@ const HOUR_LEADERBOARD_REWARDS: Record<1 | 2 | 3, HourLeaderboardReward> = {
   },
 };
 
-const HOUR_LEADERBOARD_REWARD_REASON = "hour_leaderboard_reward";
+export const HOUR_LEADERBOARD_REWARD_REASON = "hour_leaderboard_reward";
 
 function buildLeaderboardEntriesFromZset(
   rawEntries: string[]
@@ -227,6 +228,8 @@ export async function processHourLeaderboardRewards(
       },
     ])
   );
+
+  await evaluateRankAchievements({ ruleType: "hour_rank", rankedPlayers: rewardedPlayers });
 
   console.log(
     `[leaderboard_reward] processed hourKey=${hourKey} rewardedPlayersCount=${rewardedPlayers.length}`

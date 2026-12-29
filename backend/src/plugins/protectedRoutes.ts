@@ -1,7 +1,10 @@
+import { protectedAchievementsRoutes } from "@/routes/achievements";
 import { protectedPlayersRoutes } from "@/routes/players";
+import { protectedPlayerAvatarsRoutes } from "@/routes/playerAvatars";
 import { protectedTransferProposalRoutes } from "@/routes/transferProposals";
 import { usersRoutes } from "@/routes/users";
 import { protectedClubsRoutes } from "@/routes/clubs";
+import { protectedChatRoutes } from "@/routes/chat";
 import { FastifyInstance } from "fastify";
 import { authPlugin } from "@/plugins/authPlugin";
 import { requirePermission } from "@/lib/authorization";
@@ -15,8 +18,11 @@ export async function protectedRoutes(fastify: FastifyInstance) {
       gameplayScope.addHook("onRequest", requirePermission("gameplay.access"));
 
       gameplayScope.register(protectedPlayersRoutes);
+      gameplayScope.register(protectedPlayerAvatarsRoutes);
       gameplayScope.register(protectedClubsRoutes);
       gameplayScope.register(protectedTransferProposalRoutes);
+      gameplayScope.register(protectedChatRoutes);
+      gameplayScope.register(protectedAchievementsRoutes);
     });
 
     app.register(usersRoutes);
