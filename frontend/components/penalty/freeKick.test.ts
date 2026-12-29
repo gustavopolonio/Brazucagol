@@ -1,0 +1,388 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+import type { Avatar3dBuild, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
+import { getBallState, getNetHit } from "./ballMotion.ts";
+import { PENALTY_STAGE, readFreeKickStage } from "./kickStage.ts";
+import {
+  fillClipUserData,
+  getAllKickMoments,
+  getGoalkeeperPoses,
+  getKickerClipName,
+  getKickerPlace,
+  getKickerPoses,
+  getWallPlayerPoses,
+  selectPenaltyClips,
+  type ClipPose,
+  type Kicker,
+  type PenaltyClips,
+} from "./penaltyClips.ts";
+import { getForcedPenaltyOutcome, isKickForcedReady } from "./penaltyDevelopmentOptions.ts";
+import { BALL_RADIUS, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, GOALKEEPER_Z, type FieldPoint } from "./penaltyField.ts";
+import { getPenaltyFraming, PENALTY_FRAMING_PRESETS } from "./penaltyFraming.ts";
+import { FREE_KICK_TYPES } from "./penaltyKickTypes.ts";
+import {
+  advancePenaltySequence,
+  INITIAL_PENALTY_SEQUENCE,
+  type PenaltyOutcome,
+  type PenaltySequence,
+  type PenaltySequenceEvent,
+} from "./penaltySequence.ts";
+import { moveHeldBall, poseCharacter, type HeldBall } from "./scene/characterPose.ts";
+
+const OUTCOMES: PenaltyOutcome[] = ["goal", "saved", "missed"];
+const BUILDS: Avatar3dBuild[] = ["lean", "medium", "fat"];
+const FEET: Avatar3dFoot[] = ["right", "left"];
+const KICKERS: Kicker[] = FEET.flatMap((dominantFoot) => BUILDS.map((build) => ({ build, dominantFoot })));
+const CONTACT_SECONDS = 1.4;
+const FLIGHT_SECONDS = 0.9;
+
+function readPublicFile(path: string): Buffer {
+  return readFileSync(new URL(`../../public/${path}`, import.meta.url));
+}
+
+async function loadAnimations(path: string): Promise<GLTF> {
+  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(readPublicFile(path)).buffer, "");
+  // The loader of drei leaves it empty, unlike this one.
+  for (const clip of model.animations) clip.userData = {};
+  fillClipUserData(model.animations, model.parser.json);
+  return model;
+}
+
+type GlbNode = { name: string; translation?: number[]; children?: number[]; extras?: Record<string, unknown> };
+
+/** The nodes of the file without its picture, which cannot be read outside of a browser. */
+function readFreeKickModel(): THREE.Object3D {
+  const file = readPublicFile("penalty/freekick-scene.glb");
+  const { nodes } = JSON.parse(file.toString("utf8", 20, 20 + file.readUInt32LE(12))) as { nodes: GlbNode[] };
+  const objects = nodes.map(({ name, translation = [0, 0, 0], extras = {} }) => {
+    const object = new THREE.Object3D();
+    object.name = name;
+    object.position.fromArray(translation);
+    object.userData = extras;
+    return object;
+  });
+  nodes.forEach(({ children = [] }, nodeIndex) => children.forEach((childIndex) => objects[nodeIndex].add(objects[childIndex])));
+  return new THREE.Group().add(...objects.filter(({ parent }) => parent === null));
+}
+
+const { animations: penaltyAnimations, scene: skeleton } = await loadAnimations("penalty/penalty-animations.glb");
+const { animations: freeKickAnimations } = await loadAnimations("penalty/freekick-animations.glb");
+const ANIMATIONS = [...penaltyAnimations, ...freeKickAnimations];
+const STAGE = readFreeKickStage(readFreeKickModel());
+const CLIPS_BY_FOOT: Record<Avatar3dFoot, PenaltyClips> = {
+  right: selectPenaltyClips(ANIMATIONS, { build: "medium", dominantFoot: "right" }, "free_kick"),
+  left: selectPenaltyClips(ANIMATIONS, { build: "medium", dominantFoot: "left" }, "free_kick"),
+};
+const FREE_KICK_SEQUENCE: PenaltySequence = { ...INITIAL_PENALTY_SEQUENCE, actionId: "free_kick" };
+
+function startKick(kickTypeId: string, outcome: PenaltyOutcome, clips: PenaltyClips = CLIPS_BY_FOOT.right): PenaltySequence {
+  const events: PenaltySequenceEvent[] = [
+    { type: "sceneReady", kickMoments: getAllKickMoments(clips, "free_kick") },
+    { type: "kickChosen", kickTypeId },
+    { type: "resultReceived", outcome },
+  ];
+  return events.reduce(advancePenaltySequence, FREE_KICK_SEQUENCE);
+}
+
+function wait(sequence: PenaltySequence, seconds: number): PenaltySequence {
+  return advancePenaltySequence(sequence, { type: "timePassed", seconds });
+}
+
+/** "clip@seconds*weight", with the first clip first. */
+function describe(poses: ClipPose[]): string {
+  return poses.map(({ clip, seconds, weight }) => `${clip.name}@${seconds.toFixed(2)}*${weight.toFixed(2)}`).join(" ");
+}
+
+function createCharacter({ x, y, z }: FieldPoint) {
+  const character = new THREE.Group().add(skeleton.clone());
+  character.position.set(x, y, z);
+  return { character, mixer: new THREE.AnimationMixer(character) };
+}
+
+function getSmallestBoneDistance(character: THREE.Object3D, point: THREE.Vector3): number {
+  let smallest = Infinity;
+  character.updateMatrixWorld();
+  character.traverse((bone) => {
+    if (bone instanceof THREE.Bone) smallest = Math.min(smallest, bone.getWorldPosition(new THREE.Vector3()).distanceTo(point));
+  });
+  return smallest;
+}
+
+function getBallPlace(sequence: PenaltySequence): THREE.Vector3 {
+  const { x, y, z } = getBallState(sequence, STAGE.ballSpot).position;
+  return new THREE.Vector3(x, y, z);
+}
+
+test("free kick clips: the kicker has his own for each foot, build and direction", () => {
+  for (const kicker of KICKERS) {
+    const foot = { right: "", left: "_left_footed" }[kicker.dominantFoot];
+    const build = { lean: "_lean", medium: "", fat: "_fat" }[kicker.build];
+    assert.equal(getKickerClipName("freekick_idle", kicker), `freekick_idle${foot}${build}`);
+    assert.equal(getKickerClipName("freekick_kick_left", kicker), `freekick_kick${foot}_left${build}`);
+    assert.equal(getKickerClipName("freekick_kick_center", kicker), `freekick_kick${foot}_center${build}`);
+    assert.equal(getKickerClipName("freekick_kick_right", kicker), `freekick_kick${foot}_right${build}`);
+    assert.equal(getKickerClipName("freekick_watch", kicker), `freekick_watch${foot}${build}`);
+  }
+});
+
+test("free kick clips: the kicker waits, kicks and watches with the ones of his foot and build", () => {
+  for (const kicker of KICKERS) {
+    const clips = selectPenaltyClips(ANIMATIONS, kicker, "free_kick");
+    const foot = { right: "", left: "_left_footed" }[kicker.dominantFoot];
+    const build = { lean: "_lean", medium: "", fat: "_fat" }[kicker.build];
+    assert.equal(describe(getKickerPoses(FREE_KICK_SEQUENCE, clips, 0.5)), `freekick_idle${foot}${build}@0.50*1.00`);
+    for (const { id } of FREE_KICK_TYPES) {
+      const start = startKick(id, "saved", clips);
+      assert.equal(describe(getKickerPoses(wait(start, 1), clips, 0)), `freekick_kick${foot}_${id}${build}@1.00*1.00`);
+      assert.equal(describe(getKickerPoses(wait(start, 3), clips, 0)), `freekick_watch${foot}${build}@0.60*1.00`);
+    }
+  }
+});
+
+test("free kick clips: a missing one is an error before the kick, and the penalty needs none of them", () => {
+  const selectWithout = (missingName: string) => {
+    return selectPenaltyClips(ANIMATIONS.filter(({ name }) => name !== missingName), { build: "fat", dominantFoot: "left" }, "free_kick");
+  };
+  for (const clipName of ["freekick_kick_left_footed_right_fat", "freekick_keeper_wait", "keeper_wait", "wall_stand", "wall_flinch", "wall_look_back_left"]) {
+    assert.throws(() => selectWithout(clipName), new RegExp(clipName));
+  }
+  assert.doesNotThrow(() => selectWithout("freekick_kick_right_fat"));
+  const avatarIdle = new THREE.AnimationClip("idle", 4, []);
+  assert.doesNotThrow(() => selectPenaltyClips([avatarIdle, ...penaltyAnimations], { build: "medium", dominantFoot: "right" }));
+});
+
+test("free kick stage: the ball, the kicker and the wall stand where the file says", () => {
+  assert.deepEqual([STAGE.ballSpot.x, STAGE.ballSpot.z], [0, 7]);
+  assert.ok(Math.abs(STAGE.ballSpot.y - BALL_RADIUS) < 1e-6);
+  const kickerNode = readFreeKickModel().getObjectByName("freekick_kicker");
+  assert.ok(kickerNode);
+  for (const dominantFoot of FEET) {
+    for (const { id } of FREE_KICK_TYPES) {
+      const { x, y, z } = getKickerPlace(startKick(id, "goal", CLIPS_BY_FOOT[dominantFoot]), CLIPS_BY_FOOT[dominantFoot], STAGE.ballSpot);
+      assert.ok(kickerNode.position.distanceTo(new THREE.Vector3(x, y, z)) < 1e-6, `${dominantFoot} ${id}`);
+    }
+  }
+  assert.equal(STAGE.wall.length, 4);
+  for (const { place } of STAGE.wall) assert.ok(Math.abs(STAGE.ballSpot.z - place.z - 9.15) < 1e-6);
+  assert.deepEqual(PENALTY_STAGE.wall, []);
+});
+
+test("free kick stage: a file without the places is an error", () => {
+  assert.throws(() => readFreeKickStage(new THREE.Group()), /freekick_places/);
+});
+
+test("free kick sequence: the phases last what the clips say, and about five seconds in total", () => {
+  let sequence = startKick("left", "goal");
+  assert.equal(wait(sequence, CONTACT_SECONDS - 0.001).phase, "kick");
+  assert.equal(wait(sequence, CONTACT_SECONDS + 0.001).phase, "flight");
+  assert.equal(wait(sequence, CONTACT_SECONDS + FLIGHT_SECONDS - 0.001).phase, "flight");
+  assert.equal(wait(sequence, CONTACT_SECONDS + FLIGHT_SECONDS + 0.001).phase, "reaction");
+  let frames = 0;
+  for (; !sequence.isFinished; frames += 1) sequence = wait(sequence, 1 / 60);
+  assert.ok(Math.abs(frames / 60 - 5) < 0.05, `lasts ${frames / 60} seconds`);
+});
+
+test("free kick sequence: lasts as long without a scene", () => {
+  const events: PenaltySequenceEvent[] = [
+    { type: "sceneReady", kickMoments: {} },
+    { type: "kickChosen", kickTypeId: "left" },
+    { type: "resultReceived", outcome: "goal" },
+  ];
+  const sequence = events.reduce(advancePenaltySequence, FREE_KICK_SEQUENCE);
+  assert.equal(wait(sequence, 1.39).phase, "kick");
+  assert.equal(wait(sequence, 2.29).phase, "flight");
+  assert.equal(wait(sequence, 4.99).isFinished, false);
+  assert.equal(wait(sequence, 5.01).isFinished, true);
+});
+
+test("free kick ball: leaves when the clip of the kick says, with every foot, build and direction", () => {
+  for (const kicker of KICKERS) {
+    const clips = selectPenaltyClips(ANIMATIONS, kicker, "free_kick");
+    for (const { id } of FREE_KICK_TYPES) {
+      const contact = wait(startKick(id, "goal", clips), CONTACT_SECONDS);
+      assert.equal(getKickerPoses(contact, clips, 0)[0].clip.userData.ballContactSeconds, CONTACT_SECONDS);
+      assert.ok(Math.abs(getKickerPoses(contact, clips, 0)[0].seconds - CONTACT_SECONDS) < 1e-9);
+      assert.deepEqual(getBallState(contact, STAGE.ballSpot).position, STAGE.ballSpot);
+      assert.ok(getBallState(wait(contact, 1 / 60), STAGE.ballSpot).position.z < STAGE.ballSpot.z - 0.2);
+    }
+  }
+});
+
+test("free kick ball: goes to the chosen side with both feet, and in the net, to the gloves or out", () => {
+  const sides: Record<string, number> = { left: -1, center: 0, right: 1 };
+  for (const dominantFoot of FEET) {
+    for (const { id } of FREE_KICK_TYPES) {
+      const start = (outcome: PenaltyOutcome) => startKick(id, outcome, CLIPS_BY_FOOT[dominantFoot]);
+      const atGoal = getBallPlace(wait(start("goal"), CONTACT_SECONDS + FLIGHT_SECONDS));
+      assert.equal(Math.abs(atGoal.x) < 1 ? 0 : Math.sign(atGoal.x), sides[id], `${dominantFoot} ${id}`);
+      assert.ok(Math.abs(atGoal.x) < GOAL_HALF_WIDTH - BALL_RADIUS && atGoal.y < GOAL_HEIGHT - BALL_RADIUS && Math.abs(atGoal.z - GOAL_LINE_Z) < 1e-6);
+      assert.equal(getNetHit(getBallState(wait(start("goal"), 2.6), STAGE.ballSpot))?.morphName, `net_hit_${id}`);
+      for (let sequence = start("missed"); !sequence.isFinished; sequence = wait(sequence, 1 / 60)) {
+        const { x, y, z } = getBallPlace(sequence);
+        const isInside = z < GOAL_LINE_Z && z > GOAL_LINE_Z - GOAL_DEPTH_AT_GRASS && Math.abs(x) < GOAL_HALF_WIDTH && y < GOAL_HEIGHT;
+        assert.equal(isInside, false, `${dominantFoot} ${id}`);
+      }
+    }
+  }
+});
+
+test("free kick ball: moves without jumps, is caught by the gloves and never goes through the goalkeeper", () => {
+  const { character, mixer } = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z });
+  const heldBall: HeldBall = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
+  for (const dominantFoot of FEET) {
+    const clips = CLIPS_BY_FOOT[dominantFoot];
+    for (const { id } of FREE_KICK_TYPES) {
+      for (const outcome of OUTCOMES) {
+        let previous = getBallPlace(startKick(id, outcome, clips));
+        let closest = Infinity;
+        for (let sequence = startKick(id, outcome, clips); !sequence.isFinished; sequence = wait(sequence, 1 / 120)) {
+          const poses = getGoalkeeperPoses(sequence, clips, 0);
+          poseCharacter(mixer, poses);
+          character.updateMatrixWorld();
+          moveHeldBall(heldBall, character, poses[poses.length - 1].clip);
+          const ball = getBallState(sequence, STAGE.ballSpot).isHeld ? heldBall.position.clone() : getBallPlace(sequence);
+          assert.ok(ball.distanceTo(previous) < 0.3, `${dominantFoot} ${id} ${outcome}: ${ball.distanceTo(previous)} m in one frame of ${sequence.phase}`);
+          closest = Math.min(closest, getSmallestBoneDistance(character, ball));
+          previous = ball;
+        }
+        if (outcome !== "saved") assert.ok(closest > 0.35, `${dominantFoot} ${id} ${outcome}: ${closest} m from a bone`);
+      }
+    }
+  }
+});
+
+test("free kick goalkeeper: looks past the wall, gets ready during the run-up and dives in time", () => {
+  const clips = CLIPS_BY_FOOT.right;
+  const start = startKick("left", "saved");
+  assert.equal(describe(getGoalkeeperPoses(FREE_KICK_SEQUENCE, clips, 1)), "freekick_keeper_wait@1.00*1.00");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 0.49), clips, 1)), "freekick_keeper_wait@1.00*1.00");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 0.7), clips, 1)), "freekick_keeper_wait@1.00*0.50 keeper_wait@0.20*0.50");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 1.69), clips, 1)), "keeper_wait@1.19*1.00");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 1.76), clips, 1)), "keeper_wait@1.26*0.50 keeper_dive_left@0.06*0.50");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 2.3), clips, 1)), "keeper_dive_left@0.60*1.00");
+  assert.equal(describe(getGoalkeeperPoses(wait(start, 4.6), clips, 1)), "keeper_save_pose_left@1.20*1.00");
+});
+
+test("free kick wall: every player starts at the contact minus the moment of the kick in his clip, plus his delay", () => {
+  const clips = CLIPS_BY_FOOT.right;
+  assert.deepEqual(STAGE.wall.map(({ clipName }) => clipName), ["wall_jump", "wall_jump", "wall_flinch", "wall_jump"]);
+  assert.deepEqual(STAGE.wall.map(({ delaySeconds }) => delaySeconds), [0.05, 0, 0, 0.1]);
+  assert.deepEqual(STAGE.wall.map(({ lookBackClipName }) => lookBackClipName), [
+    "wall_look_back_left",
+    "wall_look_back_left",
+    "wall_look_back_right",
+    "wall_look_back_right",
+  ]);
+  const start = startKick("center", "goal");
+  for (const player of STAGE.wall) {
+    const { clipName, delaySeconds, lookBackClipName } = player;
+    const startSeconds = CONTACT_SECONDS - 0.2 + delaySeconds;
+    const describeAt = (seconds: number) => describe(getWallPlayerPoses(wait(start, seconds), clips, { ...player, waitingOffsetSeconds: 0 }, 1));
+    assert.equal(describeAt(startSeconds - 0.01), "wall_stand@1.00*1.00");
+    assert.equal(describeAt(startSeconds + 0.06), `wall_stand@1.00*0.50 ${clipName}@0.06*0.50`);
+    assert.equal(describeAt(startSeconds + 0.68), `${clipName}@0.68*1.00`);
+    assert.equal(describeAt(startSeconds + 1.6), `${lookBackClipName}@0.20*1.00`);
+    // His last pose stays.
+    assert.equal(describeAt(4.9), `${lookBackClipName}@0.80*1.00`);
+  }
+});
+
+test("free kick wall: the players do not breathe together", () => {
+  const seconds = STAGE.wall.map((player) => getWallPlayerPoses(FREE_KICK_SEQUENCE, CLIPS_BY_FOOT.right, player, 0)[0].seconds.toFixed(2));
+  assert.deepEqual(seconds, ["0.00", "0.70", "1.40", "2.10"]);
+});
+
+test("free kick wall: jumps while the ball passes, and the ball stays far from every player", () => {
+  const players = STAGE.wall.map((player) => ({ player, ...createCharacter(player.place) }));
+  for (const dominantFoot of FEET) {
+    const clips = CLIPS_BY_FOOT[dominantFoot];
+    for (const { id } of FREE_KICK_TYPES) {
+      for (const outcome of OUTCOMES) {
+        let closest = Infinity;
+        let highestHips = 0;
+        for (let sequence = wait(startKick(id, outcome, clips), CONTACT_SECONDS); sequence.phase === "flight"; sequence = wait(sequence, 1 / 120)) {
+          const ball = getBallPlace(sequence);
+          if (Math.abs(ball.z - STAGE.wall[0].place.z) > 1) continue;
+          for (const { player, character, mixer } of players) {
+            poseCharacter(mixer, getWallPlayerPoses(sequence, clips, player, 0));
+            closest = Math.min(closest, getSmallestBoneDistance(character, ball));
+            highestHips = Math.max(highestHips, character.getObjectByName("hips")?.getWorldPosition(new THREE.Vector3()).y ?? 0);
+          }
+        }
+        // A bone is at most about 0.4 m under the skin (the top of the head), and the ball has a radius of 0.13 m.
+        assert.ok(closest > 0.6, `${dominantFoot} ${id} ${outcome}: ${closest} m from a bone`);
+        assert.ok(highestHips > 1, `the hips only get to ${highestHips} m`);
+      }
+    }
+  }
+});
+
+const SCREEN_ASPECTS = [360 / 640, 390 / 844, 768 / 1024, 1280 / 720, 844 / 390];
+
+/** Where a point is on the screen: from -1 to 1 in both directions. */
+function project({ x, y, z }: FieldPoint, aspect: number, dominantFoot: Avatar3dFoot): THREE.Vector3 {
+  const { position, target, fieldOfView } = getPenaltyFraming(aspect, dominantFoot, STAGE.framingPresets);
+  const camera = new THREE.PerspectiveCamera(fieldOfView, aspect, 0.5, 60);
+  camera.position.set(position.x, position.y, position.z);
+  camera.lookAt(target.x, target.y, target.z);
+  camera.updateMatrixWorld();
+  return new THREE.Vector3(x, y, z).project(camera);
+}
+
+test("free kick framing: uses the cameras of the file, and the ones of the penalty stay the default", () => {
+  const { portrait, landscape } = STAGE.framingPresets;
+  assert.deepEqual(portrait, { position: { x: -0.2, y: 5.2, z: 22 }, target: { x: -0.05, y: 0, z: 3.2 }, fieldOfView: 33 });
+  assert.deepEqual(landscape, { position: { x: 1.4, y: 5.4, z: 24 }, target: { x: 0, y: 0, z: 3 }, fieldOfView: 25 });
+  assert.deepEqual(getPenaltyFraming(390 / 844, "right", STAGE.framingPresets).position, portrait.position);
+  assert.deepEqual(getPenaltyFraming(1440 / 900, "right", STAGE.framingPresets).position, landscape.position);
+  for (const aspect of SCREEN_ASPECTS) assert.deepEqual(getPenaltyFraming(aspect, "left"), getPenaltyFraming(aspect, "left", PENALTY_FRAMING_PRESETS));
+});
+
+test("free kick framing: is the mirror for a left-footed kicker", () => {
+  for (const aspect of SCREEN_ASPECTS) {
+    const rightFooted = getPenaltyFraming(aspect, "right", STAGE.framingPresets);
+    const leftFooted = getPenaltyFraming(aspect, "left", STAGE.framingPresets);
+    assert.equal(leftFooted.position.x, -rightFooted.position.x);
+    assert.equal(leftFooted.target.x, -rightFooted.target.x);
+    assert.ok(Math.abs(leftFooted.fieldOfView - rightFooted.fieldOfView) < 1e-9);
+  }
+});
+
+test("free kick framing: the ball, the wall, the goal and the goalkeeper are on the screen, above the buttons", () => {
+  const importantPoints: FieldPoint[] = [
+    STAGE.ballSpot,
+    ...STAGE.wall.flatMap(({ place }) => [place, { ...place, y: 2.15 }]),
+    ...[-1, 1].flatMap((side) => [0, GOAL_HEIGHT].map((y) => ({ x: side * GOAL_HALF_WIDTH, y, z: GOAL_LINE_Z }))),
+    { x: 0, y: 1.8, z: GOALKEEPER_Z },
+  ];
+  for (const dominantFoot of FEET) {
+    for (const aspect of SCREEN_ASPECTS) {
+      for (const point of importantPoints) {
+        const { x, y } = project(point, aspect, dominantFoot);
+        assert.ok(Math.abs(x) < 1 && y < 1 && y > -0.6, `${dominantFoot} foot, aspect ${aspect}: (${point.x}, ${point.y}, ${point.z})`);
+      }
+    }
+  }
+});
+
+test("free kick mock: has its own development options, which a production build ignores", (context) => {
+  const previousEnvironment = process.env.NODE_ENV;
+  context.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    if (previousEnvironment === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Reflect.set(process.env, "NODE_ENV", previousEnvironment);
+  });
+  Reflect.set(globalThis, "window", { location: { search: "?freeKickOutcome=saved&freeKickReady" } });
+  Reflect.set(process.env, "NODE_ENV", "development");
+  assert.deepEqual([getForcedPenaltyOutcome("free_kick"), isKickForcedReady("free_kick")], ["saved", true]);
+  assert.deepEqual([getForcedPenaltyOutcome("penalty"), isKickForcedReady("penalty")], [null, false]);
+
+  Reflect.set(process.env, "NODE_ENV", "production");
+  assert.deepEqual([getForcedPenaltyOutcome("free_kick"), isKickForcedReady("free_kick")], [null, false]);
+});
