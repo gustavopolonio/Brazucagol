@@ -13,6 +13,7 @@ import {
   getSeasonForUpdate,
   getSeasonMatchesProgress,
 } from "@/repositories/seasonRepository";
+import { areSeasonClubPrizesPaid } from "@/services/clubPrizesService";
 import { bootstrapCup, COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
 import {
   assertValidDivisionClubIds,
@@ -84,7 +85,7 @@ async function areSeasonRewardsPaid({
     }
   }
 
-  return true;
+  return areSeasonClubPrizesPaid({ db, seasonId });
 }
 
 interface GetFinalDivisionClubIdsProps {
@@ -155,18 +156,27 @@ function buildNextSeasonDivisions(finalDivisionClubIds: string[][]) {
 
 interface GetNextSeasonStartProps {
   previousSeasonEndsAt: Date;
+  nextSeasonDelayDays: number;
   currentDate: Date;
 }
 
-// First round start after both the previous season end and now. Rounds dated in the past would be
-// started and finished right away by the lifecycle worker, without being played.
-function getNextSeasonStart({ previousSeasonEndsAt, currentDate }: GetNextSeasonStartProps): Date {
+// First round start after both the previous season end and now, pushed forward by the extra days
+// without rounds chosen by the admin. Rounds dated in the past would be started and finished right
+// away by the lifecycle worker, without being played.
+function getNextSeasonStart({
+  previousSeasonEndsAt,
+  nextSeasonDelayDays,
+  currentDate,
+}: GetNextSeasonStartProps): Date {
   const earliestDate = new Date(Math.max(previousSeasonEndsAt.getTime(), currentDate.getTime()));
   const roundStart = toRoundStartDate(earliestDate);
 
-  return roundStart > earliestDate
-    ? roundStart
-    : addDaysKeepingRoundStart({ date: earliestDate, daysToAdd: 1 });
+  const nextRoundStart =
+    roundStart > earliestDate
+      ? roundStart
+      : addDaysKeepingRoundStart({ date: earliestDate, daysToAdd: 1 });
+
+  return addDaysKeepingRoundStart({ date: nextRoundStart, daysToAdd: nextSeasonDelayDays });
 }
 
 interface RolloverSeasonOptions {
@@ -266,6 +276,7 @@ export async function rolloverSeason(
 
     const nextSeasonStartsAt = getNextSeasonStart({
       previousSeasonEndsAt: previousSeason.endsAt,
+      nextSeasonDelayDays: previousSeason.nextSeasonDelayDays,
       currentDate,
     });
 

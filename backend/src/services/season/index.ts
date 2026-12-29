@@ -1,5 +1,10 @@
 import { db as databaseClient, type Transaction } from "@/lib/drizzle";
-import { insertSeason } from "@/repositories/seasonRepository";
+import {
+  getSeasonByPreviousSeasonId,
+  getSeasonForUpdate,
+  insertSeason,
+  updateSeasonNextSeasonDelayDays,
+} from "@/repositories/seasonRepository";
 
 const SEASON_NAME_PATTERN = /^(\d{4})\/(\d{4})$/;
 
@@ -49,4 +54,39 @@ export async function createSeason(seasonName: string, options: CreateSeasonOpti
   `);
 
   return season;
+}
+
+interface ChangeNextSeasonDelayProps {
+  seasonId: string;
+  nextSeasonDelayDays: number;
+}
+
+export type ChangeNextSeasonDelayResult = "updated" | "season_not_found" | "already_rolled_over";
+
+// Takes the same season row lock as the rollover, so the change is either used by the rollover or
+// refused because the next season already exists.
+export async function changeNextSeasonDelay({
+  seasonId,
+  nextSeasonDelayDays,
+}: ChangeNextSeasonDelayProps): Promise<ChangeNextSeasonDelayResult> {
+  return databaseClient.transaction(async (transaction) => {
+    const season = await getSeasonForUpdate({ db: transaction, seasonId });
+
+    if (!season) {
+      return "season_not_found";
+    }
+
+    const nextSeason = await getSeasonByPreviousSeasonId({
+      db: transaction,
+      previousSeasonId: seasonId,
+    });
+
+    if (nextSeason) {
+      return "already_rolled_over";
+    }
+
+    await updateSeasonNextSeasonDelayDays({ db: transaction, seasonId, nextSeasonDelayDays });
+
+    return "updated";
+  });
 }

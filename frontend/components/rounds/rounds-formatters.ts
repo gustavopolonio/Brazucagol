@@ -1,5 +1,8 @@
+import { BRASILIA_TIME_ZONE, brasiliaTimeLabel, formatBrasiliaTime } from "@/lib/brasiliaTime";
+
 export function formatMonthTitle(referenceDate: Date) {
   const formattedMonthTitle = referenceDate.toLocaleDateString("pt-BR", {
+    timeZone: BRASILIA_TIME_ZONE,
     month: "long",
     year: "numeric",
   });
@@ -10,15 +13,9 @@ export function formatMonthTitle(referenceDate: Date) {
 export function formatDateAndTime(referenceDate: Date) {
   return (
     referenceDate.toLocaleDateString("pt-BR", {
+      timeZone: BRASILIA_TIME_ZONE,
       day: "2-digit",
       month: "2-digit",
-    }) + ` às ${formatTime(referenceDate)}`
+    }) + ` às ${formatBrasiliaTime(referenceDate)} ${brasiliaTimeLabel}`
   );
-}
-
-function formatTime(referenceDate: Date) {
-  return referenceDate.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }

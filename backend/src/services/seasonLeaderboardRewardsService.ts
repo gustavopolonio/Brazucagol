@@ -5,6 +5,7 @@ import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepo
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildSeasonLeaderboardKey } from "@/redis/keys/leaderboard";
+import { evaluateRankAchievements } from "@/services/achievements";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonLeaderboardReward = {
@@ -72,7 +73,7 @@ const SEASON_LEADERBOARD_REWARDS: Record<number, SeasonLeaderboardReward> = {
   },
 };
 
-const SEASON_LEADERBOARD_REWARD_REASON = "season_leaderboard_reward";
+export const SEASON_LEADERBOARD_REWARD_REASON = "season_leaderboard_reward";
 const MAX_REWARDED_SEASON_PLACEMENT = 10;
 
 function buildLeaderboardEntriesFromZset(
@@ -268,6 +269,8 @@ export async function processSeasonLeaderboardRewards(
       },
     ])
   );
+
+  await evaluateRankAchievements({ ruleType: "season_rank", rankedPlayers: rewardedPlayers });
 
   console.log(
     `[leaderboard_reward] processed seasonId=${seasonId} rewardedPlayersCount=${rewardedPlayers.length}`

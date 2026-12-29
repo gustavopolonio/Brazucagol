@@ -1,13 +1,14 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "@/lib/drizzle";
-import { createSeason } from "@/services/season";
+import { changeNextSeasonDelay, createSeason } from "@/services/season";
 import {
   getSeasonCompetitions,
   getSeasonRecordsOverview,
   getSeasonsPage,
 } from "@/services/season/overview";
 import {
+  ensureSeasonPauseDeletionOnlyMovesPendingMatches,
   ensureSeasonPausesOnlyOnPendingMatches,
   scheduleSeasonMatches,
 } from "@/services/season/schedule";
@@ -37,6 +38,8 @@ function findDuplicatePauseDays(pauses: Array<{ date: Date }>): string[] {
 
   return Array.from(duplicates).sort();
 }
+
+const MAX_NEXT_SEASON_DELAY_DAYS = 365;
 
 export async function publicSeasonsRoutes(fastify: FastifyInstance) {
   fastify.get("/seasons", async (request, reply) => {
@@ -145,6 +148,31 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
       request.log.error(error, "Failed to create season");
       throw new Error(error);
     }
+  });
+
+  fastify.patch("/seasons/:seasonId/next-season-delay", async (request, reply) => {
+    const paramsSchema = z.object({
+      seasonId: z.uuid(),
+    });
+
+    const bodySchema = z.object({
+      nextSeasonDelayDays: z.number().int().min(0).max(MAX_NEXT_SEASON_DELAY_DAYS),
+    });
+
+    const { seasonId } = paramsSchema.parse(request.params);
+    const { nextSeasonDelayDays } = bodySchema.parse(request.body);
+
+    const result = await changeNextSeasonDelay({ seasonId, nextSeasonDelayDays });
+
+    if (result === "season_not_found") {
+      return reply.status(404).send({ error: "Season not found." });
+    }
+
+    if (result === "already_rolled_over") {
+      return reply.status(409).send({ error: "The next season was already created." });
+    }
+
+    return reply.status(200).send({ seasonId, nextSeasonDelayDays });
   });
 
   fastify.get("/seasons/:seasonId/pauses", async (request, reply) => {
@@ -303,9 +331,15 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
 
     try {
       const result = await db.transaction(async (tx) => {
-        const deleted = await deleteSeasonPauseById({ db: tx, seasonId, pauseId });
+        const [deletedPause] = await deleteSeasonPauseById({ db: tx, seasonId, pauseId });
 
-        if (deleted.length === 0) throw new Error("Pause not found.");
+        if (!deletedPause) throw new Error("Pause not found.");
+
+        await ensureSeasonPauseDeletionOnlyMovesPendingMatches({
+          db: tx,
+          seasonId,
+          pauseDate: deletedPause.date,
+        });
 
         const pauses = await getSeasonPausesBySeasonId({ db: tx, seasonId });
 

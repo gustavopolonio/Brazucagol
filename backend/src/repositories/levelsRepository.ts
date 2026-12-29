@@ -1,8 +1,11 @@
-import { asc, desc, lte } from "drizzle-orm";
+import { asc, desc, lte, sql } from "drizzle-orm";
 import { levels, type Level } from "@/db/schema";
 import { db, type Transaction } from "@/lib/drizzle";
 
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
 export type LevelRow = Pick<Level, "id" | "requiredTotalGoals">;
+export type LevelSeed = Pick<Level, "id" | "title" | "iconUrl" | "requiredTotalGoals">;
 export type LevelDetailsRow = Pick<Level, "id" | "iconUrl" | "requiredTotalGoals"> & {
   name: Level["title"];
 };
@@ -39,4 +42,25 @@ export async function getLevelForTotalGoals({
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+interface UpsertLevelsProps {
+  db: Transaction | DbClient;
+  levelSeeds: LevelSeed[];
+}
+
+export async function upsertLevels({ db, levelSeeds }: UpsertLevelsProps): Promise<void> {
+  await db
+    .insert(levels)
+    // levels.id is GENERATED ALWAYS, and players.level points to it, so the ids must be explicit.
+    .overridingSystemValue()
+    .values(levelSeeds)
+    .onConflictDoUpdate({
+      target: levels.id,
+      set: {
+        title: sql`excluded.title`,
+        iconUrl: sql`excluded.icon_url`,
+        requiredTotalGoals: sql`excluded.required_total_goals`,
+      },
+    });
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   clubs,
@@ -13,6 +13,7 @@ import {
   type Season,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { ROUND_TIME_ZONE } from "@/utils";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -22,6 +23,8 @@ export type MatchRow = Pick<
 >;
 
 export type LockedRoundMatch = MatchRow;
+
+export type ScoringMatchRow = MatchRow & Pick<Match, "type" | "competitionId">;
 
 export type MatchCompetitionContext = {
   matchId: string;
@@ -35,6 +38,11 @@ export type MatchCompetitionContext = {
 export type InProgressLeagueRound = {
   competitionId: string;
   leagueRound: number;
+};
+
+export type InProgressCupRound = {
+  competitionId: string;
+  cupRoundId: string;
 };
 
 export type RoundSeasonContext = {
@@ -115,6 +123,27 @@ export async function listFinishedRoundDates({
   return rows.map((row) => row.roundDate);
 }
 
+interface CountFinishedRoundDaysSinceProps {
+  db: Transaction | DbClient;
+  sinceDate: Date;
+}
+
+// Counts the distinct days whose round started after sinceDate and is already finished.
+// Days without rounds (season pauses, off-season) have no matches, so they never count.
+export async function countFinishedRoundDaysSince({
+  db,
+  sinceDate,
+}: CountFinishedRoundDaysSinceProps): Promise<number> {
+  const rows = await db
+    .select({
+      count: sql<number>`count(distinct (${matches.date} at time zone ${ROUND_TIME_ZONE})::date)::int`,
+    })
+    .from(matches)
+    .where(and(eq(matches.status, "finished"), gt(matches.date, sinceDate)));
+
+  return rows[0]?.count ?? 0;
+}
+
 interface LockMatchesByDateProps {
   db: Transaction;
   roundDate: Date;
@@ -176,7 +205,7 @@ interface GetMatchByIdForUpdateProps {
 export async function getMatchByIdForUpdate({
   db,
   matchId,
-}: GetMatchByIdForUpdateProps): Promise<MatchRow | null> {
+}: GetMatchByIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -184,13 +213,15 @@ export async function getMatchByIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.id} = ${matchId}
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 interface GetInProgressMatchByClubIdForUpdateProps {
@@ -201,7 +232,7 @@ interface GetInProgressMatchByClubIdForUpdateProps {
 export async function getInProgressMatchByClubIdForUpdate({
   db,
   clubId,
-}: GetInProgressMatchByClubIdForUpdateProps): Promise<MatchRow | null> {
+}: GetInProgressMatchByClubIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -209,7 +240,9 @@ export async function getInProgressMatchByClubIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.status} = 'in_progress'
       and (${matches.clubHomeId} = ${clubId} or ${matches.clubAwayId} = ${clubId})
@@ -217,7 +250,7 @@ export async function getInProgressMatchByClubIdForUpdate({
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 type ScoringSide = "home" | "away";
@@ -303,24 +336,31 @@ export async function getInProgressLeagueRound({
   return leagueRoundRows[0] ?? null;
 }
 
-interface GetInProgressCupRoundIdProps {
+interface GetInProgressCupRoundProps {
   db: Transaction | DbClient;
 }
 
-export async function getInProgressCupRoundId({
+export async function getInProgressCupRound({
   db,
-}: GetInProgressCupRoundIdProps): Promise<string | null> {
+}: GetInProgressCupRoundProps): Promise<InProgressCupRound | null> {
   const cupRoundRows = await db
     .select({
+      competitionId: matches.competitionId,
       cupRoundId: matches.cupRoundId,
     })
     .from(matches)
     .where(
-      and(eq(matches.status, "in_progress"), eq(matches.type, "cup"), isNotNull(matches.cupRoundId))
+      and(
+        eq(matches.status, "in_progress"),
+        eq(matches.type, "cup"),
+        isNotNull(matches.competitionId),
+        isNotNull(matches.cupRoundId)
+      )
     )
-    .groupBy(matches.cupRoundId);
+    .groupBy(matches.competitionId, matches.cupRoundId)
+    .limit(1);
 
-  return cupRoundRows[0]?.cupRoundId ?? null;
+  return cupRoundRows[0] ?? null;
 }
 
 interface GetInProgressSeasonIdProps {

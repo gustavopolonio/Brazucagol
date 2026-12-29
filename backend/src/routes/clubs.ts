@@ -20,6 +20,7 @@ import {
   removeOwnClubRoleForUser,
 } from "@/services/clubRoleManagement";
 import { buyClubStoreItemWithCoins } from "@/services/clubStorePurchase";
+import { getClubCupSquad, setClubCupSquad } from "@/services/cup/squad";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicClubsRoutes = async (fastify: FastifyInstance) => {
@@ -81,6 +82,7 @@ export const publicClubsRoutes = async (fastify: FastifyInstance) => {
         .select({
           id: players.id,
           name: players.name,
+          avatar: players.avatar,
           role: clubMembers.role,
           levelIconUrl: levels.iconUrl,
         })
@@ -286,6 +288,7 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
         }
 
         if (
+          error.message === "Store item is not available in store." ||
           error.message === "Store item cannot be purchased with club coins." ||
           error.message === "Store item does not have a coin price." ||
           error.message === "Club does not have enough coins." ||
@@ -522,6 +525,8 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
           error.message === "Player does not belong to this club." ||
           error.message === "Player needs an active VIP to claim presidency." ||
           error.message === "Club already has a president." ||
+          error.message ===
+            "Player has been inactive for too many days with rounds to claim presidency." ||
           error.message === "Unable to assign presidency role."
         ) {
           return reply.status(400).send({ error: error.message });
@@ -561,6 +566,105 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
           error.message === "Unable to remove president role."
         ) {
           return reply.status(400).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/clubs/:clubId/cups/:competitionId/squad", async (request, reply) => {
+    const getClubCupSquadParamsSchema = z.object({
+      clubId: z.uuid(),
+      competitionId: z.uuid(),
+    });
+
+    const { clubId, competitionId } = getClubCupSquadParamsSchema.parse(request.params);
+    const session = request.authSession!;
+
+    try {
+      const cupSquad = await getClubCupSquad({
+        userId: session.user.id,
+        clubId,
+        competitionId,
+      });
+
+      return reply.status(200).send(cupSquad);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch club cup squad");
+
+      if (error instanceof Error) {
+        if (error.message === "Club not found." || error.message === "Competition not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Actor player not found." ||
+          error.message === "Actor player does not belong to this club."
+        ) {
+          return reply.status(403).send({ error: error.message });
+        }
+
+        if (error.message === "Competition does not use squads.") {
+          return reply.status(400).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.put("/clubs/:clubId/cups/:competitionId/squad", async (request, reply) => {
+    const setClubCupSquadParamsSchema = z.object({
+      clubId: z.uuid(),
+      competitionId: z.uuid(),
+    });
+
+    const setClubCupSquadBodySchema = z.object({
+      // Lower case like the ids in the database, so the same player cannot be sent twice
+      playerIds: z.array(z.uuid().toLowerCase()),
+    });
+
+    const { clubId, competitionId } = setClubCupSquadParamsSchema.parse(request.params);
+    const { playerIds } = setClubCupSquadBodySchema.parse(request.body);
+    const session = request.authSession!;
+
+    try {
+      const cupSquad = await setClubCupSquad({
+        userId: session.user.id,
+        clubId,
+        competitionId,
+        playerIds,
+      });
+
+      return reply.status(200).send(cupSquad);
+    } catch (error) {
+      request.log.error(error, "Failed to change club cup squad");
+
+      if (error instanceof Error) {
+        if (error.message === "Club not found." || error.message === "Competition not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Actor player not found." ||
+          error.message === "Actor player does not belong to this club." ||
+          error.message === "Actor does not have permission to manage the cup squad."
+        ) {
+          return reply.status(403).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Competition does not use squads." ||
+          error.message === "Cup squad has too many players." ||
+          error.message === "Cup squad has duplicate players." ||
+          error.message === "Cup squad has players that do not belong to this club."
+        ) {
+          return reply.status(400).send({ error: error.message });
+        }
+
+        if (error.message === "Cup squad cannot be changed while the club is playing.") {
+          return reply.status(409).send({ error: error.message });
         }
       }
 

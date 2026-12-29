@@ -3,7 +3,7 @@ import { getClubVipsCount } from "@/repositories/clubItemsRepository";
 import {
   countActiveClubMembers,
   getClubMembershipByPlayerAndClub,
-  listActiveClubMembersByRoles,
+  listActiveClubMemberPlayersByRoles,
   type ClubMemberPlayerRow,
   type ClubRoleValue,
 } from "@/repositories/clubMembersRepository";
@@ -103,7 +103,7 @@ export async function getClubDetails({ clubId, userId }: GetClubDetailsParams) {
   const [divisionByClubId, membersCount, leaders, resources] = await Promise.all([
     getCurrentDivisionByClubId([clubId]),
     countActiveClubMembers({ db, clubId }),
-    listActiveClubMembersByRoles({ db, clubId, roles: ["president", "vice_president"] }),
+    listActiveClubMemberPlayersByRoles({ db, clubId, roles: ["president", "vice_president"] }),
     getClubResourcesForUser({ clubId, userId }),
   ]);
 

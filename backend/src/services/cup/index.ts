@@ -164,13 +164,15 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
     const insertedMatchIds: string[] = [];
 
     // Persist matches of current round
-    for (const match of round.matches) {
+    for (let matchIndex = 0; matchIndex < round.matches.length; matchIndex++) {
+      const match = round.matches[matchIndex];
       const [createdMatch] = await db
         .insert(matches)
         .values({
           competitionId,
           cupRoundId,
           type: "cup",
+          bracketPosition: matchIndex,
 
           // Known clubs (first cup round or bye injection)
           clubHomeId: match.clubHomeId ?? null,
