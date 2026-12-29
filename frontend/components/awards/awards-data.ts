@@ -64,12 +64,12 @@ export const playerAwardCompetitions: AwardCompetition[] = [
 
 export const playerRecordHighlights: AwardHighlight[] = [
   {
-    title: "Recorde da hora na temporada atual",
+    title: "Recorde da hora na temporada atual - pago no fim da temporada",
     vipReward: "1 VIP de 1 dia",
     coins: "10.000 moedas",
   },
   {
-    title: "Recorde da rodada na temporada atual",
+    title: "Recorde da rodada na temporada atual - pago no fim da temporada",
     vipReward: "2 VIPs de 1 dia",
     coins: "20.000 moedas",
   },

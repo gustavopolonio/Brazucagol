@@ -14,8 +14,10 @@ import {
   playerAwardCompetitions,
   playerRecordHighlights,
 } from "@/components/awards/awards-data";
+import { SeasonRecords } from "@/components/awards/SeasonRecords";
 import { PanelCard } from "@/components/layout/PanelCard";
 import { Modal } from "@/components/ui/Modal";
+import { SERVER_URL } from "@/lib/server-url";
 
 export function AwardsPage() {
   const [selectedAwardModal, setSelectedAwardModal] = useState<AwardModalKey | null>(null);
@@ -36,7 +38,7 @@ export function AwardsPage() {
       <main className="rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-4 pt-10 pb-4 opacity-95">
         <div className="space-y-6">
           <AwardsSection
-            description="Os prêmios abaixo vão direto para o jogador e recompensam os principais artilheiros do jogo."
+            description="Os prêmios abaixo vão direto para o jogador e recompensam os principais artilheiros do jogo. Quem empata em gols recebe o prêmio da mesma colocação."
             icon={Target}
             title="Premiações dos jogadores"
           >
@@ -65,14 +67,16 @@ export function AwardsPage() {
                 />
               ))}
             </div>
+
+            {SERVER_URL ? <SeasonRecords /> : null}
           </AwardsSection>
 
           <AwardsSection
-            description="As premiações abaixo são destinadas ao caixa do clube e ajudam a sustentar a temporada inteira."
+            description="As moedas vão para o caixa do clube e os VIPs para o inventário do clube, de onde o presidente e o vice-presidente distribuem aos jogadores."
             icon={Building2}
             title="Premiações dos clubes"
           >
-            <div className="grid grid-cols-[auto_1fr] items-start gap-6">
+            <div className="grid items-start gap-6 md:grid-cols-[auto_1fr]">
               <AwardActionButton
                 onClick={() => setSelectedAwardModal("club")}
                 title="Liga e Copas"
@@ -107,7 +111,7 @@ export function AwardsPage() {
       </Modal>
 
       <Modal
-        description="Premiação individual para os top 10 artilheiros de cada temporada."
+        description="Premiação individual para os top 10 artilheiros de cada temporada, paga quando ela termina."
         onClose={closeAwardModal}
         open={selectedAwardModal === "season"}
         title="Top da temporada"
@@ -116,7 +120,7 @@ export function AwardsPage() {
       </Modal>
 
       <Modal
-        description="Premiação para os melhores clubes de cada campeonato."
+        description="Premiação para os melhores clubes de cada campeonato. A liga paga no fim da temporada, e cada copa quando a final e a disputa de 3º lugar terminam."
         onClose={closeAwardModal}
         open={selectedAwardModal === "club"}
         title="Liga e Copas"

@@ -3,53 +3,13 @@
 import { useState } from "react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
-import { RoundsDayView } from "@/components/rounds/RoundsDayView";
-import { RoundsMonthView } from "@/components/rounds/RoundsMonthView";
-import {
-  addMonths,
-  buildRoundsTimeline,
-  getCurrentRoundStart,
-  startOfMonth,
-  type RoundSchedule,
-} from "@/components/rounds/rounds-data";
-import type { ViewMode } from "@/components/rounds/rounds-view-mode";
+import { initialRoundsNavigation, RoundsCalendar } from "@/components/rounds/RoundsCalendar";
+import { SeasonRoundsPanel } from "@/components/rounds/SeasonRoundsPanel";
+import { buildRoundsTimeline, getCurrentRoundStart } from "@/components/rounds/rounds-data";
+import { SERVER_URL } from "@/lib/server-url";
 import { CalendarDays } from "lucide-react";
 
 export function RoundsPage() {
-  const [referenceDate] = useState(() => new Date());
-  const currentRoundStart = getCurrentRoundStart(referenceDate);
-  const rounds = buildRoundsTimeline(currentRoundStart, referenceDate);
-  const roundsByKey = new Map(rounds.map((round) => [round.roundKey, round]));
-  const currentRound = rounds.find((round) => round.roundKey === currentRoundStart.toISOString()) ?? rounds[0];
-  const [viewMode, setViewMode] = useState<ViewMode>("day");
-  const [selectedRoundKey, setSelectedRoundKey] = useState(currentRound.roundKey);
-  const [selectedMonth, setSelectedMonth] = useState(startOfMonth(currentRound.roundStart));
-
-  const selectedRound = roundsByKey.get(selectedRoundKey) ?? currentRound;
-  const selectedCompetition = selectedRound.activeCompetitions[0];
-  const selectedRoundIndex = rounds.findIndex((round) => round.roundKey === selectedRound.roundKey);
-
-  const changeRound = (direction: -1 | 1) => {
-    const nextRoundIndex = selectedRoundIndex + direction;
-    const nextRoundSchedule = rounds[nextRoundIndex];
-
-    if (!nextRoundSchedule) {
-      return;
-    }
-
-    setSelectedRoundKey(nextRoundSchedule.roundKey);
-    setSelectedMonth(startOfMonth(nextRoundSchedule.roundStart));
-  };
-
-  const changeMonth = (direction: -1 | 1) => {
-    setSelectedMonth((currentMonth) => addMonths(currentMonth, direction));
-  };
-
-  const selectRound = (round: RoundSchedule) => {
-    setSelectedRoundKey(round.roundKey);
-    setSelectedMonth(startOfMonth(round.roundStart));
-  };
-
   return (
     <PanelCard
       title={
@@ -59,35 +19,24 @@ export function RoundsPage() {
         </span>
       }
     >
-      <main className="space-y-5 rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-4 pt-10 pb-4 opacity-95">
-        {viewMode === "day" ? (
-          <RoundsDayView
-            onChangeRound={changeRound}
-            onSelectCurrentRound={() => setSelectedRoundKey(currentRound.roundKey)}
-            onViewModeChange={setViewMode}
-            selectedCompetition={selectedCompetition}
-            selectedRound={selectedRound}
-            viewMode={viewMode}
-          />
-        ) : (
-          <RoundsMonthView
-            currentRound={currentRound}
-            onChangeMonth={changeMonth}
-            onRoundSelect={(round) => {
-              selectRound(round);
-              setViewMode("day");
-            }}
-            onSelectCurrentMonth={() => {
-              setSelectedMonth(startOfMonth(currentRound.roundStart));
-            }}
-            onViewModeChange={setViewMode}
-            roundsByKey={roundsByKey}
-            selectedMonth={selectedMonth}
-            selectedRound={selectedRound}
-            viewMode={viewMode}
-          />
-        )}
+      <main className="space-y-5 rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-4 pt-10 pb-4 opacity-95 max-sm:pt-14">
+        {SERVER_URL ? <SeasonRoundsPanel /> : <MockRounds />}
       </main>
     </PanelCard>
+  );
+}
+
+function MockRounds() {
+  const [referenceDate] = useState(() => new Date());
+  const [navigation, setNavigation] = useState(initialRoundsNavigation);
+  const rounds = buildRoundsTimeline(getCurrentRoundStart(referenceDate), referenceDate);
+
+  return (
+    <RoundsCalendar
+      currentRound={rounds.find((round) => round.isCurrentRound)}
+      navigation={navigation}
+      onNavigationChange={setNavigation}
+      rounds={rounds}
+    />
   );
 }

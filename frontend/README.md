@@ -70,6 +70,18 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
   changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
   has no list of clubs yet (#38).
+- `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
+  of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
+  two clubs of each match, and this screen does not use it.
+- `/rodadas` shows the league of one division at a time, because `GET /leagues/:id/matches` answers with one, and
+  only the first league of the season (the backend creates one). It lists up to 100 seasons.
+- The API does not say that a season is paused. `/rodadas` says so when the season has started, no round is in
+  progress and the next one starts later. The days without a round are empty in the calendar, without a reason.
+- `GET /cups/:id/bracket` does not say that a coin flip decided a match: the screen says so when a finished match
+  has a winner and the same goals on both sides.
+- No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
+  `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
+  `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted

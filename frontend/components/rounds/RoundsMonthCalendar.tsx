@@ -14,7 +14,7 @@ export function RoundsMonthCalendar({
   selectedMonth,
   selectedRound,
 }: Readonly<{
-  currentRound: RoundSchedule;
+  currentRound?: RoundSchedule;
   onRoundSelect: (round: RoundSchedule) => void;
   roundsByKey: Map<string, RoundSchedule>;
   selectedMonth: Date;
@@ -39,7 +39,7 @@ export function RoundsMonthCalendar({
       <div className="grid grid-cols-7 border-t border-b border-[var(--rounds-divider)] bg-[var(--rounds-surface-muted)]">
         {weekdayLabels.map((weekdayLabel) => (
           <div
-            className="px-2 py-3 text-center text-[11px] font-black uppercase tracking-[0.16em] text-[var(--rounds-text-muted)] md:px-3"
+            className="px-2 py-3 text-center text-[11px] font-black uppercase tracking-[0.16em] max-md:px-0 max-md:tracking-normal text-[var(--rounds-text-muted)] md:px-3"
             key={weekdayLabel}
           >
             {weekdayLabel}

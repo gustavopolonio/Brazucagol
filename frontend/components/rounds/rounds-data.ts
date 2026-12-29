@@ -6,6 +6,7 @@ import {
   getBrasiliaDateParts,
   toBrasiliaRoundStart,
 } from "@/lib/brasiliaTime";
+import { competitionColors, type CompetitionColors } from "@/components/rounds/competition-colors";
 
 export type ClubDefinition = {
   name: string;
@@ -15,14 +16,17 @@ export type ClubDefinition = {
   imageUrl?: string;
 };
 
-export type CompetitionSchedule = {
+/** The clubs of the API have no short name. */
+export type RoundClub = Pick<ClubDefinition, "imageUrl" | "name"> & {
+  shortName?: string;
+};
+
+export type CompetitionSchedule = CompetitionColors & {
   id: string;
   name: string;
-  description: string;
+  /** Only in the mock data. */
+  description?: string;
   stageLabel: string;
-  accentStart: string;
-  accentEnd: string;
-  textColor: string;
 };
 
 export type MatchStatus = "scheduled" | "live" | "finished";
@@ -31,12 +35,13 @@ export type RoundMatch = {
   id: string;
   competition: CompetitionSchedule;
   kickoffAt: Date;
-  homeClub: ClubDefinition;
-  awayClub: ClubDefinition;
+  homeClub: RoundClub;
+  awayClub: RoundClub;
   homeScore: number;
   awayScore: number;
   status: MatchStatus;
-  minuteLabel: string;
+  /** Only in the mock data. */
+  minuteLabel?: string;
 };
 
 export type RoundSchedule = {
@@ -51,13 +56,10 @@ export type RoundSchedule = {
 
 type CompetitionId = "liga-brazucagol" | "copa-brazuca" | "copa-do-brasil";
 
-type CompetitionDefinition = {
+type CompetitionDefinition = CompetitionColors & {
   id: CompetitionId;
   name: string;
   description: string;
-  accentStart: string;
-  accentEnd: string;
-  textColor: string;
   clubs: ClubDefinition[];
   featuredMatchCount: number;
   getStageLabel: (appearanceNumber: number) => string;
@@ -134,9 +136,7 @@ const competitionDefinitions: CompetitionDefinition[] = [
     id: "liga-brazucagol",
     name: "Liga Brazucagol",
     description: "4 divisões · 20 clubes cada · 38 rodadas",
-    accentStart: "#d8ff68",
-    accentEnd: "#8fd61a",
-    textColor: "#1e3a03",
+    ...competitionColors.league,
     clubs: leagueClubs,
     featuredMatchCount: 5,
     getStageLabel: (appearanceNumber) => `Rodada ${((appearanceNumber - 1) % 38) + 1}`,
@@ -145,9 +145,7 @@ const competitionDefinitions: CompetitionDefinition[] = [
     id: "copa-brazuca",
     name: "Copa Brazuca",
     description: "80 clubes · até 11 jogadores por clube",
-    accentStart: "#6ee7f9",
-    accentEnd: "#2563eb",
-    textColor: "#eff6ff",
+    ...competitionColors.copaBrazuca,
     clubs: cupClubs,
     featuredMatchCount: 2,
     getStageLabel: (appearanceNumber) =>
@@ -157,9 +155,7 @@ const competitionDefinitions: CompetitionDefinition[] = [
     id: "copa-do-brasil",
     name: "Copa do Brasil",
     description: "80 clubes · todos os jogadores",
-    accentStart: "#ffd36b",
-    accentEnd: "#f97316",
-    textColor: "#522100",
+    ...competitionColors.copaDoBrasil,
     clubs: cupClubs,
     featuredMatchCount: 3,
     getStageLabel: (appearanceNumber) =>
