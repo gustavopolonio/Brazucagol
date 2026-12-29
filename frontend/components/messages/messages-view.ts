@@ -7,6 +7,11 @@ import { getImageUrl } from "../../lib/image-url.ts";
 import { getServerListFailure } from "../../lib/server-list.ts";
 import { formatLastMessageDate, formatLocalDateTime, formatLocalTime, getLocalDateValue } from "./message-dates.ts";
 
+export type MessageLink = {
+  href: string;
+  label: string;
+};
+
 export type MessageItemView = MessageItem & {
   /** Only in the real data: with it, the name of the author opens a private chat. */
   author?: ChatPlayer;
@@ -14,6 +19,8 @@ export type MessageItemView = MessageItem & {
   isRead?: boolean;
   /** Only in the notifications. */
   isUnread?: boolean;
+  /** Only in the notifications: the screen that shows more about it. */
+  link?: MessageLink | null;
 };
 
 export type MessageThreadView = MessageThread & {

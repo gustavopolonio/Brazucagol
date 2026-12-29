@@ -5,9 +5,11 @@ import { ImageUp, MessageCircle, PencilLine, Send, UserPen } from "lucide-react"
 import { Button } from "@/components/ui/Button";
 
 function AvatarEditMenu({
+  isPlayerEditable,
   onEditBackground,
   onEditPlayer,
 }: Readonly<{
+  isPlayerEditable: boolean;
   onEditBackground: () => void;
   onEditPlayer: () => void;
 }>) {
@@ -27,6 +29,7 @@ function AvatarEditMenu({
         <div className="overflow-hidden rounded-[18px] border border-(--homepage-panel-divider) bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] shadow-[0_1px_0_rgba(255,255,255,0.92)_inset,0_12px_28px_rgba(0,0,0,0.18)]">
           <Button
             className="flex w-full items-center gap-3 border-b border-(--homepage-panel-divider-soft) px-4 py-3 text-left font-black tracking-[0.12em] text-(--homepage-panel-text-strong) transition hover:bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(238,248,208,0.94)_100%)] hover:text-[var(--rounds-highlight-text)]"
+            disabled={!isPlayerEditable}
             onClick={onEditPlayer}
             radius="none"
             size="none"
@@ -99,11 +102,14 @@ function AvatarMessageMenu({
 }
 
 export function ProfileAvatarActionMenu({
+  isPlayerEditable,
   isViewingOwnProfile,
   onEditBackground,
   onEditPlayer,
   playerName,
 }: Readonly<{
+  /** False until the avatar is loaded, so that the default one is not saved over it. */
+  isPlayerEditable: boolean;
   isViewingOwnProfile: boolean;
   onEditBackground?: () => void;
   onEditPlayer?: () => void;
@@ -112,6 +118,7 @@ export function ProfileAvatarActionMenu({
   if (isViewingOwnProfile) {
     return (
       <AvatarEditMenu
+        isPlayerEditable={isPlayerEditable}
         onEditBackground={onEditBackground ?? (() => undefined)}
         onEditPlayer={onEditPlayer ?? (() => undefined)}
       />

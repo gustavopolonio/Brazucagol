@@ -22,6 +22,16 @@ a real deploy, because without it nobody is asked to log in.
 With it, every screen inside `GameLayout` asks for a login, and for a player. The backend must run with this
 app's exact origin in `CLIENT_URL`, and both must be on the same site (the session cookie is `SameSite=Lax`).
 
+## Login
+
+The API only has the login with Google (`backend/src/lib/auth.ts`), and the first one creates the account. So there
+is one screen for both, without a password. `components/session/SessionGuard.tsx` shows it in the address that the
+user opened, and Google comes back to that same address, with its query and hash. `/entrar` is the same screen in an
+address of its own: it goes to the home when the user has a player, and it is where to see the screen with mock data.
+
+A login that fails in Google comes back with `?error=<code>`. `lib/google-login.ts` has the text of each known code,
+and the code is taken out of the address. A user without a player sees "Crie seu jogador" (#181).
+
 ## Session, API and socket
 
 - `lib/api-client.ts`: `apiClient.get("/path")` and so on. It sends the session cookie and throws `ApiError`.
@@ -44,6 +54,11 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
+  header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
+  edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
+  opens again with it after a login. Every option, color and default of `components/avatar3d` is also in
+  `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
@@ -74,6 +89,11 @@ Without PR #55 a player that the server took out of play only comes back with a 
 
 ### Known gaps
 
+- There is no login with email and password: the backend does not have `emailAndPassword` in its Better Auth
+  configuration, so there is no form, no password rules and no "forgot my password".
+- When the attempt of login expired (10 minutes), was already used or belongs to another browser, Better Auth cannot
+  come back to the app: it shows its own error page, in English, in the address of the API. The backend needs
+  `onAPIError.errorURL` for that.
 - The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
   say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
   result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
@@ -82,8 +102,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   season, the round and the clock of the top bar, and the color of the shirt next to the name, are still mock (#120).
 - `/perfil` hides what `GET /players/me` does not have: position in the ranking, first match, round and hour goals,
   conversion ("Aproveitamento"), trophies, history of rankings and of transfers, and representative. The totals of the
-  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. The avatar is still the one of
-  this browser, not the one of the server. Only the own profile exists.
+  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. Only the own profile exists.
+- The background of the avatar, chosen in "Editar fundo", is still kept only until the page is reloaded: the 3D
+  avatar of the API does not have it. The options that cost coins are not charged yet, and the API accepts them from
+  everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
@@ -108,8 +130,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
   because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
 - The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
   `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
-- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The list of
-  notifications (#150) must link its `achievement_unlocked` ones to `/conquistas`.
+- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The others find it
+  in the list of notifications, which also links to `/conquistas`.
 - `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
   of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
   two clubs of each match, and this screen does not use it.

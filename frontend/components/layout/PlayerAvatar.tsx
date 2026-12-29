@@ -9,10 +9,11 @@ export function PlayerAvatar({
   playerName: string;
 }>) {
   const avatar3dConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
+  const isLoaded = usePlayerAvatar3dStore((state) => state.isLoaded);
 
   return (
     <div aria-label={playerName} role="img" className="h-[42px] w-[42px] shrink-0 overflow-hidden rounded-full border border-white/90 bg-[linear-gradient(180deg,var(--homepage-avatar-skin-start)_0%,var(--homepage-avatar-skin-end)_100%)] shadow-[0_2px_4px_var(--homepage-avatar-shadow)]">
-      <Avatar3dViewer className="h-full w-full" config={avatar3dConfig} variant="face" />
+      {isLoaded ? <Avatar3dViewer className="h-full w-full" config={avatar3dConfig} variant="face" /> : null}
     </div>
   );
 }
