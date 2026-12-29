@@ -1,4 +1,4 @@
-"""Animates the penalty (three kicks and the goalkeeper) on the skeleton of the avatar and exports only the skeleton and the clips.
+"""Animates the penalty (three kicks with each foot and the goalkeeper) on the skeleton of the avatar and exports only the skeleton and the clips.
 
     blender -b frontend/avatar-source/avatar.blend --python-exit-code 1 --python frontend/avatar-source/build_penalty_animations.py
 
@@ -250,7 +250,8 @@ class Foot:
 
 
 # ---------------------------------------------------------------------- kicks
-# The kicker starts at the mark, looking straight at the goal. The ball is ahead of him and to his right.
+# The kicker starts at the mark, looking straight at the goal. The ball is ahead of him and to his right. All of this is written for the
+# right foot: the left-footed clips are its mirror, at the end of this file.
 BALL_PLACE = Vector((-0.52, -2.60, BALL_RADIUS))
 CONTACT_SECONDS = 1.20
 KICK_SECONDS = 2.20
@@ -441,7 +442,7 @@ def kick_maker(direction):
 
 def exported_place(place):
     """A place of Blender in the axes of the GLB."""
-    return [round(value, 4) for value in (place[0], place[2], -place[1])]
+    return [round(value, 4) + 0.0 for value in (place[0], place[2], -place[1])]  # + 0.0: no -0.0 in the file
 
 
 # name -> seconds, pose_at (seconds -> pose) and what the frontend has to know about it (extras of the clip in the GLB)
@@ -579,8 +580,14 @@ def mirrored(pose_at):
             if name.endswith("_offset"):
                 result[other_name] = other_side(value)
                 continue
-            rotation = value[1] if value[0] == "whole" else aimed_rotation(name, *value[1:]).to_quaternion()
-            result[other_name] = ("whole", Quaternion((rotation.w, rotation.x, -rotation.y, -rotation.z)))
+            if name.endswith("_size"):
+                result[other_name] = value
+                continue
+            if value[0] == "turn":
+                result[other_name] = ("turn", value[1], -value[2], -value[3])
+                continue
+            rotation = aimed_rotation(name, *value[1:]).to_quaternion() if value[0] == "aim" else value[1]
+            result[other_name] = ("bend" if value[0] == "bend" else "whole", Quaternion((rotation.w, rotation.x, -rotation.y, -rotation.z)))
         return result
     return mirrored_pose_at
 
@@ -771,16 +778,20 @@ DESPAIR = going_on(last_values(DIVE), DESPAIR_SECONDS, {
 WATCH_SECONDS = BREATH_SECONDS
 
 
-def watching(seconds):
-    pose = standing_proud("fat", seconds, look=lambda moment: 0.0)
-    hips_ground = BALL_PLACE.xy + KICK_END
-    breath = pose["hips_offset"][2] - STANDING_KICKER["hips_offset"][2]
-    pose["hips_offset"] = Vector((*hips_ground, breath - STANDING_DROP))
-    hips_place = pose["hips_offset"] + Vector((0, 0, HIP_Z))
-    for side_name in SIDES:
-        foot_rotation = heading_matrix(standing_foot(side_name, hips_ground)[1])
-        leg_pose(pose, side_name, hips_place + HIP_JOINTS[side_name], standing_foot(side_name, hips_ground)[0], knee_direction(side_name, Matrix.Identity(3), foot_rotation), foot_rotation)
-    return pose
+def breathing_at(hips_ground):
+    """A function of the seconds with the pose in which every kick starts and ends, breathing at a place of the grass."""
+
+    def pose_at(seconds):
+        pose = standing_proud("fat", seconds, look=lambda moment: 0.0)
+        breath = pose["hips_offset"][2] - STANDING_KICKER["hips_offset"][2]
+        pose["hips_offset"] = Vector((*hips_ground, breath - STANDING_DROP))
+        hips_place = pose["hips_offset"] + Vector((0, 0, HIP_Z))
+        for side_name in SIDES:
+            foot_rotation = heading_matrix(standing_foot(side_name, hips_ground)[1])
+            leg_pose(pose, side_name, hips_place + HIP_JOINTS[side_name], standing_foot(side_name, hips_ground)[0], knee_direction(side_name, Matrix.Identity(3), foot_rotation), foot_rotation)
+        return pose
+
+    return pose_at
 
 
 def add_clip(name, seconds, pose_at, **extras):
@@ -795,7 +806,7 @@ def add_both_sides(name, seconds, pose_at, ball_place=None, **extras):
         add_clip(name.format(side_name), seconds, pose_at if side == 1 else mirrored(pose_at), **extras)
 
 
-add_clip("kicker_watch", WATCH_SECONDS, watching)
+add_clip("kicker_watch", WATCH_SECONDS, breathing_at(BALL_PLACE.xy + KICK_END))
 add_clip("keeper_wait", WAIT_SECONDS, waiting)
 add_both_sides("keeper_dive_{}", DIVE_SECONDS, dive_right, SAVE_POINT, ballTouchSeconds=TOUCH_SECONDS, **HELD_BALL)
 add_clip("keeper_jump_center", CATCH_SECONDS, keeper_maker(CATCH, CATCH_FEET, lift=0.15), ballTouchSeconds=TOUCH_SECONDS, ballTouchPlace=exported_place(CATCH_POINT), **HELD_BALL)
@@ -914,6 +925,37 @@ for build, girth in LEG_GIRTHS.items():
         clip = PENALTY_CLIPS[name]
         boot_contact = nearest_of_boot(KICKS[name.rsplit("_", 1)[1]]["strike"][0]) if "ballContactSeconds" in clip["extras"] else None
         add_clip(f"{name}_{build}", clip["seconds"], fitted_clip(clip["pose_at"], girth, boot_contact), **clip["extras"])
+
+# ----------------------------------------------------------------- left-footed
+# The mirror of the clips above, with the ball at the same place: a left-footed kicker comes from the right of the ball. The names tell
+# where the ball goes, so each kick is the mirror of the one to the other side: to his left he pushes it with the inside of the foot,
+# and to his right he kicks across the body.
+MIRRORED_DIRECTIONS = {"left": "right", "center": "center", "right": "left"}
+LEFT_FOOTED_START = Vector((2 * BALL_PLACE.x, 0, 0))  # the group of the kicker does not move, so the clips start this far from it
+
+
+def left_footed(pose_at):
+    """The mirror of a movement of the right-footed kicker, at the other side of the ball."""
+    mirrored_pose_at = mirrored(pose_at)
+
+    def pose_beside_ball(seconds):
+        pose = mirrored_pose_at(seconds)
+        pose["hips_offset"] = LEFT_FOOTED_START + Vector(pose["hips_offset"])
+        return pose
+
+    return pose_beside_ball
+
+
+# idle stands at the start of the right-footed kicker. This is what he does at the other start until he kicks.
+right_footed_wait = breathing_at((0.0, 0.0))
+for build, girth in {"medium": None, **LEG_GIRTHS}.items():
+    ending = "" if girth is None else f"_{build}"
+    for direction, mirrored_direction in MIRRORED_DIRECTIONS.items():
+        clip = PENALTY_CLIPS[f"penalty_kick_{mirrored_direction}{ending}"]
+        add_clip(f"penalty_kick_left_footed_{direction}{ending}", clip["seconds"], left_footed(clip["pose_at"]), **{
+            **clip["extras"], "startPlace": exported_place(LEFT_FOOTED_START), "endPlace": exported_place((BALL_PLACE.x - KICK_END.x, BALL_PLACE.y + KICK_END.y, 0))})
+    add_clip(f"kicker_idle_left_footed{ending}", WATCH_SECONDS, left_footed(fitted_clip(right_footed_wait, girth) if girth else right_footed_wait))
+    add_clip(f"kicker_watch_left_footed{ending}", WATCH_SECONDS, left_footed(PENALTY_CLIPS[f"kicker_watch{ending}"]["pose_at"]))
 
 # --------------------------------------------------------------------- export
 

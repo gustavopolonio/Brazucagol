@@ -4,11 +4,12 @@
 
 It opens public/avatar/avatar.glb, public/penalty/penalty-scene.glb and public/penalty/penalty-animations.glb, puts every clip on the
 character that plays it, and looks at all of its 60 poses per second:
-  - the kicker in the three builds, wearing everything there is at the same time (both shirts, all boots, socks, beards and hairs);
+  - the kicker in the three builds and with each foot, wearing everything there is at the same time (both shirts, all boots, socks,
+    beards and hairs);
   - the goalkeeper, who has only one body.
 A clearance is the smallest distance from the vertices of one part to the surface of the other. It is negative when the part is inside.
 The tables are Markdown: "Results" in README-penalty-animations.md is a copy of them, and the numbers of its text come from there.
-Nothing is written to disk. It takes about four minutes.
+Nothing is written to disk. It takes about eight minutes.
 """
 import json
 import math
@@ -34,19 +35,27 @@ SIDES = ("left", "right")
 OTHER_SIDE = {"left": "right", "right": "left"}
 # Each build has its own version of the clips of the kicker.
 CLIP_ENDINGS = {"lean": "_lean", "medium": "", "fat": "_fat"}
-KICKS = ("penalty_kick_left", "penalty_kick_center", "penalty_kick_right")
-KICKER_CLIPS = (*KICKS, "kicker_watch")
+RIGHT_FOOTED_KICKS = ("penalty_kick_left", "penalty_kick_center", "penalty_kick_right")
+# Each one with the right-footed kick it is the mirror of.
+LEFT_FOOTED_KICKS = {"penalty_kick_left_footed_left": "penalty_kick_right", "penalty_kick_left_footed_center": "penalty_kick_center", "penalty_kick_left_footed_right": "penalty_kick_left"}
+KICKS = (*RIGHT_FOOTED_KICKS, *LEFT_FOOTED_KICKS)
+KICKING_FOOT = {**{kick: "right" for kick in RIGHT_FOOTED_KICKS}, **{kick: "left" for kick in LEFT_FOOTED_KICKS}}
+CLIP_BEFORE_KICK = {"right": "idle", "left": "kicker_idle_left_footed"}  # idle is in avatar.glb
+CLIP_AFTER_KICK = {"right": "kicker_watch", "left": "kicker_watch_left_footed"}
+KICKER_CLIPS = (*RIGHT_FOOTED_KICKS, "kicker_watch", "kicker_idle_left_footed", *LEFT_FOOTED_KICKS, "kicker_watch_left_footed")
 SAVES = ("keeper_dive_left", "keeper_dive_right", "keeper_jump_center")
 KEEPER_CLIPS = (*SAVES, "keeper_wait", "keeper_save_pose", "keeper_save_pose_left", "keeper_save_pose_right",
                 "keeper_beaten", "keeper_beaten_left", "keeper_beaten_right")
 # Seconds in which a foot stands on the grass or rolls over its toes (moments of README-penalty-animations.md).
 ALWAYS = ((0.0, 9.0),)
-KICK_STANDS = {"left": ((0.0, 0.26), (0.56, 0.73), (1.05, 1.69), (2.0, 2.2)), "right": ((0.0, 0.10), (0.33, 0.50), (0.80, 0.96), (1.70, 2.2))}
+STANDS_ALWAYS = {side: ALWAYS for side in SIDES}
+OTHER_FOOT_STANDS, KICKING_FOOT_STANDS = ((0.0, 0.26), (0.56, 0.73), (1.05, 1.69), (2.0, 2.2)), ((0.0, 0.10), (0.33, 0.50), (0.80, 0.96), (1.70, 2.2))
 FIRST_FOOT, SECOND_FOOT = ((0.0, 0.06), (0.20, 0.38)), ((0.0, 0.23),)
 CLIP_STANDS = {
-    **{kick: KICK_STANDS for kick in KICKS}, "kicker_watch": {"left": ALWAYS, "right": ALWAYS}, "keeper_wait": {"left": ALWAYS, "right": ALWAYS},
+    **{kick: {foot: KICKING_FOOT_STANDS, OTHER_SIDE[foot]: OTHER_FOOT_STANDS} for kick, foot in KICKING_FOOT.items()},
+    "kicker_watch": STANDS_ALWAYS, "kicker_watch_left_footed": STANDS_ALWAYS, "kicker_idle_left_footed": STANDS_ALWAYS, "keeper_wait": STANDS_ALWAYS,
     "keeper_dive_right": {"left": FIRST_FOOT, "right": SECOND_FOOT}, "keeper_dive_left": {"left": SECOND_FOOT, "right": FIRST_FOOT},
-    "keeper_jump_center": {side: ((0.0, 0.38), (0.78, 1.4)) for side in SIDES}, "keeper_save_pose": {"left": ALWAYS, "right": ALWAYS},
+    "keeper_jump_center": {side: ((0.0, 0.38), (0.78, 1.4)) for side in SIDES}, "keeper_save_pose": STANDS_ALWAYS,
 }
 
 # ---- how it measures, in millimeters
@@ -64,6 +73,9 @@ KICKER_CLEARANCES = (  # title, what is measured, limits
 FEET = (("toes drift", "drift of the toes", (0, 1)), ("heel drifts", "drift of the heel", (0, 1.5)),
         ("sole, lowest", "sole, lowest", (0, math.inf)), ("standing, highest", "standing sole, highest", (0, 3)))
 CONTACT = (("boot to ball", "boot, ball", (-3, 9)), ("one frame before", "boot before the contact, ball", (20, math.inf)), ("standing boot to ball", "standing boot, ball", (20, math.inf)))
+JOINS = (("hips, after idle", "hips, after idle", (0, 15)), ("feet, after idle", "feet, after idle", (0, 15)), ("hips off the start", "hips, start", (0, 1)),
+         ("hips, before watching", "hips, before watching", (0, 3)), ("feet, before watching", "feet, before watching", (0, 3)), ("hips off `endPlace`", "hips, endPlace", (0, 1)),
+         ("off the mirrored kick", "bones, mirrored kick", (0, 0.5)))
 # These touch the shirt in idle too: how much deeper than there they may be.
 LIKE_IDLE = (("sleeve", "sleeve, shirt", 1), ("long hair", "hair_long, shirt", 4), ("dreads", "hair_dreads, shirt", 1), ("braids", "hair_braids, shirt", 1),
              ("full beard", "beard_full, shirt", 1), ("goatee", "beard_goatee, shirt", 1), ("other hair", "other hair, shirt", 1))
@@ -230,6 +242,10 @@ class Character:
     def bone_matrix(self, bone_name):
         return numpy.array(self.armature.matrix_world @ self.armature.pose.bones[bone_name].matrix)
 
+    def bone_places(self):
+        """Bone name -> where it starts."""
+        return {bone.name: self.bone_matrix(bone.name)[:3, 3] for bone in self.armature.pose.bones}
+
 
 # ---- measuring
 
@@ -287,6 +303,20 @@ def is_hand(side):
 
 def on_side(side):
     return lambda bone_name: bone_name.endswith(side)
+
+
+def farthest(places, other_places, bone_names):
+    """Millimeters between two poses, of the bone that is farthest."""
+    return max(numpy.linalg.norm(places[name] - other_places[name]) for name in bone_names) * 1000
+
+
+def mirrored_places(places, middle):
+    """The places of the bones of the mirrored pose. middle: the x of the mirror."""
+    def other_name(name):
+        side = name.rsplit("_", 1)[-1]
+        return name.removesuffix(side) + OTHER_SIDE[side] if side in SIDES else name
+
+    return {other_name(name): numpy.array((2 * middle - place[0], *place[1:])) for name, place in places.items()}
 
 
 class Extremes:
@@ -355,10 +385,11 @@ def check_kicker(kicker, shape_keys, bone_sizes, details):
     hairs = [surface for surface in kicker.surfaces("Hair*", "BeardFull", "Goatee") if not surface.mesh_object.name.startswith(("HairFade", "HairCap"))]
     kicker.keep_only([*torso, *shorts, *head, *hairs, *(surface for group in (arms, hands, sleeves, legs, boots, soles) for side in SIDES for surface in group[side])])
     results, landings = {}, {}
+    movements = {}  # (clip, build) -> the places of the bones in all of its poses
 
-    def look_at_contact(extremes, extras, seconds):
-        for style in sorted({boot.style for boot in boots["right"]}):
-            gap = ball_gap(kicker, [boot for boot in boots["right"] if boot.style == style], blender_place(extras["ballPlace"]))
+    def look_at_contact(extremes, extras, seconds, kicking_foot):
+        for style in sorted({boot.style for boot in boots[kicking_foot]}):
+            gap = ball_gap(kicker, [boot for boot in boots[kicking_foot] if boot.style == style], blender_place(extras["ballPlace"]))
             extremes.note("boot, ball", gap, seconds)
             extremes.note("farthest boot, ball", gap, seconds, max)
 
@@ -367,12 +398,30 @@ def check_kicker(kicker, shape_keys, bone_sizes, details):
             name = f"{hair.style}, shirt"
             extremes.note(name if any(name == measured_name for _, measured_name, _ in LIKE_IDLE) else "other hair, shirt", clearance(kicker, [hair], torso), seconds)
 
+    def look_at_joins(build):
+        """How far he jumps where one clip follows another, and whether a left-footed kick still is the mirror of the right-footed one."""
+        for clip_name, foot in KICKING_FOOT.items():
+            extremes, extras, places = results[clip_name, build], details[clip_name + CLIP_ENDINGS[build]], movements[clip_name, build]
+            last_second = (len(places) - 1) / FRAMES_PER_SECOND
+            for when, seconds, place_name, own, other in (("after idle", 0.0, "start", places[0], movements[CLIP_BEFORE_KICK[foot], build][0]),
+                                                          ("before watching", last_second, "endPlace", places[-1], movements[CLIP_AFTER_KICK[foot], build][0])):
+                extremes.note(f"hips, {when}", farthest(own, other, ("hips",)), seconds, max)
+                extremes.note(f"feet, {when}", farthest(own, other, ("foot_left", "foot_right")), seconds, max)
+                place = blender_place(extras["endPlace"] if place_name == "endPlace" else extras.get("startPlace", (0, 0, 0)))
+                extremes.note(f"hips, {place_name}", numpy.linalg.norm((own["hips"] - place)[:2]) * 1000, seconds, max)
+            if clip_name in LEFT_FOOTED_KICKS:
+                middle = blender_place(extras["ballPlace"])[0]
+                for frame, (own, right_footed) in enumerate(zip(places, movements[LEFT_FOOTED_KICKS[clip_name], build], strict=True)):
+                    extremes.note("bones, mirrored kick", farthest(own, mirrored_places(right_footed, middle), own), frame / FRAMES_PER_SECOND, max)
+
     for build in CLIP_ENDINGS:
         kicker.set_build(shape_keys[build], bone_sizes[build])
         idle = Extremes()
-        idle_frames = kicker.play({"lean": "idle_lean", "medium": "idle", "fat": "idle_fat"}[build])
+        idle_frames = kicker.play("idle" + CLIP_ENDINGS[build])
         for frame in range(0, idle_frames + 1, 30):
             kicker.go_to(frame)
+            if frame == 0:
+                movements["idle", build] = [kicker.bone_places()]
             look_at_hair(idle, frame / FRAMES_PER_SECOND)
             for side in SIDES:
                 idle.note("sleeve, shirt", clearance(kicker, upper_sleeves[side], torso), frame / FRAMES_PER_SECOND)
@@ -380,8 +429,10 @@ def check_kicker(kicker, shape_keys, bone_sizes, details):
         for clip_name in KICKER_CLIPS:
             extremes, clip_soles = Extremes(), Soles(kicker, soles, CLIP_STANDS[clip_name])
             extras = details[clip_name + CLIP_ENDINGS[build]]
+            kicking_foot, movements[clip_name, build] = KICKING_FOOT.get(clip_name), []
             for frame in range(kicker.play(clip_name + CLIP_ENDINGS[build]) + 1):
                 kicker.go_to(frame)
+                movements[clip_name, build].append(kicker.bone_places())
                 seconds = frame / FRAMES_PER_SECOND
                 for side, other_side in OTHER_SIDE.items():
                     for name, parts, obstacles in (
@@ -392,25 +443,26 @@ def check_kicker(kicker, shape_keys, bone_sizes, details):
                         extremes.note(name, clearance(kicker, parts, obstacles), seconds)
                 clip_soles.look(extremes, seconds)
                 look_at_hair(extremes, seconds)
-                if clip_name in KICKS:
+                if kicking_foot:
                     ball = blender_place(extras["ballPlace"])
                     is_contact = frame == round(extras["ballContactSeconds"] * FRAMES_PER_SECOND)
                     if seconds <= extras["ballContactSeconds"]:
-                        extremes.note("standing boot, ball", ball_gap(kicker, boots["left"], ball), seconds)
+                        extremes.note("standing boot, ball", ball_gap(kicker, boots[OTHER_SIDE[kicking_foot]], ball), seconds)
                     if is_contact:
-                        look_at_contact(extremes, extras, seconds)
+                        look_at_contact(extremes, extras, seconds, kicking_foot)
                     elif seconds < extras["ballContactSeconds"]:
-                        extremes.note("boot before the contact, ball", ball_gap(kicker, boots["right"], ball), seconds)
+                        extremes.note("boot before the contact, ball", ball_gap(kicker, boots[kicking_foot], ball), seconds)
             results[clip_name, build], landings[clip_name, build] = extremes, clip_soles.landings
+        look_at_joins(build)
         # what would happen without the versions of each build
         results["clips of medium", build] = extremes = Extremes()
-        for clip_name in KICKS:
+        for clip_name in RIGHT_FOOTED_KICKS:
             clip_soles, extras = Soles(kicker, soles, CLIP_STANDS[clip_name]), details[clip_name]
             for frame in range(kicker.play(clip_name) + 1):
                 kicker.go_to(frame)
                 clip_soles.look(extremes, frame / FRAMES_PER_SECOND)
                 if frame == round(extras["ballContactSeconds"] * FRAMES_PER_SECOND):
-                    look_at_contact(extremes, extras, frame / FRAMES_PER_SECOND)
+                    look_at_contact(extremes, extras, frame / FRAMES_PER_SECOND, KICKING_FOOT[clip_name])
     return results, landings
 
 
@@ -584,6 +636,7 @@ def main():
             cells.append(text)
         rows.append([*first_cells, *cells])
     report.table("Kicker: how deep it is in the shirt, and in brackets the same in idle (mm)", ["Clip", "Build", *(title for title, _, _ in LIKE_IDLE)], rows)
+    report.measured_table("Kicker: how far he jumps from clip to clip, and how far he is from where he has to be (mm)", ["Clip", "Build"], JOINS, [kick for kick in kicks if kick[1] in KICKS])
 
     saves = [([f"`{clip_name}`"], clip_name, extremes) for clip_name, extremes in keeper_results.items()]
     report.measured_table("Goalkeeper: smallest clearances (mm)", ["Clip"], KEEPER_CLEARANCES, saves)
@@ -597,7 +650,7 @@ def main():
     report.failures += [f"{clip_name}: the gloves reach the post" for clip_name, extremes in keeper_results.items() if extremes.values["gloves, sideways"][0] >= post]
 
     without_versions = [(build, kicker_results["clips of medium", build].values) for build in CLIP_ENDINGS if CLIP_ENDINGS[build]]
-    report.table("The kicks of the medium build played by the others (mm): why they have their own", ["Build", *(title for title, _, _ in FEET), "boot to ball", "farthest boot to ball"], [
+    report.table("The right-footed kicks of the medium build played by the others (mm): why they have their own", ["Build", *(title for title, _, _ in FEET), "boot to ball", "farthest boot to ball"], [
         [build, *(f"{values[name][0]:.1f}" for name in (*(name for _, name, _ in FEET), "boot, ball", "farthest boot, ball"))] for build, values in without_versions])
 
     report.table("Known issues: the worst value of today and the limit it has instead of the general one", ["Clip", "What", "Value", "Second", "Limit"], [
