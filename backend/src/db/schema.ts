@@ -344,6 +344,7 @@ export const clubs = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: varchar("name", { length: 100 }).notNull(),
     stadium: varchar("stadium", { length: 100 }),
+    city: varchar("city", { length: 100 }),
     region: varchar("region", { length: 100 }),
     logoUrl: varchar("logo_url", { length: 255 }),
     coins: integer("coins").default(0).notNull(),
