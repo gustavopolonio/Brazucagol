@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { KickActionId } from "./penaltyKickTypes";
 import { startPenaltyResultDeadline, type PenaltyResultDeadline } from "./penaltyResultDeadline";
 import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, LONGEST_FRAME_SECONDS, type KickMoments, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
 import type { RequestPenaltyResult } from "./usePenaltyResult";
 
 /** Runs the sequence with its own clock, so it also ends when the 3D scene cannot be drawn. */
-export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinished: () => void) {
+export function usePenaltySequence(actionId: KickActionId, requestResult: RequestPenaltyResult, onFinished: () => void) {
   // The scene reads the time from the ref at every frame; the state only changes with the phase.
-  const sequenceRef = useRef<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
-  const [sequence, setSequence] = useState<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
+  const [sequence, setSequence] = useState<PenaltySequence>(() => ({ ...INITIAL_PENALTY_SEQUENCE, actionId }));
+  const sequenceRef = useRef<PenaltySequence>(sequence);
   const isMountedRef = useRef(false);
   const deadlineRef = useRef<PenaltyResultDeadline | null>(null);
 
@@ -49,7 +50,7 @@ export function usePenaltySequence(requestResult: RequestPenaltyResult, onFinish
     const deadline = startPenaltyResultDeadline(() => sendEvent({ type: "resultTimedOut" }));
     deadlineRef.current = deadline;
     try {
-      const { outcome } = await requestResult();
+      const { outcome } = await requestResult(sequenceRef.current.actionId);
       if (isMountedRef.current) sendEvent({ type: "resultReceived", outcome });
     } catch {
       if (isMountedRef.current) sendEvent({ type: "resultFailed" });

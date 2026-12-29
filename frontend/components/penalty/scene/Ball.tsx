@@ -8,7 +8,7 @@ import { Avatar3dGroundShadow } from "@/components/avatar3d/Avatar3dStudio";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import { getBallState } from "../ballMotion";
-import { SHADOW_HEIGHT } from "../penaltyField";
+import { SHADOW_HEIGHT, type FieldPoint } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import type { HeldBall } from "./characterPose";
@@ -19,17 +19,18 @@ const SHADOW_SCALE = 0.42;
 type BallProps = {
   sequenceRef: RefObject<PenaltySequence>;
   heldBallRef: RefObject<HeldBall>;
+  ballSpot: FieldPoint;
   quality: Avatar3dQuality;
 };
 
-export function Ball({ sequenceRef, heldBallRef, quality }: Readonly<BallProps>) {
+export function Ball({ sequenceRef, heldBallRef, ballSpot, quality }: Readonly<BallProps>) {
   const ball = usePenaltyPart("ball", quality);
   const ballRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Group>(null);
 
   useFrame(() => {
     if (!ballRef.current) return;
-    const { position, rotation, isHeld } = getBallState(sequenceRef.current);
+    const { position, rotation, isHeld } = getBallState(sequenceRef.current, ballSpot);
     if (isHeld) {
       ballRef.current.position.copy(heldBallRef.current.position);
       ballRef.current.quaternion.copy(heldBallRef.current.rotation);

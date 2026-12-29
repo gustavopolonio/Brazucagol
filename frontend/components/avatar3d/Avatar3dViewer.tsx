@@ -73,8 +73,8 @@ export function Avatar3dViewer({
 }: Avatar3dViewerProps) {
   const quality = useAvatar3dQualityStore((state) => state.quality);
   const lowerQuality = useAvatar3dQualityStore((state) => state.lowerQuality);
-  // The penalty covers the whole screen: the GPU is all for it.
-  const isCovered = usePenaltySceneStore((state) => state.isOpen);
+  // The scene of the kicks covers the whole screen: the GPU is all for it.
+  const isCovered = usePenaltySceneStore((state) => state.openActionId !== null);
   const [isTooSlowForSharpZoom, setIsTooSlowForSharpZoom] = useState(false);
   const [headOffsetRef] = useState(() => ({ current: new Vector3() }));
   const { elementRef, isOnScreen } = useIsOnScreen();
