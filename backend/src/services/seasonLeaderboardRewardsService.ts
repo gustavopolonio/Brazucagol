@@ -2,9 +2,10 @@ import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildSeasonLeaderboardKey } from "@/redis/keys/leaderboard";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonLeaderboardReward = {
   vipDurationSeconds: number;
@@ -158,6 +159,17 @@ export async function processSeasonLeaderboardRewards(
   }
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "season_leaderboard",
+      periodKey: seasonId,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[leaderboard_reward] already paid seasonId=${seasonId}`);
+      return [];
+    }
+
     const rewardVipItemByPlacement = new Map<number, string>();
 
     for (const [placementKey, reward] of Object.entries(SEASON_LEADERBOARD_REWARDS)) {
@@ -215,9 +227,9 @@ export async function processSeasonLeaderboardRewards(
     });
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -228,8 +240,8 @@ export async function processSeasonLeaderboardRewards(
           placement: rewardedPlayer.placement,
           goals: rewardedPlayer.goals,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -242,7 +254,7 @@ export async function processSeasonLeaderboardRewards(
           vipDurationSeconds: rewardedPlayer.vipDurationSeconds,
           vipQuantity: rewardedPlayer.vipQuantity,
         },
-      }),
+      },
     ])
   );
 
