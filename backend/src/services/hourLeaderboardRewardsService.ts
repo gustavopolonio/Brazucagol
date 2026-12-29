@@ -1,9 +1,10 @@
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 import { buildHourlyLeaderboardKey } from "@/redis/keys/leaderboard";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 
 type HourLeaderboardReward = {
@@ -122,6 +123,17 @@ export async function processHourLeaderboardRewards(
   }
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "hour",
+      periodKey: hourKey,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[leaderboard_reward] already paid hourKey=${hourKey}`);
+      return [];
+    }
+
     const rewardVipItemByPlacement = new Map<1 | 2 | 3, string>();
 
     for (const placement of [1, 2, 3] as const) {
@@ -178,9 +190,9 @@ export async function processHourLeaderboardRewards(
     });
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -191,8 +203,8 @@ export async function processHourLeaderboardRewards(
           placement: rewardedPlayer.placement,
           goals: rewardedPlayer.goals,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -204,7 +216,7 @@ export async function processHourLeaderboardRewards(
           coinReward: rewardedPlayer.coinReward,
           vipDurationSeconds: rewardedPlayer.vipDurationSeconds,
         },
-      }),
+      },
     ])
   );
 
