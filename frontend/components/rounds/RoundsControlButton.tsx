@@ -11,12 +11,13 @@ export function RoundsControlButton({
   icon: ReactNode;
   iconPosition?: "start" | "end";
   label: string;
-  onClick: () => void;
+  /** The button is disabled without it. */
+  onClick?: () => void;
 }>) {
   return (
-    <RoundsSecondaryButton className="space-x-1" onClick={onClick}>
+    <RoundsSecondaryButton className="space-x-1" disabled={!onClick} onClick={onClick}>
       {iconPosition === "start" ? icon : null}
-      <span>{label}</span>
+      <span className="max-sm:sr-only">{label}</span>
       {iconPosition === "end" ? icon : null}
     </RoundsSecondaryButton>
   );

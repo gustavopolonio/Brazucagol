@@ -1,4 +1,4 @@
-import { BRASILIA_TIME_ZONE, brasiliaTimeLabel, formatBrasiliaTime } from "@/lib/brasiliaTime";
+import { BRASILIA_TIME_ZONE, brasiliaTimeLabel, formatBrasiliaTime } from "../../lib/brasiliaTime.ts";
 
 export function formatMonthTitle(referenceDate: Date) {
   const formattedMonthTitle = referenceDate.toLocaleDateString("pt-BR", {

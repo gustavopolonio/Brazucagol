@@ -75,6 +75,18 @@ Without PR #55 a player that the server took out of play only comes back with a 
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
+- `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
+  of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
+  two clubs of each match, and this screen does not use it.
+- `/rodadas` shows the league of one division at a time, because `GET /leagues/:id/matches` answers with one, and
+  only the first league of the season (the backend creates one). It lists up to 100 seasons.
+- The API does not say that a season is paused. `/rodadas` says so when the season has started, no round is in
+  progress and the next one starts later. The days without a round are empty in the calendar, without a reason.
+- `GET /cups/:id/bracket` does not say that a coin flip decided a match: the screen says so when a finished match
+  has a winner and the same goals on both sides.
+- No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
+  `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
+  `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
   in the mock data, because no endpoint has them.
 - The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
