@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { LoginPrompt } from "@/components/session/LoginPrompt";
@@ -10,7 +11,20 @@ import { Button } from "@/components/ui/Button";
 
 /** Shows the game only to a logged in user with a player (or to everyone, with mock data). */
 export function SessionGuard({ children }: Readonly<{ children: ReactNode }>) {
-  const { reloadSession, status } = usePlayerSession();
+  const { isAdmin, reloadSession, status } = usePlayerSession();
+
+  // The API does not let an admin create a player.
+  if (isAdmin && status === "withoutPlayer") {
+    return (
+      <SessionPanel title="Administração">
+        <p>Esta conta é de administrador e não entra em campo.</p>
+        <Link className="text-[var(--homepage-highlight-label)] underline" href="/admin">
+          Abrir a administração
+        </Link>
+        <LogoutButton label="Sair" />
+      </SessionPanel>
+    );
+  }
 
   switch (status) {
   case "mock":
