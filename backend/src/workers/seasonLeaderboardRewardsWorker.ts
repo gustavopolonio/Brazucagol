@@ -1,6 +1,7 @@
 import { type SeasonRecordType } from "@/db/schema";
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
+import { describeErrorForLog } from "@/lib/errorLogging";
 import { buildCupPrizesProcessedKey, buildLeaguePrizesProcessedKey } from "@/redis/keys/clubPrize";
 import {
   buildSeasonLeaderboardRewardProcessedKey,
@@ -46,8 +47,11 @@ export async function runSeasonLeaderboardRewardsWorkerOnce(
   for (const endedSeason of endedSeasons) {
     try {
       await processSeasonRewardsIfPending(endedSeason.id);
-    } catch {
-      console.error(`Season leaderboard rewards failed seasonId=${endedSeason.id}`);
+    } catch (error) {
+      console.error(
+        `Season leaderboard rewards failed seasonId=${endedSeason.id}`,
+        describeErrorForLog(error)
+      );
     }
   }
 }

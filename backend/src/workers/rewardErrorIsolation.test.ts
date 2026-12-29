@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, mock, test, type Mock } from "node:test";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import {
   buildHourLeaderboardRewardProcessedKey,
   buildHourlyLeaderboardKey,
@@ -18,6 +19,10 @@ const HOUR_FIRST_PLACE_COINS = 150;
 const HOUR_SECOND_PLACE_COINS = 90;
 const HOUR_RECORD_COINS = 10000;
 const ROUND_RECORD_COINS = 20000;
+// The query parameters are left out of the logs
+const LOGGED_DATABASE_ERROR =
+  "Error: Failed query: update players\nparams: [redacted] | cause: Error: Database is down.";
+const LOGGED_REDIS_ERROR = "Error: Redis is down.";
 
 interface FakeDatabase {
   coinsByPlayerId: Record<string, number>;
@@ -94,7 +99,11 @@ before(async () => {
   mockModule("../repositories/playerRepository.ts", {
     incrementPlayerCoins: async ({ playerId, amount }: { playerId: string; amount: number }) => {
       if (playerId === failingPlayerId) {
-        throw new Error("Database is down.");
+        throw new DrizzleQueryError(
+          "update players",
+          [amount, playerId],
+          new Error("Database is down.")
+        );
       }
 
       const coins = (database.coinsByPlayerId[playerId] ?? 0) + amount;
@@ -231,7 +240,7 @@ test("a failing season does not stop the others and is paid once on the next run
 
   assert.deepEqual(database.coinsByPlayerId, buildPaidSeasonCoins(HEALTHY_SEASON_IDS));
   assert.deepEqual(getLoggedErrors(), [
-    [`Season leaderboard rewards failed seasonId=${FAILING_SEASON_ID}`],
+    [`Season leaderboard rewards failed seasonId=${FAILING_SEASON_ID}`, LOGGED_DATABASE_ERROR],
   ]);
 
   failingPlayerId = null;
@@ -248,7 +257,7 @@ test("a season that fails after its ranking is paid does not pay the ranking aga
   await runSeasonRewardsOnce(NOW);
 
   assert.deepEqual(getLoggedErrors(), [
-    [`Season leaderboard rewards failed seasonId=${FAILING_SEASON_ID}`],
+    [`Season leaderboard rewards failed seasonId=${FAILING_SEASON_ID}`, LOGGED_REDIS_ERROR],
   ]);
 
   failingRedisKey = null;
@@ -265,7 +274,7 @@ test("a failing hour payout does not stop the season steps and is paid once late
   assertSeasonStepsRan();
   assert.deepEqual(database.coinsByPlayerId, {});
   assert.deepEqual(getLoggedErrors(), [
-    [`Hour leaderboard rewards failed hourKey=${previousHourKey}`],
+    [`Hour leaderboard rewards failed hourKey=${previousHourKey}`, LOGGED_DATABASE_ERROR],
   ]);
 
   failingPlayerId = null;
@@ -285,6 +294,9 @@ test("an hour that fails after being paid is not paid again", async () => {
   await runLeaderboardSnapshotOnce();
 
   assertSeasonStepsRan();
+  assert.deepEqual(getLoggedErrors(), [
+    [`Hour leaderboard rewards failed hourKey=${previousHourKey}`, LOGGED_REDIS_ERROR],
+  ]);
 
   failingRedisKey = null;
   await runLeaderboardSnapshotOnce();

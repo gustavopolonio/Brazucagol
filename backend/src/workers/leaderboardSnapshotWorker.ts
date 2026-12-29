@@ -1,5 +1,6 @@
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
+import { describeErrorForLog } from "@/lib/errorLogging";
 import { redisClient } from "@/lib/redis";
 import {
   buildHourLeaderboardRewardProcessedKey,
@@ -108,8 +109,11 @@ export async function runLeaderboardSnapshotWorkerOnce() {
         processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
         processRewards: () => processHourLeaderboardRewards(previousHourKey),
       });
-    } catch {
-      console.error(`Hour leaderboard rewards failed hourKey=${previousHourKey}`);
+    } catch (error) {
+      console.error(
+        `Hour leaderboard rewards failed hourKey=${previousHourKey}`,
+        describeErrorForLog(error)
+      );
     }
   }
 
