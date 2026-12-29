@@ -2,6 +2,8 @@ import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { listLatestTransferMovements } from "@/repositories/transferMovementsRepository";
 
+const DELETED_PLAYER_NAME = "Jogador aposentado";
+
 const transferMovementClubSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
@@ -12,6 +14,7 @@ const transferMovementClubSchema = z.strictObject({
 export const transferMovementsSchema = z.strictObject({
   movements: z.array(
     z.strictObject({
+      // A deleted player keeps only the id (as in the chat); the name is "Jogador aposentado"
       player: z.strictObject({ id: z.uuid(), name: z.string() }),
       fromClub: transferMovementClubSchema,
       toClub: transferMovementClubSchema,
@@ -37,6 +40,10 @@ export async function getLatestTransferMovements({
   const response = transferMovementsSchema.safeParse({
     movements: movements.map((movement) => ({
       ...movement,
+      player: {
+        id: movement.player.id,
+        name: movement.player.deletedAt ? DELETED_PLAYER_NAME : movement.player.name,
+      },
       transferredAt: movement.transferredAt.toISOString(),
     })),
   });

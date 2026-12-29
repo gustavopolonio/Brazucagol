@@ -64,10 +64,16 @@ beforeEach(() => {
 });
 
 // Same column order as the select of listLatestTransferMovements
-function buildMovementRow(playerId: string, transferredAt: string, tookEffectNextRound: boolean) {
+function buildMovementRow(
+  playerId: string,
+  transferredAt: string,
+  tookEffectNextRound: boolean,
+  playerDeletedAt: string | null = null
+) {
   return [
     playerId,
     `Player ${playerId[0]}`,
+    playerDeletedAt,
     PREVIOUS_CLUB_ID,
     "Previous club",
     "https://cdn.test/previous.png",
@@ -130,13 +136,27 @@ test("returns the movements in the order of the query, with only the documented 
   });
 });
 
+test("a deleted player is listed as retired, without the real name", async () => {
+  state.rows = [
+    buildMovementRow(PLAYER_ID, "2026-12-29 12:00:00+00", false, "2026-12-30 12:00:00+00"),
+  ];
+
+  const response = await getMovements();
+
+  assert.deepEqual(response.json().movements[0].player, {
+    id: PLAYER_ID,
+    name: "Jogador aposentado",
+  });
+  assert.doesNotMatch(response.body, /Player 2/);
+});
+
 test("queries only memberships the player already left, newest first", async () => {
   await getMovements();
 
   assert.equal(executedQueries.length, 1);
   assert.match(
     executedQueries[0].sql,
-    /where \("club_members"\."left_at" is not null and "players"\."deleted_at" is null\) order by "club_members"\."left_at" desc, "club_members"\."id" desc limit \$\d+$/
+    /where "club_members"\."left_at" is not null order by "club_members"\."left_at" desc, "club_members"\."id" desc limit \$\d+$/
   );
 });
 

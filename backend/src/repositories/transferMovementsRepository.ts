@@ -7,7 +7,7 @@ type DbClient = (typeof import("@/lib/drizzle"))["db"];
 type TransferMovementClubRow = Pick<Club, "id" | "name" | "logoUrl">;
 
 export type TransferMovementRow = {
-  player: Pick<Player, "id" | "name">;
+  player: Pick<Player, "id" | "name" | "deletedAt">;
   fromClub: TransferMovementClubRow;
   toClub: TransferMovementClubRow;
   transferredAt: Date;
@@ -21,9 +21,15 @@ interface ListLatestTransferMovementsProps {
 
 /**
  * A completed transfer is a membership the player left (`left_at` is when the transfer took effect)
- * followed by the next membership of the same player. This excludes:
- * - scheduled transfers: until they are applied, the player has not left the current club;
- * - deleted accounts: they leave the club without joining another one.
+ * followed by the next membership of the same player. It relies on these invariants of `club_members`:
+ * - `left_at` is only set when the player really leaves: a scheduled transfer keeps the membership open
+ *   until it is applied, so it is not listed before;
+ * - a left membership without a next one is not a transfer: the account was deleted, which leaves the
+ *   club without joining another. The earlier transfers of that player are still listed;
+ * - `next_club_id` is only set by a scheduled transfer and is never cleared on a left membership.
+ *
+ * It is a history, so deleted players and soft-deleted clubs are returned too. The clubs keep their
+ * name; the caller must hide the name of the deleted players.
  */
 export async function listLatestTransferMovements({
   db,
@@ -49,12 +55,11 @@ export async function listLatestTransferMovements({
 
   return db
     .select({
-      player: { id: players.id, name: players.name },
+      player: { id: players.id, name: players.name, deletedAt: players.deletedAt },
       fromClub: { id: fromClubs.id, name: fromClubs.name, logoUrl: fromClubs.logoUrl },
       toClub: { id: toClubs.id, name: toClubs.name, logoUrl: toClubs.logoUrl },
       // Never null because of the filter below
       transferredAt: sql<Date>`${clubMembers.leftAt}`.mapWith(clubMembers.leftAt),
-      // Only a transfer that waited for the round to end sets `next_club_id`, and leaving keeps it
       tookEffectNextRound: sql<boolean>`${clubMembers.nextClubId} is not null`,
     })
     .from(clubMembers)
@@ -62,7 +67,7 @@ export async function listLatestTransferMovements({
     .innerJoin(players, eq(clubMembers.playerId, players.id))
     .innerJoin(fromClubs, eq(clubMembers.clubId, fromClubs.id))
     .innerJoin(toClubs, eq(nextMembership.clubId, toClubs.id))
-    .where(and(isNotNull(clubMembers.leftAt), isNull(players.deletedAt)))
+    .where(isNotNull(clubMembers.leftAt))
     .orderBy(desc(clubMembers.leftAt), desc(clubMembers.id))
     .limit(limit);
 }
