@@ -9,11 +9,13 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import type { Avatar3dBuild, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
 import { getBallState, getNetHit } from "./ballMotion.ts";
 import { FARTHEST_FREE_KICK_DISTANCE, getNearestFreeKickDistance, LARGEST_FREE_KICK_ANGLE, type FreeKickPlace } from "./freeKickPlace.ts";
+import { getThereAndBackClipSeconds, getThereAndBackDuration, pickGuessSide, type GuessSide } from "./goalkeeperGuess.ts";
 import { moveKickStage, PENALTY_STAGE, readFreeKickStage, type KickStage } from "./kickStage.ts";
 import {
   fillClipUserData,
   getAllKickMoments,
   getGoalkeeperPoses,
+  getGoalkeeperTurnAngle,
   getKickerClipName,
   getKickerPlace,
   getKickerPoses,
@@ -26,6 +28,8 @@ import {
 import { getForcedFreeKickSide, getForcedPenaltyOutcome, isKickForcedReady } from "./penaltyDevelopmentOptions.ts";
 import {
   BALL_RADIUS,
+  BALL_SPOT,
+  getGoalkeeperFacingAngle,
   getKickAngle,
   GOAL_DEPTH_AT_GRASS,
   GOAL_HALF_WIDTH,
@@ -49,6 +53,7 @@ const OUTCOMES: PenaltyOutcome[] = ["goal", "saved", "missed"];
 const BUILDS: Avatar3dBuild[] = ["lean", "medium", "fat"];
 const FEET: Avatar3dFoot[] = ["right", "left"];
 const KICKERS: Kicker[] = FEET.flatMap((dominantFoot) => BUILDS.map((build) => ({ build, dominantFoot })));
+const GUESS_SIDES: GuessSide[] = ["left", "right"];
 const CONTACT_SECONDS = 1.4;
 const FLIGHT_SECONDS = 0.9;
 
@@ -119,6 +124,27 @@ function createCharacter({ x, y, z }: FieldPoint, turnAngle = 0) {
   character.position.set(x, y, z);
   character.rotation.y = turnAngle;
   return { character, mixer: new THREE.AnimationMixer(character) };
+}
+
+/** As Goalkeeper.tsx does it. */
+function poseGoalkeeper(
+  { character, mixer }: ReturnType<typeof createCharacter>,
+  sequence: PenaltySequence,
+  clips: PenaltyClips,
+  stage: KickStage,
+  guessSide: GuessSide = "left",
+): ClipPose[] {
+  const poses = getGoalkeeperPoses(sequence, clips, 0, guessSide);
+  character.rotation.y = getGoalkeeperTurnAngle(sequence, clips, stage.ballSpot, guessSide);
+  poseCharacter(mixer, poses);
+  character.updateMatrixWorld();
+  return poses;
+}
+
+function getBonePlace(character: THREE.Object3D, boneName: string): THREE.Vector3 {
+  const bone = character.getObjectByName(boneName);
+  assert.ok(bone);
+  return bone.getWorldPosition(new THREE.Vector3());
 }
 
 function getSmallestBoneDistance(character: THREE.Object3D, point: THREE.Vector3): number {
@@ -477,7 +503,7 @@ test("free kick place: the ball stays far from the wall and from the goalkeeper"
         for (const outcome of OUTCOMES) {
           const message = `${dominantFoot} ${id} ${outcome}, ${describePlace(place)}`;
           let closestToWall = Infinity;
-          let closestToGoalkeeper = Infinity;
+          const closestToGoalkeeper: Record<GuessSide, number> = { left: Infinity, right: Infinity };
           for (let sequence = wait(startKick(id, outcome, clips), CONTACT_SECONDS); sequence.phase === "flight"; sequence = wait(sequence, 1 / 60)) {
             const ball = getBallPlace(sequence, stage);
             for (const { player, character, mixer } of players) {
@@ -486,16 +512,141 @@ test("free kick place: the ball stays far from the wall and from the goalkeeper"
               closestToWall = Math.min(closestToWall, getSmallestBoneDistance(character, ball));
             }
             if (outcome === "saved" || ball.z > GOALKEEPER_Z + 1.5) continue;
-            poseCharacter(goalkeeper.mixer, getGoalkeeperPoses(sequence, clips, 0));
-            closestToGoalkeeper = Math.min(closestToGoalkeeper, getSmallestBoneDistance(goalkeeper.character, ball));
+            for (const guessSide of GUESS_SIDES) {
+              poseGoalkeeper(goalkeeper, sequence, clips, stage, guessSide);
+              closestToGoalkeeper[guessSide] = Math.min(closestToGoalkeeper[guessSide], getSmallestBoneDistance(goalkeeper.character, ball));
+            }
           }
           // The top of the head is about 0.4 m over its bone, and the ball has a radius of 0.13 m.
           assert.ok(closestToWall > 0.57, `${message}: ${closestToWall} m from a bone of the wall`);
-          assert.ok(closestToGoalkeeper > 0.35, `${message}: ${closestToGoalkeeper} m from a bone of the goalkeeper`);
+          for (const guessSide of GUESS_SIDES) {
+            const distance = closestToGoalkeeper[guessSide];
+            assert.ok(distance > 0.35, `${message}, guess ${guessSide}: ${distance} m from a bone of the goalkeeper`);
+          }
         }
       }
     }
   }
+});
+
+test("free kick goalkeeper: the facing angle goes from him to the ball, also for the mirrored places", () => {
+  assert.equal(getGoalkeeperFacingAngle(BALL_SPOT), 0);
+  assert.equal(getGoalkeeperFacingAngle({ x: 0, y: BALL_RADIUS, z: 13 }), 0);
+  assert.ok(Math.abs(getGoalkeeperFacingAngle({ x: 5, y: BALL_RADIUS, z: GOALKEEPER_Z + 5 }) - Math.PI / 4) < 1e-9);
+  assert.ok(Math.abs(getGoalkeeperFacingAngle({ x: -5, y: BALL_RADIUS, z: GOALKEEPER_Z + 5 }) + Math.PI / 4) < 1e-9);
+  for (const place of PLACES) {
+    const [right, left] = FEET.map((dominantFoot) => moveKickStage(STAGE, place, dominantFoot).ballSpot);
+    assert.ok(Math.abs(getGoalkeeperFacingAngle(right) + getGoalkeeperFacingAngle(left)) < 1e-9);
+    for (const ballSpot of [right, left]) {
+      const { character } = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z }, getGoalkeeperFacingAngle(ballSpot));
+      const forward = character.getWorldDirection(new THREE.Vector3());
+      const toBall = new THREE.Vector3(ballSpot.x, 0, ballSpot.z - GOALKEEPER_Z).normalize();
+      assert.ok(forward.distanceTo(toBall) < 1e-6, describePlace(place));
+    }
+  }
+});
+
+test("free kick goalkeeper: faces the ball until he moves, and saves it where it arrives from every place", () => {
+  const goalkeeper = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z });
+  const heldBall: HeldBall = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
+  for (const dominantFoot of FEET) {
+    const clips = CLIPS_BY_FOOT[dominantFoot];
+    for (const place of PLACES) {
+      const stage = moveKickStage(STAGE, place, dominantFoot);
+      const facingAngle = getGoalkeeperFacingAngle(stage.ballSpot);
+      assert.equal(getGoalkeeperTurnAngle(FREE_KICK_SEQUENCE, clips, stage.ballSpot), facingAngle);
+      for (const { id } of FREE_KICK_TYPES) {
+        const message = `${dominantFoot} ${id}, ${describePlace(place)}`;
+        for (const outcome of OUTCOMES) {
+          for (const seconds of [0, 0.7, CONTACT_SECONDS, 1.6]) {
+            assert.equal(getGoalkeeperTurnAngle(wait(startKick(id, outcome, clips), seconds), clips, stage.ballSpot), facingAngle, message);
+          }
+        }
+        const arrival = wait(startKick(id, "saved", clips), CONTACT_SECONDS + FLIGHT_SECONDS);
+        const poses = poseGoalkeeper(goalkeeper, arrival, clips, stage);
+        moveHeldBall(heldBall, goalkeeper.character, poses[poses.length - 1].clip);
+        assert.ok(heldBall.position.distanceTo(getBallPlace(arrival, stage)) < 0.01, message);
+      }
+    }
+  }
+});
+
+test("free kick goalkeeper: when it is a goal on a side, he dives to that side and does not get there", () => {
+  const goalkeeper = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z });
+  const sides = { left: -1, right: 1 };
+  for (const dominantFoot of FEET) {
+    const clips = CLIPS_BY_FOOT[dominantFoot];
+    for (const place of PLACES) {
+      const stage = moveKickStage(STAGE, place, dominantFoot);
+      for (const id of ["left", "right"] as const) {
+        const message = `${dominantFoot} ${id}, ${describePlace(place)}`;
+        const arrival = wait(startKick(id, "goal", clips), CONTACT_SECONDS + FLIGHT_SECONDS);
+        const poses = poseGoalkeeper(goalkeeper, arrival, clips, stage);
+        assert.equal(poses[poses.length - 1].clip.name, `keeper_dive_${id}`, message);
+        const ballReach = getBallPlace(arrival, stage).x * sides[id];
+        const gloveReach = Math.max(...["hand_left", "hand_right"].map((boneName) => getBonePlace(goalkeeper.character, boneName).x * sides[id]));
+        assert.ok(gloveReach > 1 && ballReach - gloveReach > 0.6, `${message}: the gloves are at ${gloveReach} m, the ball at ${ballReach} m`);
+        assert.equal(describe(getGoalkeeperPoses(wait(arrival, 1), clips, 0)), `keeper_beaten_${id}@0.20*1.00`);
+      }
+    }
+  }
+});
+
+test("free kick goalkeeper: when it is a goal in the middle, he steps to a side, comes back and is beaten in the middle", () => {
+  const goalkeeper = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z });
+  for (const dominantFoot of FEET) {
+    const clips = CLIPS_BY_FOOT[dominantFoot];
+    for (const place of PLACES) {
+      const stage = moveKickStage(STAGE, place, dominantFoot);
+      for (const guessSide of GUESS_SIDES) {
+        const message = `${dominantFoot} guess ${guessSide}, ${describePlace(place)}`;
+        const side = { left: -1, right: 1 }[guessSide];
+        const getHipsReach = (seconds: number) => {
+          poseGoalkeeper(goalkeeper, wait(startKick("center", "goal", clips), seconds), clips, stage, guessSide);
+          return getBonePlace(goalkeeper.character, "hips").x * side;
+        };
+        assert.ok(Math.abs(getHipsReach(1.6)) < 0.1, message);
+        const farthest = getHipsReach(2.15);
+        assert.ok(farthest > 0.3 && farthest < 0.6, `${message}: ${farthest} m to the side`);
+        const crossing = getHipsReach(CONTACT_SECONDS + FLIGHT_SECONDS);
+        assert.ok(crossing > 0.2 && crossing < farthest, `${message}: ${crossing} m to the side when the ball crosses the line`);
+        for (const seconds of [2.7, 3.5, 4.5]) assert.ok(Math.abs(getHipsReach(seconds)) < 0.3, message);
+        const end = getGoalkeeperPoses(wait(startKick("center", "goal", clips), 3.65), clips, 0, guessSide);
+        assert.equal(describe(end), "keeper_beaten@1.00*1.00");
+      }
+    }
+  }
+});
+
+test("free kick goalkeeper: moves without jumps in every goal", () => {
+  const goalkeeper = createCharacter({ x: 0, y: 0, z: GOALKEEPER_Z });
+  const clips = CLIPS_BY_FOOT.right;
+  const stage = moveKickStage(STAGE, PLACES[0], "right");
+  for (const { id } of FREE_KICK_TYPES) {
+    for (const guessSide of GUESS_SIDES) {
+      const getPlaces = (sequence: PenaltySequence) => {
+        poseGoalkeeper(goalkeeper, sequence, clips, stage, guessSide);
+        return ["hips", "head", "hand_left", "hand_right", "foot_left", "foot_right"].map((boneName) => getBonePlace(goalkeeper.character, boneName));
+      };
+      let previous = getPlaces(startKick(id, "goal", clips));
+      for (let sequence = startKick(id, "goal", clips); !sequence.isFinished; sequence = wait(sequence, 1 / 120)) {
+        const places = getPlaces(sequence);
+        places.forEach((place, placeIndex) => assert.ok(place.distanceTo(previous[placeIndex]) < 0.12, `${id} ${guessSide} in ${sequence.phase}`));
+        previous = places;
+      }
+    }
+  }
+});
+
+test("free kick guess: both sides are possible, and the clip goes forward and then back to its start", () => {
+  assert.equal(pickGuessSide(() => 0), "left");
+  assert.equal(pickGuessSide(() => 0.49), "left");
+  assert.equal(pickGuessSide(() => 0.5), "right");
+  assert.equal(new Set(Array.from({ length: 200 }, () => pickGuessSide())).size, 2);
+  const thereAndBack = { clipSeconds: 0.3, thereSeconds: 0.4, pauseSeconds: 0.1, backSeconds: 0.5 };
+  const getClipSeconds = (seconds: number) => Number(getThereAndBackClipSeconds(thereAndBack, seconds).toFixed(6));
+  assert.equal(getThereAndBackDuration(thereAndBack), 1);
+  assert.deepEqual([-1, 0, 0.2, 0.4, 0.5, 0.75, 1, 2].map(getClipSeconds), [0, 0, 0.15, 0.3, 0.3, 0.15, 0, 0]);
 });
 
 const SCREEN_ASPECTS = [360 / 640, 390 / 844, 768 / 1024, 1280 / 720, 844 / 390];

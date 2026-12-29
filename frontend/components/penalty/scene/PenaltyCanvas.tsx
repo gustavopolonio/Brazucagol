@@ -141,7 +141,7 @@ function Players({ actionId, stage, extraAnimations, sequenceRef, kickerConfig, 
 
   return (
     <>
-      <Goalkeeper clips={clips} heldBallRef={heldBallRef} kit={goalkeeperKit} sequenceRef={sequenceRef} />
+      <Goalkeeper ballSpot={stage.ballSpot} clips={clips} heldBallRef={heldBallRef} kit={goalkeeperKit} sequenceRef={sequenceRef} />
       {stage.wall.map((player, playerIndex) => (
         <WallPlayer
           clips={clips}
