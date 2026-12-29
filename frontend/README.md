@@ -29,8 +29,17 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/game-socket.ts`: `getGameSocketClient()` returns the only socket of the app, or `null` with mock data.
   Use its `emit`, `on` and `off`; `on` returns the function that removes the listener.
 - `stores/socketConnectionStore.ts`: state of the connection, for the interface.
+- `stores/realtimeStore.ts`: online players count and leaderboards that the server broadcasts. Only
+  `components/session/RealtimeSubscriber.tsx` listens to these events; the screens read the store.
 - `components/session/PlayerSessionProvider.tsx`: connects the socket when the session has a player and
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
+- `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
+  current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
+  attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
+  penalty scene sends its only attempt when the player chooses a direction, and the run-up starts with the answer:
+  an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
+  that arrives later is shown by the action bar. With mock data the scene draws its own result.
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
 sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
@@ -39,8 +48,18 @@ sent: the cookie is httpOnly and signed, and `session.token` alone would be refu
 socket: the client goes from `connected` to `rejected` in some milliseconds, sends no heartbeat, and tries
 again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then this frontend (#116).
 
+The action bar also needs `GET /matches/current` (PR #90) and `GET /players/me/cooldowns` (PR #123): without
+them its actions stay disabled. Without PR #53 an offline player gets no result, only the message of the timeout.
+Without PR #55 a player that the server took out of play only comes back with a new connection.
+
 ### Known gaps
 
+- The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
+  say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
+  result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
+  instead of the kick, and the action bar shows the real result.
+- The total goals and the level are unknown ("–") until the first result or auto goal, because no endpoint of
+  these PRs gives them, and the season, round and hour goals of the header are still mock data (#120).
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - `/niveis` and `/ranking` need `GET /levels` and `GET /rankings/all-time`, which are only in PR #90. Without it
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
@@ -48,8 +67,20 @@ again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then thi
   which is only in PR #91.
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
+- The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
+  changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
+  has no list of clubs yet (#38).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
+- The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
+  players, the home shows a label like "Jogador CF3349" and a generic icon.
+- The season records of the home are hidden, because no event has them.
+- The season leaderboard is sent only while a match is in progress, so the home cannot tell a pause between rounds
+  from no season at all: both show "Disponível durante as rodadas.".
+- The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
+  (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
+  25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
+  `lib/realtime-subscription.ts`.
 
 ## Checking against a throwaway backend
 
@@ -73,6 +104,10 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
    cd ../brazucagol-throwaway-backend/backend
    pnpm install
    ```
+
+   For the action bar, merge PRs #90, #123 and #53 there too (#85 and #90 both add `disconnectPlayerSockets`
+   to `sockets/emitter.ts`, without a git conflict: keep one), and give the player of step 6 a club with a match
+   in progress. `COOLDOWN_STANDARD_SECONDS=40` in the command below makes the cooldowns short.
 
 3. There, define a command that has only fake values, create the schema and start the API:
 

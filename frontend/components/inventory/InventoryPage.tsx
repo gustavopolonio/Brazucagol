@@ -1,22 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Backpack, Clock3, Crown, Minus, Plus, Ticket } from "lucide-react";
+import { Backpack, Clock3, Crown, Minus, Plus, Shirt, Ticket } from "lucide-react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
-import {
-  loggedInPlayerInventoryItems,
-  type InventoryItem,
-  type InventoryItemType,
-} from "@/components/inventory/inventory-data";
+import type { InventoryItem, InventoryItemType } from "@/components/inventory/inventory-data";
+import { useInventory } from "@/components/inventory/useInventory";
 import { Button } from "@/components/ui/Button";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
+import { InfoBox } from "@/components/ui/InfoBox";
 
 const inventoryTypeDetails: Record<
   InventoryItemType,
   {
-    actionLabel: string;
+    /** `null` when the item has no use in the inventory. */
+    actionLabel: string | null;
     description: string;
     emptyMessage: string;
     icon: typeof Crown;
@@ -37,13 +36,20 @@ const inventoryTypeDetails: Record<
     icon: Ticket,
     title: "Passes de transferência",
   },
+  avatar_item: {
+    actionLabel: null,
+    description: "Itens para o visual do seu jogador.",
+    emptyMessage: "Você ainda não possui itens de avatar.",
+    icon: Shirt,
+    title: "Itens de avatar",
+  },
 };
 
-const inventoryTypeOrder: InventoryItemType[] = ["vip", "transfer_pass"];
+const inventoryTypeOrder: InventoryItemType[] = ["vip", "transfer_pass", "avatar_item"];
 
 export function InventoryPage() {
   const router = useRouter();
-  const itemsByType = useMemo(() => groupInventoryItemsByType(loggedInPlayerInventoryItems), []);
+  const { consumeVip, content, feedback, itemIdInUse, reload } = useInventory();
   const [vipItemToUse, setVipItemToUse] = useState<InventoryItem | null>(null);
   const [vipQuantityToUse, setVipQuantityToUse] = useState(1);
 
@@ -60,6 +66,10 @@ export function InventoryPage() {
   }
 
   function handleConfirmVipUse() {
+    if (vipItemToUse) {
+      consumeVip(vipItemToUse.id, vipQuantityToUse);
+    }
+
     setVipItemToUse(null);
     setVipQuantityToUse(1);
   }
@@ -104,14 +114,40 @@ export function InventoryPage() {
             </div>
 
             <div className="space-y-5 px-3 py-3 md:px-5 md:py-5">
-              {inventoryTypeOrder.map((inventoryItemType) => (
-                <InventoryTypeSection
-                  inventoryItemType={inventoryItemType}
-                  items={itemsByType[inventoryItemType]}
-                  key={inventoryItemType}
-                  onItemAction={handleItemAction}
-                />
-              ))}
+              {feedback ? (
+                <div role={feedback.tone === "error" ? "alert" : "status"}>
+                  <InfoBox>{feedback.text}</InfoBox>
+                </div>
+              ) : null}
+
+              {content.status === "loading" ? (
+                <p className="p-4 text-center font-bold text-[var(--homepage-panel-text)]" role="status">
+                  Carregando...
+                </p>
+              ) : null}
+
+              {content.status === "failed" ? (
+                <div className="flex flex-col items-center gap-4">
+                  <div className="w-full" role="alert">
+                    <InfoBox>{content.failure.message}</InfoBox>
+                  </div>
+                  <Button className="rounded-full px-6 py-3 text-sm font-black" onClick={reload} variant="primary">
+                    Tentar novamente
+                  </Button>
+                </div>
+              ) : null}
+
+              {content.status === "ready"
+                ? groupInventoryItemsByType(content.items).map(({ inventoryItemType, items }) => (
+                  <InventoryTypeSection
+                    inventoryItemType={inventoryItemType}
+                    itemIdInUse={itemIdInUse}
+                    items={items}
+                    key={inventoryItemType}
+                    onItemAction={handleItemAction}
+                  />
+                ))
+                : null}
             </div>
           </section>
         </main>
@@ -178,10 +214,12 @@ export function InventoryPage() {
 
 function InventoryTypeSection({
   inventoryItemType,
+  itemIdInUse,
   items,
   onItemAction,
 }: Readonly<{
   inventoryItemType: InventoryItemType;
+  itemIdInUse: string | null;
   items: InventoryItem[];
   onItemAction: (inventoryItem: InventoryItem) => void;
 }>) {
@@ -225,6 +263,7 @@ function InventoryTypeSection({
           {items.map((inventoryItem) => (
             <InventoryItemCard
               inventoryItem={inventoryItem}
+              itemIdInUse={itemIdInUse}
               key={inventoryItem.id}
               onItemAction={onItemAction}
             />
@@ -241,9 +280,11 @@ function InventoryTypeSection({
 
 function InventoryItemCard({
   inventoryItem,
+  itemIdInUse,
   onItemAction,
 }: Readonly<{
   inventoryItem: InventoryItem;
+  itemIdInUse: string | null;
   onItemAction: (inventoryItem: InventoryItem) => void;
 }>) {
   const inventoryTypeDetail = inventoryTypeDetails[inventoryItem.type];
@@ -264,28 +305,30 @@ function InventoryItemCard({
         </span>
       </div>
 
-      <Button
-        className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-black"
-        onClick={() => onItemAction(inventoryItem)}
-        variant="primary"
-      >
-        {inventoryTypeDetail.actionLabel}
-      </Button>
+      {inventoryTypeDetail.actionLabel ? (
+        <Button
+          className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-black"
+          disabled={itemIdInUse !== null}
+          onClick={() => onItemAction(inventoryItem)}
+          variant="primary"
+        >
+          {itemIdInUse === inventoryItem.id ? "Usando..." : inventoryTypeDetail.actionLabel}
+        </Button>
+      ) : null}
     </article>
   );
 }
 
+/** Avatar items have no empty section, because nothing in the game gives them yet. */
 function groupInventoryItemsByType(
   inventoryItems: InventoryItem[],
-): Record<InventoryItemType, InventoryItem[]> {
-  return {
-    vip: inventoryItems.filter(
-      (inventoryItem) => inventoryItem.type === "vip",
-    ),
-    transfer_pass: inventoryItems.filter(
-      (inventoryItem) => inventoryItem.type === "transfer_pass",
-    ),
-  };
+): { inventoryItemType: InventoryItemType; items: InventoryItem[] }[] {
+  return inventoryTypeOrder
+    .map((inventoryItemType) => ({
+      inventoryItemType,
+      items: inventoryItems.filter((inventoryItem) => inventoryItem.type === inventoryItemType),
+    }))
+    .filter(({ inventoryItemType, items }) => inventoryItemType !== "avatar_item" || items.length > 0);
 }
 
 function calculateTotalVipDurationSeconds(inventoryItems: InventoryItem[]): number {
