@@ -22,6 +22,16 @@ a real deploy, because without it nobody is asked to log in.
 With it, every screen inside `GameLayout` asks for a login, and for a player. The backend must run with this
 app's exact origin in `CLIENT_URL`, and both must be on the same site (the session cookie is `SameSite=Lax`).
 
+## Login
+
+The API only has the login with Google (`backend/src/lib/auth.ts`), and the first one creates the account. So there
+is one screen for both, without a password. `components/session/SessionGuard.tsx` shows it in the address that the
+user opened, and Google comes back to that same address, with its query and hash. `/entrar` is the same screen in an
+address of its own: it goes to the home when the user has a player, and it is where to see the screen with mock data.
+
+A login that fails in Google comes back with `?error=<code>`. `lib/google-login.ts` has the text of each known code,
+and the code is taken out of the address. A user without a player sees "Crie seu jogador" (#181).
+
 ## Session, API and socket
 
 - `lib/api-client.ts`: `apiClient.get("/path")` and so on. It sends the session cookie and throws `ApiError`.
@@ -44,11 +54,26 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
+  header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
+  edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
+  opens again with it after a login. Every option, color and default of `components/avatar3d` is also in
+  `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
+- `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (`isAdmin` of
+  `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
+  `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
+  a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`.
+- `components/admin/news`: a post is saved only from its preview, which is the `NewsArticleContent` of the page of the
+  post. So the preview always follows that page: it is plain text now, and will show the markdown when that page does
+  (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
+- `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
+  a player. `SessionGuard` shows it in any address, and opens the game there when the session has a player. With mock
+  data it is only in `/criar-jogador`.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -67,6 +92,11 @@ Without PR #55 a player that the server took out of play only comes back with a 
 
 ### Known gaps
 
+- There is no login with email and password: the backend does not have `emailAndPassword` in its Better Auth
+  configuration, so there is no form, no password rules and no "forgot my password".
+- When the attempt of login expired (10 minutes), was already used or belongs to another browser, Better Auth cannot
+  come back to the app: it shows its own error page, in English, in the address of the API. The backend needs
+  `onAPIError.errorURL` for that.
 - The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
   say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
   result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
@@ -75,8 +105,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   season, the round and the clock of the top bar, and the color of the shirt next to the name, are still mock (#120).
 - `/perfil` hides what `GET /players/me` does not have: position in the ranking, first match, round and hour goals,
   conversion ("Aproveitamento"), trophies, history of rankings and of transfers, and representative. The totals of the
-  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. The avatar is still the one of
-  this browser, not the one of the server. Only the own profile exists.
+  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. Only the own profile exists.
+- The background of the avatar, chosen in "Editar fundo", is still kept only until the page is reloaded: the 3D
+  avatar of the API does not have it. The options that cost coins are not charged yet, and the API accepts them from
+  everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
@@ -87,13 +119,22 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
 - The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
   but it is shown as plain text, with its marks: no HTML is ever made from it.
+- `/admin` cannot show the messages of the chat, because the API refuses `GET /chat/*` to an admin and has no other
+  list. To delete a message, its id has to be found in the database. Private messages cannot be deleted.
+- `/admin` does not ask for a reason to mute a player: `PATCH /admin/players/:playerId/chat-mute` does not have one.
+  It also cannot show who is muted, because no endpoint tells it to an admin.
+- `/admin` finds a player in the list of a club, or by the id: `GET /players?playerName=` does not send the id. A
+  player without a club can only be muted by the id.
+- An admin that already had a player still sees the game, but the API refuses everything of that player, so its
+  screens show errors and the socket keeps trying to connect.
+- "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
   because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
 - The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
   `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
-- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The list of
-  notifications (#150) must link its `achievement_unlocked` ones to `/conquistas`.
+- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The others find it
+  in the list of notifications, which also links to `/conquistas`.
 - `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
   of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
   two clubs of each match, and this screen does not use it.
@@ -143,6 +184,12 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
   tells that it happened: the header shows the previous club until the profile is loaded again.
 - "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
+- Create player: the avatar is not sent, because `POST /players` only accepts the 2D one (#152). The look stays in the
+  memory of the browser until the page is reloaded, with the default kit and not the colors of the club. The options with
+  a price cannot be chosen there, because a new player has no coins.
+- Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname. The
+  answer of `POST /players` does not say if the free transfer pass was given: the screen promises it, but a store
+  without the pass item (`seed:store-items` not run) gives none.
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
@@ -226,8 +273,11 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
 5. In `frontend/`: `NEXT_PUBLIC_SERVER_URL=http://localhost:3311 pnpm dev -p 3310`.
 6. In a private window (cookies are shared by all the ports of `localhost`), open:
    - `http://localhost:3312/login/with-player`: the socket connects and sends heartbeats;
-   - `http://localhost:3312/login/without-player`: "create player" prompt, no socket;
+   - `http://localhost:3312/login/without-player`: "create player" screen, no socket;
    - `http://localhost:3312/login/missing-player`: the client connects and the server rejects it.
+
+   For `/admin`, open `without-player` once, and then make it an admin in the **throwaway** database:
+   `psql -h localhost -p 55416 -U postgres throwaway_brazucagol -c "update users set role = 'admin' where name = 'without-player'"`.
 
    `redis-cli -p 56416 zrange gameplay:v1:online_players 0 -1 withscores` shows the last heartbeat. Use
    `localhost`, not `127.0.0.1`: the API answers there too, but without the socket.

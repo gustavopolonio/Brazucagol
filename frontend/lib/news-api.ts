@@ -23,16 +23,44 @@ export type NewsPost = NewsSummary & {
   body: string;
 };
 
-export type LatestNews = {
+export type LatestNews<News = NewsSummary> = {
   hasMore: boolean;
-  news: NewsSummary[];
+  news: News[];
 };
 
 type NewsResponse = {
-  news: NewsSummary[];
+  news: unknown[];
   /** The `before` of the next page, or `null` in the last one. */
   nextBefore: string | null;
 };
+
+/** The first `count` posts of an endpoint with the pages of `GET /news`. */
+export async function getFirstNews<News>(
+  client: ApiClient,
+  path: `/${string}`,
+  isNews: (value: unknown) => value is News,
+  count: number,
+  signal?: AbortSignal,
+): Promise<LatestNews<News>> {
+  const news: News[] = [];
+  let before: string | null = null;
+
+  for (let missingCount = count; missingCount > 0; missingCount -= MAX_NEWS_PER_REQUEST) {
+    const response: Unverified<NewsResponse> = await client.get(path, {
+      query: { before, limit: Math.min(missingCount, MAX_NEWS_PER_REQUEST) },
+      signal,
+    });
+
+    news.push(...readList(response?.news, isNews));
+    before = typeof response?.nextBefore === "string" ? response.nextBefore : null;
+
+    if (before === null) {
+      break;
+    }
+  }
+
+  return { hasMore: before !== null, news };
+}
 
 function isNewsSummary(value: unknown): value is NewsSummary {
   const news = value as Unverified<NewsSummary>;
@@ -54,25 +82,8 @@ function isNewsPost(value: unknown): value is NewsPost {
 export function createNewsApi(client: ApiClient) {
   return {
     /** The `count` latest posts, from the newest one to the oldest one. */
-    async getLatestNews(count: number, signal?: AbortSignal): Promise<LatestNews> {
-      const news: NewsSummary[] = [];
-      let before: string | null = null;
-
-      for (let missingCount = count; missingCount > 0; missingCount -= MAX_NEWS_PER_REQUEST) {
-        const response: Unverified<NewsResponse> = await client.get("/news", {
-          query: { before, limit: Math.min(missingCount, MAX_NEWS_PER_REQUEST) },
-          signal,
-        });
-
-        news.push(...readList(response?.news, isNewsSummary));
-        before = typeof response?.nextBefore === "string" ? response.nextBefore : null;
-
-        if (before === null) {
-          break;
-        }
-      }
-
-      return { hasMore: before !== null, news };
+    getLatestNews(count: number, signal?: AbortSignal): Promise<LatestNews> {
+      return getFirstNews(client, "/news", isNewsSummary, count, signal);
     },
 
     /** `null` when it does not exist, or is not published. */
@@ -105,7 +116,11 @@ export const newsApi = createNewsApi(apiClient);
  * The posts of the list on the screen. They are always loaded from the newest one, because a post can be published,
  * removed or change its date while the list is open.
  */
-export function createNewsFeed({ getLatestNews }: Pick<ReturnType<typeof createNewsApi>, "getLatestNews">) {
+export function createNewsFeed<News>({
+  getLatestNews,
+}: {
+  getLatestNews: (count: number, signal?: AbortSignal) => Promise<LatestNews<News>>;
+}) {
   let wantedCount = NEWS_PER_PAGE;
 
   return {
