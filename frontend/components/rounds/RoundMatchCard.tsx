@@ -25,7 +25,7 @@ export function RoundMatchCard({
           <MatchStatusBadge status={match.status} />
         </div>
 
-        <div className="grid w-full items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="grid w-full grid-cols-2 items-center gap-4 max-md:mt-3 max-md:gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <ClubPanel align="left" club={match.homeClub} />
           <ScorePanel match={match} />
           <ClubPanel align="right" club={match.awayClub} />

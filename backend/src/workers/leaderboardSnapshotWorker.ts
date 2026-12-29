@@ -1,5 +1,6 @@
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
+import { describeErrorForLog } from "@/lib/errorLogging";
 import { redisClient } from "@/lib/redis";
 import {
   buildHourLeaderboardRewardProcessedKey,
@@ -101,11 +102,19 @@ export async function runLeaderboardSnapshotWorkerOnce() {
   await refreshActiveRoundSnapshots();
 
   if (previousHourKey !== currentHourKey) {
-    await processRewardBatchIfPending({
-      processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
-      processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
-      processRewards: () => processHourLeaderboardRewards(previousHourKey),
-    });
+    // A failing payout must not block the season steps below: it is retried on the next tick.
+    try {
+      await processRewardBatchIfPending({
+        processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
+        processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
+        processRewards: () => processHourLeaderboardRewards(previousHourKey),
+      });
+    } catch (error) {
+      console.error(
+        `Hour leaderboard rewards failed hourKey=${previousHourKey}`,
+        describeErrorForLog(error)
+      );
+    }
   }
 
   const seasonId = await getInProgressSeasonId({ db });

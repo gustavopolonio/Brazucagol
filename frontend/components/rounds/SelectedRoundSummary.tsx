@@ -15,7 +15,7 @@ export function SelectedRoundSummary({
   const endLabel = now.getTime() >= selectedRound.roundEnd.getTime() ? "terminou em" : "termina em";
 
   return (
-    <div className="grid grid-cols-[auto_1fr] gap-3">
+    <div className="grid gap-3 md:grid-cols-[auto_1fr]">
       <SummaryCard icon={<Clock3 className="h-4 w-4" />} title="Data">
         {startLabel}{" "}
         <strong className="text-[var(--rounds-text-primary)] text-base">

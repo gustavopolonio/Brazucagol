@@ -3,7 +3,8 @@
 import { Circle } from "lucide-react";
 
 import { PlayerAvatarRenderer } from "@/components/avatar/PlayerAvatarRenderer";
-import type { MessageThread } from "@/components/messages/messages-data";
+import type { MessageThreadView } from "@/components/messages/messages-view";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { cn } from "@/lib/cn";
 
 export function MessageThreadAvatar({
@@ -11,7 +12,7 @@ export function MessageThreadAvatar({
   thread,
 }: Readonly<{
   className?: string;
-  thread: MessageThread;
+  thread: MessageThreadView;
 }>) {
   return (
     <span
@@ -32,7 +33,7 @@ export function MessageThreadAvatar({
           variant="face"
         />
       ) : (
-        thread.avatarLabel
+        <RemoteImage alt="" fallback={thread.avatarLabel} imageUrl={thread.imageUrl} key={thread.imageUrl} />
       )}
 
       {thread.isOnline ? (

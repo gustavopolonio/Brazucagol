@@ -31,12 +31,13 @@ local cutoffTimestamp = tonumber(ARGV[1])
 local actionTypesCount = tonumber(ARGV[2])
 local removedPlayerIds = {}
 
-local candidatePlayerIds = redis.call("zrangebyscore", onlinePlayersKey, 0, cutoffTimestamp)
+-- "(" leaves out the cutoff itself: a player seen exactly ONLINE_WINDOW_MS ago is still online
+local candidatePlayerIds = redis.call("zrangebyscore", onlinePlayersKey, 0, "(" .. ARGV[1])
 
 for _, playerId in ipairs(candidatePlayerIds) do
   local lastSeenTimestamp = redis.call("zscore", onlinePlayersKey, playerId)
 
-  if lastSeenTimestamp and tonumber(lastSeenTimestamp) <= cutoffTimestamp then
+  if lastSeenTimestamp and tonumber(lastSeenTimestamp) < cutoffTimestamp then
     redis.call("zrem", onlinePlayersKey, playerId)
     redis.call("zrem", autoGoalScheduleKey, playerId)
 

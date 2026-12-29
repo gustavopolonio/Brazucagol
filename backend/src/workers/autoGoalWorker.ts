@@ -276,7 +276,7 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         result.cooldownTtlInSeconds
       );
 
-      await redisClient.zadd(AUTO_GOAL_SCHEDULE_KEY, timestampAfterScoredGoal, playerId);
+      await rescheduleAutoGoal(playerId, timestampAfterScoredGoal);
       await publishMatchScoreUpdated(result.matchId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId: result.matchId });
       try {

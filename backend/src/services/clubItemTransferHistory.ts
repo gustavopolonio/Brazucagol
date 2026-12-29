@@ -1,3 +1,4 @@
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import { listClubToPlayerItemTransferHistory } from "@/repositories/itemTransferLogsRepository";
 import { assertClubMembershipAccess } from "@/services/clubAccess";
 import { db } from "@/lib/drizzle";
@@ -22,6 +23,9 @@ export async function getClubItemTransferHistory({
   });
 
   return {
-    transfers,
+    transfers: transfers.map(({ playerDeletedAt, ...transfer }) => ({
+      ...transfer,
+      playerName: playerDeletedAt ? DELETED_PLAYER_NAME : transfer.playerName,
+    })),
   };
 }

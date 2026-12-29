@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { getTransferMarketClubsPage } from "@/services/transferMarket";
+import { getLatestTransferMovements } from "@/services/transferMovements";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 export const protectedTransferMarketRoutes = async (fastify: FastifyInstance) => {
@@ -34,5 +35,12 @@ export const protectedTransferMarketRoutes = async (fastify: FastifyInstance) =>
 
       throw error;
     }
+  });
+
+  // Latest completed transfers between clubs. Response: `transferMovementsSchema`.
+  fastify.get("/transfer-market/movements", async (request, reply) => {
+    const { limit } = paginationQuerySchema.pick({ limit: true }).parse(request.query);
+
+    return reply.status(200).send(await getLatestTransferMovements({ limit }));
   });
 };

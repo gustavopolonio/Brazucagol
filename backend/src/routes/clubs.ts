@@ -19,6 +19,7 @@ import {
   removeClubRoleForUser,
   removeOwnClubRoleForUser,
 } from "@/services/clubRoleManagement";
+import { getClubSentTransferProposalsPage } from "@/services/clubSentTransferProposals";
 import { buyClubStoreItemWithCoins } from "@/services/clubStorePurchase";
 import { getClubCupSquad, setClubCupSquad } from "@/services/cup/squad";
 import { paginationQuerySchema } from "@/utils/pagination";
@@ -238,6 +239,45 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
         if (
           error.message === "Actor player not found." ||
           error.message === "Actor player does not belong to this club."
+        ) {
+          return reply.status(403).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/clubs/:clubId/transfer-proposals", async (request, reply) => {
+    const getClubTransferProposalsParamsSchema = z.object({
+      clubId: z.uuid(),
+    });
+
+    const { clubId } = getClubTransferProposalsParamsSchema.parse(request.params);
+    const { page, limit } = paginationQuerySchema.parse(request.query);
+    const session = request.authSession!;
+
+    try {
+      const proposalsPage = await getClubSentTransferProposalsPage({
+        userId: session.user.id,
+        clubId,
+        page,
+        limit,
+      });
+
+      return reply.status(200).send(proposalsPage);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch club sent transfer proposals");
+
+      if (error instanceof Error) {
+        if (error.message === "Club not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Actor player not found." ||
+          error.message === "Actor player does not belong to this club." ||
+          error.message === "Actor does not have permission to access this club resource."
         ) {
           return reply.status(403).send({ error: error.message });
         }

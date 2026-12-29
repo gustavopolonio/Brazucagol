@@ -50,3 +50,22 @@ export function toLoggableError(error: unknown): LoggableError {
     cause: cause instanceof Error ? toLoggableError(cause) : undefined,
   };
 }
+
+/**
+ * One text with the name and message of the error and of its causes, without stack or query
+ * parameters. The causes matter because Drizzle hides the database error behind "Failed query".
+ */
+export function describeErrorForLog(error: unknown): string {
+  const descriptions: string[] = [];
+  let currentError: LoggableError | undefined = toLoggableError(error);
+
+  while (currentError) {
+    // A refused connection has an empty message, only the code tells what happened.
+    descriptions.push(
+      `${currentError.name}: ${currentError.message || (currentError.code ?? "no message")}`
+    );
+    currentError = currentError.cause;
+  }
+
+  return descriptions.join(" | cause: ");
+}

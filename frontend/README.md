@@ -36,10 +36,19 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
   attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `lib/messages.ts`: `getMessagesClients()` keeps `stores/chatStore.ts` and `stores/notificationsStore.ts` equal to
+  the server while there is a session with a player. Messages are sent with HTTP and received by the socket. After
+  the socket connects again, the open conversation, the list of private ones and the notifications are loaded again.
+  A message is only text: never render it as HTML.
 - `lib/player-profile.ts`: `getPlayerProfileClient()` keeps `stores/playerProfileStore.ts` equal to `GET /players/me`
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
+  socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
+  When that fails, the screen keeps what it had and offers to try again.
+- `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
+  link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -75,12 +84,35 @@ Without PR #55 a player that the server took out of play only comes back with a 
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
+- The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
+- The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
+  but it is shown as plain text, with its marks: no HTML is ever made from it.
+- An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
+- `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
+  because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
+- The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
+  `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
+- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The list of
+  notifications (#150) must link its `achievement_unlocked` ones to `/conquistas`.
+- `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
+  of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
+  two clubs of each match, and this screen does not use it.
+- `/rodadas` shows the league of one division at a time, because `GET /leagues/:id/matches` answers with one, and
+  only the first league of the season (the backend creates one). It lists up to 100 seasons.
+- The API does not say that a season is paused. `/rodadas` says so when the season has started, no round is in
+  progress and the next one starts later. The days without a round are empty in the calendar, without a reason.
+- `GET /cups/:id/bracket` does not say that a coin flip decided a match: the screen says so when a finished match
+  has a winner and the same goals on both sides.
+- No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
+  `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
+  `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
   in the mock data, because no endpoint has them.
 - The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
   same browser (`stores/sentProposalsStore.ts`), and does not know which ones were already answered.
-- After a transfer the header still shows the mock club, and "Comprar passe" in `/trocar-time` does nothing: the
-  header and the store have no real data yet (#120).
+- The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
+  tells that it happened: the header shows the previous club until the profile is loaded again.
+- "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
@@ -92,6 +124,19 @@ Without PR #55 a player that the server took out of play only comes back with a 
   (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
   25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
   `lib/realtime-subscription.ts`.
+- Chat: only private conversations have an unread count. The server keeps none for the global and club chats.
+- The server does not tell the sender when a private message is read, nor when a moderator deletes a message. The
+  mark "Lida" and the deletion show up when the conversation is loaded again: when it is opened, or after a
+  reconnection. Only its 50 newest messages are loaded again. The older ones that are already on the screen can stay
+  as they were until the page is reloaded.
+- A new private conversation can only start from the name of an author in the global or club chat. The buttons of the
+  profile and the search of the top bar are still mock.
+- A conversation keeps at most 500 messages on the screen. The list has at most the 100 latest private conversations
+  and the 100 latest notifications, because these two endpoints have no pages.
+- The chat API has no online status and no avatar: the players show the crest of their club, or
+  the first letter of their name.
+- A transfer proposal notification does not say which club it is, and has no button to answer it: the server
+  sends only ids.
 
 ## Checking against a throwaway backend
 
