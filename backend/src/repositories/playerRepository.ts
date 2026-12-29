@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { players, type Player } from "@/db/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { clubMembers, clubs, players, type Club, type ClubMember, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
@@ -301,6 +302,45 @@ export async function updatePlayerChatMutedUntil({
       id: players.id,
       chatMutedUntil: players.chatMutedUntil,
     });
+
+  return rows[0] ?? null;
+}
+
+type PlayerProfileClub = Pick<Club, "id" | "name" | "logoUrl">;
+
+export type PlayerProfileRow = Pick<Player, "id" | "name" | "level" | "coins" | "vipExpiresAt"> & {
+  club: PlayerProfileClub | null;
+  clubRole: ClubMember["role"] | null;
+  nextClub: PlayerProfileClub | null;
+};
+
+interface GetPlayerProfileByUserIdProps {
+  db: Transaction | DbClient;
+  userId: string;
+}
+
+export async function getPlayerProfileByUserId({
+  db,
+  userId,
+}: GetPlayerProfileByUserIdProps): Promise<PlayerProfileRow | null> {
+  const nextClubs = alias(clubs, "next_clubs");
+  const rows = await db
+    .select({
+      id: players.id,
+      name: players.name,
+      level: players.level,
+      coins: players.coins,
+      vipExpiresAt: players.vipExpiresAt,
+      club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+      clubRole: clubMembers.role,
+      nextClub: { id: nextClubs.id, name: nextClubs.name, logoUrl: nextClubs.logoUrl },
+    })
+    .from(players)
+    .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
+    .leftJoin(clubs, eq(clubMembers.clubId, clubs.id))
+    .leftJoin(nextClubs, eq(clubMembers.nextClubId, nextClubs.id))
+    .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .limit(1);
 
   return rows[0] ?? null;
 }

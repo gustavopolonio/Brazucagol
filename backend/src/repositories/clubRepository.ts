@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import {
   clubMembers,
   clubs,
@@ -120,6 +120,58 @@ export async function getClubSummaryById(clubId: string): Promise<ClubSummaryRow
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+interface TransferMarketClubsFilter {
+  playerClubId: string;
+  search: string | undefined;
+}
+
+function buildTransferMarketClubsFilter({ playerClubId, search }: TransferMarketClubsFilter) {
+  // %, _ and \ are wildcards in LIKE, so they are escaped to be searched as plain text.
+  const escapedSearch = search?.replace(/[\\%_]/g, "\\$&");
+
+  return and(
+    isNull(clubs.deletedAt),
+    ne(clubs.id, playerClubId),
+    escapedSearch ? ilike(clubs.name, `%${escapedSearch}%`) : undefined
+  );
+}
+
+interface ListTransferMarketClubsProps extends TransferMarketClubsFilter {
+  limit: number;
+  offset: number;
+}
+
+export async function listTransferMarketClubs({
+  playerClubId,
+  search,
+  limit,
+  offset,
+}: ListTransferMarketClubsProps): Promise<ClubPreviewRow[]> {
+  return db
+    .select({
+      id: clubs.id,
+      name: clubs.name,
+      logoUrl: clubs.logoUrl,
+    })
+    .from(clubs)
+    .where(buildTransferMarketClubsFilter({ playerClubId, search }))
+    .orderBy(asc(clubs.name))
+    .limit(limit)
+    .offset(offset);
+}
+
+export async function countTransferMarketClubs({
+  playerClubId,
+  search,
+}: TransferMarketClubsFilter): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubs)
+    .where(buildTransferMarketClubsFilter({ playerClubId, search }));
+
+  return result.total;
 }
 
 interface GetClubCoinsForUpdateProps {

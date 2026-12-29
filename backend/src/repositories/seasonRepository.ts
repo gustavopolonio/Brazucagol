@@ -273,6 +273,26 @@ export async function getSeasonMatchesProgress({
   return progress;
 }
 
+interface GetLatestStartedSeasonProps {
+  db: Transaction | DbClient;
+  currentDate: Date;
+}
+
+// The season being played or, between two seasons, the one that just ended.
+export async function getLatestStartedSeason({
+  db,
+  currentDate,
+}: GetLatestStartedSeasonProps): Promise<SeasonIdRow | null> {
+  const rows = await db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(lte(seasons.startsAt, currentDate))
+    .orderBy(desc(seasons.startsAt))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
 interface GetSeasonStartsAtByIdProps {
   db: Transaction | DbClient;
   seasonId: string;
