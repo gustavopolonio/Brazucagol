@@ -6,7 +6,7 @@ import type { ActionFeedback } from "@/lib/transfer-messages";
 
 type ServerAction = {
   feedback: ActionFeedback | null;
-  /** Does nothing while another action is running. `action` must not reject. */
+  /** Does nothing while another action is running. If `action` or `refresh` throws, the screen is unlocked anyway. */
   run: (actionId: string, action: () => Promise<ActionFeedback>) => void;
   /** Nothing else can be sent until the server answered and the screen was updated. */
   runningActionId: string | null;
@@ -28,11 +28,14 @@ export function useServerAction(refresh: () => Promise<void>): ServerAction {
     setRunningActionId(actionId);
     setFeedback(null);
 
-    setFeedback(await action());
-    await refresh();
-
-    isRunningRef.current = false;
-    setRunningActionId(null);
+    try {
+      setFeedback(await action());
+      await refresh();
+    } finally {
+      // Whatever happens, the screen must not stay locked.
+      isRunningRef.current = false;
+      setRunningActionId(null);
+    }
   }
 
   return {
