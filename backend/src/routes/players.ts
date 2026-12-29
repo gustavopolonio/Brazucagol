@@ -3,6 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { grantInitialTransferPass } from "@/services/initialTransferPass";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
 import { getLoggedPlayerCooldowns } from "@/services/playerCooldowns";
 import { getLoggedPlayerInventory } from "@/services/playerInventory";
@@ -319,6 +320,18 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         await tx.insert(playerTotalStats).values({
           playerId: createdPlayer.id,
         });
+
+        const hasGrantedTransferPass = await grantInitialTransferPass({
+          transaction: tx,
+          playerId: createdPlayer.id,
+        });
+
+        if (!hasGrantedTransferPass) {
+          request.log.error(
+            { playerId: createdPlayer.id },
+            "Transfer pass item not found in store_items. Player created without the free pass."
+          );
+        }
 
         return createdPlayer;
       });
