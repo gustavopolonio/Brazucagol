@@ -34,10 +34,6 @@ export function emitToRooms(roomNames: string[], event: string, payload: unknown
   }
 }
 
-export function disconnectPlayerSockets(playerId: string) {
-  getSocketServer().in(`player:${playerId}`).disconnectSockets(true);
-}
-
 export function emitToAll(event: string, payload: unknown) {
   try {
     const io = getSocketServer();
@@ -50,7 +46,7 @@ export function emitToAll(event: string, payload: unknown) {
 export function disconnectPlayerSockets(playerId: string) {
   try {
     const io = getSocketServer();
-    io.in(`player:${playerId}`).disconnectSockets();
+    io.in(`player:${playerId}`).disconnectSockets(true);
   } catch {
     // Socket.IO server not initialized; there are no sockets in worker-only processes.
   }
