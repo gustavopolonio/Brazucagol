@@ -27,6 +27,12 @@ export const clubRoleEnum = pgEnum("club_role", [
 export const competitionTypeEnum = pgEnum("competition_type", ["league", "cup"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const seasonRecordTypeEnum = pgEnum("season_record_type", ["hour_goals", "round_goals"]);
+export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
+  "hour",
+  "round",
+  "season_leaderboard",
+  "season_record",
+]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
 export const itemPricingTypeEnum = pgEnum("item_pricing_type", [
   "coins_only",
@@ -237,6 +243,22 @@ export const seasonRecordHolders = pgTable(
   ]
 );
 
+// One row per paid reward batch, inserted in the same transaction as the coins/VIP grants.
+export const rewardPayouts = pgTable(
+  "reward_payouts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    type: rewardPayoutTypeEnum("type").notNull(),
+    // hour -> hour key
+    // round -> competition id + league round (or cup round id)
+    // season_leaderboard -> season id
+    // season_record -> season id + record type
+    periodKey: varchar("period_key", { length: 255 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("reward_payouts_type_period_unique").on(table.type, table.periodKey)]
+);
+
 export const competitions = pgTable("competitions", {
   id: uuid("id").defaultRandom().primaryKey(),
   seasonId: uuid("season_id")
@@ -322,6 +344,7 @@ export const clubs = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: varchar("name", { length: 100 }).notNull(),
     stadium: varchar("stadium", { length: 100 }),
+    city: varchar("city", { length: 100 }),
     region: varchar("region", { length: 100 }),
     logoUrl: varchar("logo_url", { length: 255 }),
     coins: integer("coins").default(0).notNull(),
@@ -669,6 +692,7 @@ export const clubMembers = pgTable(
       .references(() => clubs.id, { onDelete: "cascade" }),
     role: clubRoleEnum("role").default("player").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+    presidentAppointedAt: timestamp("president_appointed_at", { withTimezone: true }), // Last time this member became president
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
   (table) => [
@@ -804,6 +828,7 @@ export type NewSeasonPause = typeof seasonPauses.$inferInsert;
 export type SeasonRecord = typeof seasonRecords.$inferSelect;
 export type NewSeasonRecord = typeof seasonRecords.$inferInsert;
 export type SeasonRecordType = (typeof seasonRecordTypeEnum.enumValues)[number];
+export type RewardPayoutType = (typeof rewardPayoutTypeEnum.enumValues)[number];
 export type ItemType = (typeof itemTypeEnum.enumValues)[number];
 export type ItemPricingType = (typeof itemPricingTypeEnum.enumValues)[number];
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];

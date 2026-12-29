@@ -152,6 +152,24 @@ export async function createAndDeliverNotification({
   return createdNotification;
 }
 
+// For notifications about something already committed (e.g. reward payouts): failures are only logged.
+export async function createAndDeliverNotificationsBestEffort(
+  notifications: CreateNotificationParams[]
+): Promise<void> {
+  await Promise.all(
+    notifications.map(async (notification) => {
+      try {
+        await createAndDeliverNotification(notification);
+      } catch (error) {
+        console.error(
+          `[notification] failed to create notification playerId=${notification.playerId} type=${notification.type}`,
+          error
+        );
+      }
+    })
+  );
+}
+
 export async function markAsRead({
   playerId,
   notificationId,
