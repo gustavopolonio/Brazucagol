@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/drizzle";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
-import { clearGameplayPresence } from "@/services/gameplayPresenceStore";
+import { endGameplayOnLogout } from "@/services/gameplayPresence";
 
 export const authRoutes = async (fastify: FastifyInstance) => {
   fastify.route({
@@ -45,8 +45,9 @@ export const authRoutes = async (fastify: FastifyInstance) => {
         // Process authentication request
         const response = await auth.handler(req);
 
-        if (logoutPlayerId) {
-          await clearGameplayPresence(logoutPlayerId);
+        // A refused logout keeps the session valid, so the player must stay connected.
+        if (logoutPlayerId && response.ok) {
+          await endGameplayOnLogout(logoutPlayerId);
         }
 
         response.headers.forEach((value, key) => reply.header(key, value));
