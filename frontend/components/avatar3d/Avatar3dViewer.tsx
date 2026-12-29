@@ -6,6 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping, Vector3 } from "three";
 
 import { useAvatar3dQualityStore } from "@/stores/avatar3dQualityStore";
+import { usePenaltySceneStore } from "@/stores/penaltySceneStore";
 
 import { DEFAULT_CLUB_KIT, type Avatar3dAnimation, type Avatar3dConfig, type Avatar3dKit } from "./avatar3dConfig";
 import { Avatar3dErrorBoundary } from "./Avatar3dErrorBoundary";
@@ -72,6 +73,8 @@ export function Avatar3dViewer({
 }: Avatar3dViewerProps) {
   const quality = useAvatar3dQualityStore((state) => state.quality);
   const lowerQuality = useAvatar3dQualityStore((state) => state.lowerQuality);
+  // The penalty covers the whole screen: the GPU is all for it.
+  const isCovered = usePenaltySceneStore((state) => state.isOpen);
   const [isTooSlowForSharpZoom, setIsTooSlowForSharpZoom] = useState(false);
   const [headOffsetRef] = useState(() => ({ current: new Vector3() }));
   const { elementRef, isOnScreen } = useIsOnScreen();
@@ -94,7 +97,7 @@ export function Avatar3dViewer({
         <Canvas
           camera={{ position: [0, framing.cameraHeight, 6], fov: isFace ? 14 : CAMERA_FIELD_OF_VIEW, near: 0.5, far: 30 }}
           dpr={isLowQuality ? lowPixelRatio : highPixelRatio}
-          frameloop={isPaused || !isOnScreen ? "never" : activeFrameLoop}
+          frameloop={isPaused || isCovered || !isOnScreen ? "never" : activeFrameLoop}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping, toneMappingExposure: 1.12 }}
           key={quality}
           shadows={isFace || isLowQuality ? false : "percentage"}

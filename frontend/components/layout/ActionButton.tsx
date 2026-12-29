@@ -1,13 +1,24 @@
 'use client';
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEventHandler } from "react";
 
 import { Button } from "@/components/ui/Button";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
+import { cn } from "@/lib/cn";
 
-export function ActionButton({ actionButton }: Readonly<{ actionButton: ActionButtonData }>) {
-  const [remainingSeconds, setRemainingSeconds] = useState(actionButton.cooldownRemainingSeconds);
+type ActionButtonProps = {
+  actionButton: ActionButtonData;
+  // Only for development: ignores the mock cooldown.
+  isForcedReady?: boolean;
+  // It only shows the state of something automatic: never clickable.
+  isInformational?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+};
+
+export function ActionButton({ actionButton, isForcedReady = false, isInformational = false, onClick }: Readonly<ActionButtonProps>) {
+  const [mockRemainingSeconds, setRemainingSeconds] = useState(actionButton.cooldownRemainingSeconds);
+  const remainingSeconds = isForcedReady ? 0 : mockRemainingSeconds;
 
   useEffect(() => {
     if (remainingSeconds <= 0) {
@@ -42,7 +53,15 @@ export function ActionButton({ actionButton }: Readonly<{ actionButton: ActionBu
   const isAvailable = remainingSeconds <= 0;
 
   return (
-    <Button className="group flex min-h-27 flex-col items-center justify-end gap-2 text-center transition hover:-translate-y-1" variant="unstyled">
+    <Button
+      className={cn(
+        "group flex min-h-27 flex-col items-center justify-end gap-2 text-center transition enabled:hover:-translate-y-1 disabled:opacity-100",
+        isInformational && "disabled:cursor-default",
+      )}
+      disabled={isInformational || !isAvailable}
+      onClick={onClick}
+      variant="unstyled"
+    >
       <span
         className="relative flex h-19.5 w-19.5 items-center justify-center rounded-full p-1.5 shadow-[0_4px_0_var(--homepage-action-shadow)]"
         style={{
