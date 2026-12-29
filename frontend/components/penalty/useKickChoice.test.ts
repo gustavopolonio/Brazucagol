@@ -1,33 +1,21 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { beforeEach, mock, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { registerComponentLoader } from "../../lib/component-test-loader.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore, type GameplayState } from "../../stores/gameplayStore.ts";
 import type { KickChoice } from "./kickChoice.ts";
 import type { KickActionId } from "./penaltyKickTypes.ts";
 
 type TestGlobal = { testGetGameplayState?: () => GameplayState };
 
-// On the server, where this test renders, the hook of the store only gives its initial state. This one gives the current one.
-const FAKE_STORE_MODULE = "data:text/javascript,export const useGameplayStore = () => globalThis.testGetGameplayState();";
 (globalThis as unknown as TestGlobal).testGetGameplayState = useGameplayStore.getState;
 
-// Node does not know the "@/" imports of the app.
-const resolverSource = `
-  export function resolve(specifier, context, nextResolve) {
-    if (specifier === "@/stores/gameplayStore") return { url: ${JSON.stringify(FAKE_STORE_MODULE)}, shortCircuit: true };
-    const isOfApp = context.parentURL?.startsWith(${JSON.stringify(new URL("../../", import.meta.url).href)}) && !context.parentURL.includes("/node_modules/");
-    if (!isOfApp || !/^(@\\/|\\.)/.test(specifier)) return nextResolve(specifier, context);
-    const url = specifier.startsWith("@/")
-      ? new URL(specifier.slice(2), ${JSON.stringify(new URL("../../", import.meta.url).href)})
-      : new URL(specifier, context.parentURL);
-    if (!url.pathname.endsWith(".ts")) url.pathname += ".ts";
-    return nextResolve(url.href, context);
-  }
-`;
-register(`data:text/javascript,${encodeURIComponent(resolverSource)}`);
+registerComponentLoader({
+  // When it renders to HTML, the real hook of the store only gives the initial state.
+  "@/stores/gameplayStore": "export const useGameplayStore = (selector) => selector(globalThis.testGetGameplayState());",
+});
 const { useKickChoice } = await import("./useKickChoice.ts");
 
 const KICK_ACTION_IDS: KickActionId[] = ["penalty", "free_kick"];

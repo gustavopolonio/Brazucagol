@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 import { DEFAULT_GOALKEEPER_KIT, DEFAULT_WALL_KIT, type GoalkeeperKit, type WallKit } from "./goalkeeperKit";
-import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
+import { KickChoicePanel } from "./KickChoicePanel";
 import { KICK_ACTIONS, type KickActionId } from "./penaltyKickTypes";
 import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
@@ -156,18 +156,13 @@ export function PenaltyScene({
         ) : null}
 
         {phase === "choosing" ? (
-          <div className="flex w-full flex-col items-center gap-3">
-            <p
-              className={cn(
-                "rounded-3xl bg-black/45 px-4 py-2 text-center text-base font-black text-balance text-white",
-                cooldownText === null && "[@media(max-height:480px)]:hidden",
-              )}
-              role="status"
-            >
-              {cooldownText ?? "Escolha o canto"}
-            </p>
-            <PenaltyDirectionButtons isDisabled={isChoiceLocked} kickTypes={KICK_ACTIONS[actionId].kickTypes} onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
-          </div>
+          <KickChoicePanel
+            cooldownText={cooldownText}
+            isLocked={isChoiceLocked}
+            kickTypes={KICK_ACTIONS[actionId].kickTypes}
+            onChoose={chooseKick}
+            selectedKickTypeId={kickTypeId}
+          />
         ) : null}
       </div>
 

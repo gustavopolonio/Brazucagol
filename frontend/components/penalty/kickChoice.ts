@@ -9,24 +9,28 @@ export type KickChoice = {
   isLocked: boolean;
 };
 
+type KickChoiceInput = {
+  hasChosen: boolean;
+  isJustUsed: boolean;
+  /** Until `getKickCooldownDeadline`. */
+  remainingSeconds: number;
+};
+
 export function getKickCooldownDeadline(actionId: KickActionId, { cooldownDeadlines }: GameplayState): number | null {
   return cooldownDeadlines?.[actionId] ?? null;
 }
 
-function getCooldownText(actionId: KickActionId, { usedActionTypes }: GameplayState, remainingSeconds: number): string | null {
-  // The new cooldown was not loaded yet: the remaining time is still the one of the previous one.
-  if (usedActionTypes.includes(actionId)) return "Aguarde para tentar de novo.";
-  if (remainingSeconds <= 0) return null;
-  return getFeedbackMessage({ actionType: actionId, outcome: { status: "cooldown", ttlRemainingSeconds: remainingSeconds } }).text;
+/** Its new cooldown was not loaded yet: the deadline is still the one of the previous one. */
+export function isKickJustUsed(actionId: KickActionId, { usedActionTypes }: GameplayState): boolean {
+  return usedActionTypes.includes(actionId);
 }
 
-/** Whether the player of an open scene can choose. `remainingSeconds` are the ones until `getKickCooldownDeadline`. */
-export function getKickChoice(
-  actionId: KickActionId,
-  gameplay: GameplayState,
-  { hasChosen, remainingSeconds }: { hasChosen: boolean; remainingSeconds: number },
-): KickChoice {
+/** Whether the player of an open scene can choose. */
+export function getKickChoice(actionId: KickActionId, { hasChosen, isJustUsed, remainingSeconds }: KickChoiceInput): KickChoice {
   // After the choice, the answer of this attempt says everything.
-  const cooldownText = hasChosen ? null : getCooldownText(actionId, gameplay, remainingSeconds);
-  return { cooldownText, isLocked: hasChosen || cooldownText !== null };
+  if (hasChosen) return { cooldownText: null, isLocked: true };
+  if (isJustUsed) return { cooldownText: "Aguarde para tentar de novo.", isLocked: true };
+  if (remainingSeconds <= 0) return { cooldownText: null, isLocked: false };
+  const { text } = getFeedbackMessage({ actionType: actionId, outcome: { status: "cooldown", ttlRemainingSeconds: remainingSeconds } });
+  return { cooldownText: text, isLocked: true };
 }

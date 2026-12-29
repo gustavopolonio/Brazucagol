@@ -8,7 +8,7 @@ import { createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayCl
 import type { GoalActionType, GoalResult, ManualGoalActionType } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayStore.ts";
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
-import { getKickChoice, getKickCooldownDeadline } from "./kickChoice.ts";
+import { getKickChoice, getKickCooldownDeadline, isKickJustUsed } from "./kickChoice.ts";
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt.ts";
 import { createServerPenaltyResultSource, getPenaltyResult, type PenaltyResultSource } from "./penaltyResult.ts";
 import type { KickActionId } from "./penaltyKickTypes.ts";
@@ -109,7 +109,7 @@ function getBarMessage() {
 function getSceneChoice(actionId: KickActionId, { kickTypeId }: PenaltySequence) {
   const gameplay = useGameplayStore.getState();
   const remainingSeconds = getRemainingSeconds(getKickCooldownDeadline(actionId, gameplay) ?? 0);
-  return getKickChoice(actionId, gameplay, { hasChosen: kickTypeId !== null, remainingSeconds });
+  return getKickChoice(actionId, { hasChosen: kickTypeId !== null, isJustUsed: isKickJustUsed(actionId, gameplay), remainingSeconds });
 }
 
 beforeEach(() => {
