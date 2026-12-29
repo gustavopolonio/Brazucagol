@@ -4,7 +4,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { getActionBarMessage } from "../../lib/action-bar-messages.ts";
 import { getActionAvailability } from "../../lib/action-availability.ts";
 import { getRemainingSeconds } from "../../lib/cooldown-countdown.ts";
-import { createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayClient } from "../../lib/gameplay-client.ts";
+import { ATTEMPT_GUARD_MILLISECONDS, createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayClient } from "../../lib/gameplay-client.ts";
 import type { GoalResult } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayStore.ts";
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
@@ -126,9 +126,29 @@ test("nothing is sent until the first pick, which sends one attempt without the 
   await sendResult(createGoalResult("scored"));
   assert.deepEqual([getSequence().phase, getSequence().isGoal, getSequence().wrongStepIndex], ["passing", true, null]);
   endPass();
-  ["midfield-2", "attack-3"].forEach(pickAndPass);
+  for (const pieceId of ["midfield-2", "attack-3"]) {
+    // The trail is available and the guard of the client is over, so only the scene can stop a second attempt.
+    await advance(ATTEMPT_GUARD_MILLISECONDS);
+    assert.equal(isTrailBlocked(), false);
+    pickAndPass(pieceId);
+    assert.equal(attempts.length, 1);
+  }
   assert.equal(getSequence().phase, "shot");
-  assert.equal(attempts.length, 1);
+});
+
+test("the three picks ask for one result", async () => {
+  let requestCount = 0;
+  const { attempt, endPass, getSequence, pickAndPass } = openScene({
+    hasOwnTimeLimit: true,
+    requestResult: async () => {
+      requestCount += 1;
+      return { result: { outcome: "goal" }, showInActionBar: () => {} };
+    },
+  });
+  await attempt.pickPiece("defence-1");
+  endPass();
+  ["midfield-1", "attack-1"].forEach(pickAndPass);
+  assert.deepEqual([getSequence().phase, requestCount], ["shot", 1]);
 });
 
 test("a miss of the server has one wrong step", async () => {
@@ -252,6 +272,13 @@ test("a scene that closes because the player left puts no message in the store o
   attempt.cancel();
   await letRequestsFinish();
   assert.deepEqual(useGameplayStore.getState(), INITIAL_GAMEPLAY_STATE);
+});
+
+test("a source with its own limit has no second clock", async () => {
+  const { attempt, getSequence } = openScene({ hasOwnTimeLimit: true, requestResult: () => new Promise(() => {}) });
+  void attempt.pickPiece("defence-1");
+  await advance(PENALTY_RESULT_TIMEOUT_MILLISECONDS * 2);
+  assert.equal(getSequence().phase, "waiting");
 });
 
 test("a source without its own limit fails after 8 s, or when it rejects", async () => {

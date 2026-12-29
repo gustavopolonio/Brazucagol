@@ -62,7 +62,8 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   action bar tells it (`showOutcome()` of the gameplay client). A cooldown that starts in another tab locks the first
   pick with the time that is left, like in the kick scenes (`components/penalty/useKickChoice.ts`).
 - Mock data only, in development: `?trailReady` ignores the cooldown and `?trailOutcome=goal|missed|error|timeout`
-  says the result. The ones of the kicks are in `components/penalty/penaltyDevelopmentOptions.ts`.
+  says the result (`saved`, from the shared list, is also accepted, and is no goal). The ones of the kicks are in
+  `components/penalty/penaltyDevelopmentOptions.ts`.
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
 sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
