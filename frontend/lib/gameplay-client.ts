@@ -174,7 +174,8 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
       break;
 
     case "offline":
-      if (pendingAttempt) {
+      // An offline answer that arrives after the timeout still needs the reconnection.
+      if (pendingAttempt || unansweredActionType) {
         settleAttempt(result);
         // The server puts a player in play when the socket connects.
         socketClient.disconnect();
