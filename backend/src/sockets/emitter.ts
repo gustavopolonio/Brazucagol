@@ -4,6 +4,10 @@ import {
   setSocketServer as setSocketServerInstance,
 } from "@/sockets/socketServer";
 
+// Joined only after the session is checked. A socket is already connected (and receives `emitToAll`)
+// while its session is still being checked.
+export const AUTHENTICATED_PLAYERS_ROOM_NAME = "players:authenticated";
+
 export function setSocketServer(server: Server) {
   setSocketServerInstance(server);
 }
@@ -15,6 +19,19 @@ export function emitToPlayer(playerId: string, event: string, payload: unknown) 
   } catch {
     // Socket.IO server not initialized; ignore emits in worker-only processes.
   }
+}
+
+export function emitToAuthenticatedPlayers(event: string, payload: unknown) {
+  try {
+    const io = getSocketServer();
+    io.to(AUTHENTICATED_PLAYERS_ROOM_NAME).emit(event, payload);
+  } catch {
+    // Socket.IO server not initialized; ignore emits in worker-only processes.
+  }
+}
+
+export function disconnectPlayerSockets(playerId: string) {
+  getSocketServer().in(`player:${playerId}`).disconnectSockets(true);
 }
 
 export function emitToAll(event: string, payload: unknown) {

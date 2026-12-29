@@ -7,14 +7,17 @@ import {
   handleSocketConnected,
   handleSocketDisconnected,
 } from "@/sockets/handlers/connection";
+import { allowSocketRequest } from "@/sockets/allowSocketRequest";
 import { registerGameplayHandlers } from "@/sockets/handlers/gameplay";
 import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
 import { startOnlinePlayersCountEmitter } from "@/sockets/emitters/onlinePlayersCountEmitter";
 import { startAutoGoalSubscriber } from "@/sockets/autoGoalSubscriber";
+import { startNewsPublishedSubscriber } from "@/sockets/newsPublishedSubscriber";
 
 export function startSocketServer(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
+    allowRequest: allowSocketRequest,
     cors: {
       origin: env.CLIENT_URL,
       methods: ["GET", "POST"],
@@ -25,6 +28,7 @@ export function startSocketServer(fastify: FastifyInstance) {
   setSocketServer(io);
   startLeaderboardSnapshotEmitter();
   startAutoGoalSubscriber();
+  startNewsPublishedSubscriber();
   startOnlinePlayersCountEmitter();
 
   io.on("connection", async (socket) => {
