@@ -481,6 +481,8 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
           error.message === "Player does not belong to this club." ||
           error.message === "Player needs an active VIP to claim presidency." ||
           error.message === "Club already has a president." ||
+          error.message ===
+            "Player has been inactive for too many days with rounds to claim presidency." ||
           error.message === "Unable to assign presidency role."
         ) {
           return reply.status(400).send({ error: error.message });
