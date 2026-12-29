@@ -1,6 +1,7 @@
 "use client";
 
 import { Mail } from "lucide-react";
+import { useCallback, useState } from "react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import { MessagePanel } from "@/components/messages/MessagePanel";
@@ -11,7 +12,15 @@ import {
   messageThreads,
   type MessageCategory,
 } from "@/components/messages/messages-data";
+import { ServerMessagePanel } from "@/components/messages/ServerMessagePanel";
+import {
+  useUnreadNotificationsCount,
+  useUnreadPrivateMessagesCount,
+} from "@/components/messages/useUnreadCounts";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
+import { UnreadBadge } from "@/components/ui/UnreadBadge";
+import type { ChatPlayer } from "@/lib/chat-api";
+import { SERVER_URL } from "@/lib/server-url";
 import { useMessageSettingsStore } from "@/stores/messageSettingsStore";
 
 export function MessagesPage() {
@@ -25,8 +34,33 @@ export function MessagesPage() {
     (state) => state.setShowChatBackground,
   );
   const showChatBackground = useMessageSettingsStore((state) => state.showChatBackground);
+  const pageCategory = useMessageSettingsStore((state) => state.pageCategory);
+  const setPageCategory = useMessageSettingsStore((state) => state.setPageCategory);
+  const [privateChatPlayer, setPrivateChatPlayer] = useState<ChatPlayer | null>(null);
+  const unreadNotificationsCount = useUnreadNotificationsCount();
+  const unreadPrivateMessagesCount = useUnreadPrivateMessagesCount();
+  const unreadCountByCategory: Partial<Record<MessageCategory, number>> = {
+    private: unreadPrivateMessagesCount,
+    system: unreadNotificationsCount,
+  };
+
+  const handlePlayerSelect = useCallback((player: ChatPlayer | null) => {
+    setPrivateChatPlayer(player);
+    setPageCategory("private");
+  }, [setPageCategory]);
+
   const tabs: TabItem<MessageCategory>[] = messageCategoryOrder.map((messageCategory) => ({
-    content: (
+    badge: (
+      <UnreadBadge className="ml-2 tracking-normal" count={unreadCountByCategory[messageCategory] ?? 0} />
+    ),
+    content: SERVER_URL ? (
+      <ServerMessagePanel
+        category={messageCategory}
+        onPlayerSelect={handlePlayerSelect}
+        privateChatPlayer={privateChatPlayer}
+        showChatBackground={showChatBackground}
+      />
+    ) : (
       <MessagePanel
         showChatBackground={showChatBackground}
         threads={messageThreads.filter((messageThread) => messageThread.category === messageCategory)}
@@ -64,6 +98,8 @@ export function MessagesPage() {
           <div className="px-3 py-3 md:px-5 md:py-5">
             <Tabs
               defaultValue="private"
+              onSelectedValueChange={setPageCategory}
+              selectedValue={SERVER_URL ? pageCategory : undefined}
               headerAction={
                 <MessageSettingsMenu
                   isFloatingChatEnabled={isFloatingChatEnabled}

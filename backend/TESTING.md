@@ -1,0 +1,79 @@
+# Test coverage
+
+How to run the tests: [README.md](./README.md). **U** = unit test (`pnpm test`), **I** = integration test
+(`pnpm test:integration`). Update this list when you add or remove tests.
+
+The fixtures and helpers of the integration tests query the database directly, on purpose: they are test-only
+code, so their queries do not belong in the `repositories` layer.
+
+## Tested
+
+### Cooldowns and presence
+
+- Key format `cooldown:v1:{actionType}:{playerId}`, `SET NX EX`, expiration, retry when the key expires in
+  the middle, release only by the owner (U)
+- 10 minutes, or 5 minutes with an active VIP, including the exact moment the VIP ends (U, I)
+- Login creates `gameplay:v1:online_players`, `auto_goal:v1:schedule` and the three manual cooldowns; a second
+  connection keeps what is running (U, I)
+- Heartbeat, logout, online window limits (U) and the offline cleanup script (I)
+- `GET /players/me/cooldowns` (U)
+
+### Manual goals (penalty, free kick, trail)
+
+- Scored and missed, at the limit of each probability, with the coins of each action (U, I)
+- Refused: cooldown, offline, match not in progress, player of another club, Redis unavailable (U)
+- Counted once in the match, the player round stats, the coins and the hour, round and season leaderboards (I)
+- Concurrent attempts of one player count one goal; concurrent goals of many players are all counted (I)
+- A failure while saving gives the action back (U, I)
+- Copa Brazuca: a goal outside the squad counts for the player only (I)
+
+### Auto goals
+
+- Only due and online players score; next goal in 10 or 5 minutes (U, I)
+- Retry times without a match and after an error, claim of another worker, logout during the goal (U)
+- Message in `auto_goal:v1:scored_channel` (U, I); workers running at the same time count one goal (I)
+
+### Levels
+
+- Level up by the goals of the finished matches plus the current one (U, I); never down (U)
+
+### Rewards
+
+- Hour (top 3), round and season (top 10): amounts, ties, deleted players, missing VIP item (U)
+- Season records (hour and round): every holder is paid, a lower value never replaces a record (U, I)
+- Club prizes: league (first four of each division), cups (three placements), league win and draw bonus (U, I)
+- Never paid twice, under concurrent calls and after a repeated run: every reward above (I)
+- A failed payout is rolled back and can be paid later (I)
+
+### Rounds
+
+- Start at the round date and finish 24 hours later; day and hour keys in São Paulo time (U, I)
+- Finish: winner, standings, total stats, club bonus, round prizes, next round started, once (I)
+- Cup draw: a winner is chosen and goes to the next match (I)
+- The last round makes the season ranking, records and league prizes payable (I)
+
+### VIP
+
+- Use of one, several or all items; the time starts now or is added to the active VIP (U, I)
+- Refused: not enough items, wrong item, invalid quantity (U, I); concurrent use never spends more items than
+  the player has (I)
+- Activation caps the running cooldowns and the next auto goal at 5 minutes, without creating them (I)
+
+### Transfers and proposals
+
+- Proposal: only club leaders, reserves one transfer pass, one pending proposal per club and player (I)
+- Accept between rounds (at once) and during a round (after it ends); competing proposals are refunded (I)
+- Deny, cancel and expire (after 3 days) give the pass back once (I)
+- Change of club with the player's own transfer pass (I)
+
+## Not tested
+
+- Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
+- HTTP routes, except `GET /players/me/cooldowns`; session and roles
+- Payments: checkout and webhook
+- Store purchases with coins, club inventory and giving items to players
+- Club presidency, roles and the squad picking of the Copa Brazuca
+- Season creation, schedule, pauses and rollover (promotion and relegation), cup bracket, third-place match
+- Chat, news, notifications list, saved avatars, transfer market search
+- Achievements, except the ones unlocked in the flows above
+- The `setInterval` loop of the workers and the real expiration of keys in Redis

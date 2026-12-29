@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { PanelCard } from "@/components/layout/PanelCard";
 import type { AccountOption } from "@/components/layout/layoutTypes";
 import { getVipText } from "@/components/layout/player-summary-view";
+import { useUnreadCount } from "@/components/messages/useUnreadCounts";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { SERVER_URL } from "@/lib/server-url";
@@ -32,6 +33,7 @@ const MOCK_VIP_TEXT = "VIP 7 dias 10 minutos";
 export function MyAccountCard() {
   const pathname = usePathname();
   const router = useRouter();
+  const serverUnreadCount = useUnreadCount();
   const vipText = usePlayerProfileStore(getVipText);
 
   return (
@@ -41,6 +43,8 @@ export function MyAccountCard() {
           {accountOptions.map((accountOption) => {
             const AccountOptionIcon = accountOptionIcons[accountOption.iconName];
             const optionHref = accountOption.href;
+            const unreadCount =
+              SERVER_URL && accountOption.href === "/mensagens" ? serverUnreadCount : accountOption.unreadCount;
             const isUnavailable = !optionHref;
             const isSelected = optionHref ? pathname === optionHref : false;
 
@@ -69,9 +73,9 @@ export function MyAccountCard() {
                       filter: `drop-shadow(0 0 1px ${accountOption.secondaryColor}) drop-shadow(0 0 4px ${accountOption.secondaryColor})`,
                     }}
                   />
-                  {accountOption.unreadCount ? (
+                  {unreadCount ? (
                     <span className="absolute -bottom-1 -right-2 flex min-h-4 min-w-4 items-center justify-center rounded-full border border-white bg-[linear-gradient(180deg,var(--homepage-notification-start)_0%,var(--homepage-notification-end)_100%)] px-1 text-[9px] font-black leading-none text-white shadow-[0_1px_0_var(--homepage-topbar-inset)_inset,0_2px_5px_var(--homepage-notification-shadow)]">
-                      {accountOption.unreadCount > 99 ? "99+" : accountOption.unreadCount}
+                      {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                   ) : null}
                 </span>

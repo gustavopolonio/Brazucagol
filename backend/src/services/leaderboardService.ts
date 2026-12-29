@@ -1,3 +1,4 @@
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import { env } from "@/env";
 import { db, type Transaction } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
@@ -124,7 +125,7 @@ async function addPlayersToLeaderboardEntries(
     return {
       playerId,
       goals,
-      playerName: leaderboardPlayer?.playerName ?? null,
+      playerName: leaderboardPlayer?.playerName ?? DELETED_PLAYER_NAME,
       clubId: leaderboardPlayer?.clubId ?? null,
       clubName: leaderboardPlayer?.clubName ?? null,
       clubLogoUrl: leaderboardPlayer?.clubLogoUrl ?? null,

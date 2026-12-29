@@ -19,7 +19,7 @@ export function RoundsMonthView({
   selectedRound,
   viewMode,
 }: Readonly<{
-  currentRound: RoundSchedule;
+  currentRound?: RoundSchedule;
   onChangeMonth: (direction: -1 | 1) => void;
   onRoundSelect: (round: RoundSchedule) => void;
   onSelectCurrentMonth: () => void;
@@ -32,7 +32,7 @@ export function RoundsMonthView({
   return (
     <section className="overflow-hidden rounded-[28px] border border-[var(--rounds-divider)] bg-[linear-gradient(180deg,var(--rounds-surface-strong)_0%,var(--rounds-surface-soft)_100%)] text-[var(--rounds-text-primary)] shadow-[0_16px_32px_var(--rounds-shell-shadow)]">
       <div className="flex flex-col gap-4 px-4 pt-4 pb-7 md:px-5">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <RoundsSecondaryButton className="uppercase" onClick={onSelectCurrentMonth}>
             Hoje
           </RoundsSecondaryButton>
@@ -60,7 +60,7 @@ export function RoundsMonthView({
         </div>
 
         <p className="text-center text-sm leading-6 text-[var(--rounds-text-secondary)]">
-          Cada bloco representa a rodada que abre naquele dia às 19:00 (Brasília). Clique em qualquer data
+          Cada bloco representa a rodada que abre naquele dia às 19:00 (Brasília). Clique em uma rodada
           para abrir a agenda detalhada.
         </p>
       </div>

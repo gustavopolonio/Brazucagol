@@ -13,7 +13,7 @@ export function RoundsMonthDayButton({
   selectedRound,
 }: Readonly<{
   calendarDate: Date;
-  currentRound: RoundSchedule;
+  currentRound?: RoundSchedule;
   onRoundSelect: (round: RoundSchedule) => void;
   round?: RoundSchedule;
   selectedMonth: Date;
@@ -21,12 +21,12 @@ export function RoundsMonthDayButton({
 }>) {
   const isInsideSelectedMonth = isSameMonth(calendarDate, selectedMonth);
   const isSelectedRound = round ? round.roundKey === selectedRound.roundKey : false;
-  const isCurrentRoundDay = round ? round.roundKey === currentRound.roundKey : false;
+  const isCurrentRoundDay = round ? round.roundKey === currentRound?.roundKey : false;
 
   return (
     <button
       className={cn(
-        "space-y-3 cursor-pointer min-h-[160px] border-b border-r border-[var(--rounds-divider)] px-2 py-2 text-left transition hover:bg-[var(--rounds-surface-muted)] md:px-3 md:py-3",
+        "space-y-3 cursor-pointer min-h-[160px] max-md:min-h-16 border-b border-r border-[var(--rounds-divider)] px-2 py-2 text-left transition hover:bg-[var(--rounds-surface-muted)] md:px-3 md:py-3",
         isInsideSelectedMonth ? "bg-transparent" : "bg-[rgba(0,0,0,0.03)] text-[var(--rounds-text-muted)]",
         isSelectedRound ? "bg-[linear-gradient(180deg,rgba(217,255,147,0.6)_0%,rgba(59,130,246,0.1)_100%)]" : ""
       )}

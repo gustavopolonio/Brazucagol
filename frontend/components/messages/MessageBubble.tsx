@@ -1,5 +1,11 @@
+import { Check, CheckCheck } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { MessageCategory, MessageItem } from "@/components/messages/messages-data";
+import type { MessageCategory } from "@/components/messages/messages-data";
+import type { MessageItemView } from "@/components/messages/messages-view";
+import type { ChatPlayer } from "@/lib/chat-api";
 
 const senderNameColors = [
   "#2563eb",
@@ -21,16 +27,22 @@ const senderNameColors = [
 ];
 
 export function MessageBubble({
+  action,
   colorAuthorName,
   isGroupedWithPrevious,
   message,
   messageCategory,
+  onAuthorSelect,
 }: Readonly<{
+  /** Shown below the text. */
+  action?: ReactNode;
   colorAuthorName?: boolean;
   isGroupedWithPrevious?: boolean;
-  message: MessageItem;
+  message: MessageItemView;
   messageCategory: MessageCategory;
+  onAuthorSelect?: (author: ChatPlayer) => void;
 }>) {
+  const { author } = message;
   const shouldShowAuthorName =
     !isGroupedWithPrevious &&
     (messageCategory === "system" ||
@@ -61,17 +73,41 @@ export function MessageBubble({
       )}
     >
       {shouldShowAuthorName ? (
-        <span className="text-sm font-black" style={{ color: authorNameColor }}>
-          {message.authorName}
-        </span>
+        author && !author.isDeleted && onAuthorSelect ? (
+          <Button
+            aria-label={`Conversar com ${message.authorName}`}
+            className="w-fit max-w-full text-left text-sm font-black wrap-anywhere hover:underline"
+            onClick={() => onAuthorSelect(author)}
+            style={{ color: authorNameColor }}
+          >
+            {message.authorName}
+          </Button>
+        ) : (
+          <span className="text-sm font-black" style={{ color: authorNameColor }}>
+            {message.authorName}
+          </span>
+        )
       ) : null}
       <p className="flex items-end justify-between gap-2 text-sm font-semibold leading-relaxed">
         <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">{message.body}</span>
         <time className="inline-block shrink-0 break-normal align-baseline text-[12px] font-bold leading-none opacity-70">
           {message.sentAt}
+          {message.isRead === undefined ? null : <ReadMark isRead={message.isRead} />}
         </time>
       </p>
+      {action}
     </article>
+  );
+}
+
+function ReadMark({ isRead }: Readonly<{ isRead: boolean }>) {
+  const ReadMarkIcon = isRead ? CheckCheck : Check;
+  const label = isRead ? "Lida" : "Enviada";
+
+  return (
+    <span aria-label={label} className="ml-1 inline-block align-[-2px]" role="img" title={label}>
+      <ReadMarkIcon className="h-3.5 w-3.5" strokeWidth={3} />
+    </span>
   );
 }
 
@@ -88,7 +124,7 @@ function getAuthorNameColor({
   messageCategory,
 }: {
   colorAuthorName?: boolean;
-  message: MessageItem;
+  message: MessageItemView;
   messageCategory: MessageCategory;
 }) {
   if (messageCategory === "system") {

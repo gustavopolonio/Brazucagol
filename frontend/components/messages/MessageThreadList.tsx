@@ -1,18 +1,23 @@
 import { Button } from "@/components/ui/Button";
+import { UnreadBadge } from "@/components/ui/UnreadBadge";
 import { cn } from "@/lib/cn";
 import { MessageThreadAvatar } from "@/components/messages/MessageThreadAvatar";
-import type { MessageThread } from "@/components/messages/messages-data";
+import type { MessageThreadView } from "@/components/messages/messages-view";
 
 export function MessageThreadList({
   activeThreadId,
   layout = "page",
   onThreadSelect,
+  showsUnreadOnAvatar = false,
   threads,
 }: Readonly<{
-  activeThreadId: string;
+  /** `null` when none is open. */
+  activeThreadId: string | null;
   layout?: "floating" | "page";
   onThreadSelect: (threadId: string) => void;
-  threads: MessageThread[];
+  /** The floating layout has no room for the unread count next to the subtitle. */
+  showsUnreadOnAvatar?: boolean;
+  threads: MessageThreadView[];
 }>) {
   return (
     <aside className={cn(
@@ -48,10 +53,15 @@ export function MessageThreadList({
               onClick={() => onThreadSelect(thread.id)}
               variant="menu"
             >
-              <MessageThreadAvatar
-                className={layout === "floating" ? "h-9 w-9" : undefined}
-                thread={thread}
-              />
+              <span className="relative shrink-0">
+                <MessageThreadAvatar
+                  className={layout === "floating" ? "h-9 w-9" : undefined}
+                  thread={thread}
+                />
+                {showsUnreadOnAvatar ? (
+                  <UnreadBadge className="absolute -right-1 -top-1" count={thread.unreadCount ?? 0} />
+                ) : null}
+              </span>
 
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">

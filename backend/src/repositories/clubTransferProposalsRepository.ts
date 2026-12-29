@@ -2,9 +2,11 @@ import { and, asc, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import {
   clubs,
   clubTransferProposals,
+  players,
   type Club,
   type ClubTransferProposalStatus,
   type ClubTransferProposal,
+  type Player,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import {
@@ -186,6 +188,59 @@ export async function countPendingIncomingClubTransferProposals({
     .select({ total: count() })
     .from(clubTransferProposals)
     .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }));
+
+  return result.total;
+}
+
+export type SentClubTransferProposalRow = Pick<
+  ClubTransferProposal,
+  "id" | "status" | "createdAt" | "expiresAt"
+> & {
+  targetPlayer: Pick<Player, "id" | "name">;
+};
+
+interface ListSentClubTransferProposalsProps {
+  db: Transaction | DbClient;
+  proposerClubId: string;
+  limit: number;
+  offset: number;
+}
+
+export async function listSentClubTransferProposals({
+  db,
+  proposerClubId,
+  limit,
+  offset,
+}: ListSentClubTransferProposalsProps): Promise<SentClubTransferProposalRow[]> {
+  return db
+    .select({
+      id: clubTransferProposals.id,
+      status: clubTransferProposals.status,
+      createdAt: clubTransferProposals.createdAt,
+      expiresAt: clubTransferProposals.expiresAt,
+      targetPlayer: { id: players.id, name: players.name },
+    })
+    .from(clubTransferProposals)
+    .innerJoin(players, eq(clubTransferProposals.targetPlayerId, players.id))
+    .where(eq(clubTransferProposals.proposerClubId, proposerClubId))
+    .orderBy(desc(clubTransferProposals.createdAt), desc(clubTransferProposals.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountSentClubTransferProposalsProps {
+  db: Transaction | DbClient;
+  proposerClubId: string;
+}
+
+export async function countSentClubTransferProposals({
+  db,
+  proposerClubId,
+}: CountSentClubTransferProposalsProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubTransferProposals)
+    .where(eq(clubTransferProposals.proposerClubId, proposerClubId));
 
   return result.total;
 }

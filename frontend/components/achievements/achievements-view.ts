@@ -1,6 +1,6 @@
 import type { PlayerAchievement } from "@/lib/achievements-api";
 import type { Unverified } from "@/lib/game-data-api";
-import type { PlayerNotificationPayload } from "@/lib/socket-events";
+import type { PlayerNotification } from "@/lib/notifications-api";
 
 import { formatBrasiliaLongDate } from "../../lib/brasiliaTime.ts";
 
@@ -39,12 +39,12 @@ export function getAchievementsProgress(achievementItems: AchievementItem[]): Ac
 
 /** The event of the socket is not checked by the types. */
 export function isAchievementUnlock(notification: unknown): boolean {
-  return (notification as Unverified<PlayerNotificationPayload>)?.type === "achievement_unlocked";
+  return (notification as Unverified<PlayerNotification>)?.type === "achievement_unlocked";
 }
 
 /** `null` when the notification does not have it. */
 export function getUnlockedAchievementName(notification: unknown): string | null {
-  const payload = (notification as Unverified<PlayerNotificationPayload>)?.payload as Unverified<{ name: string }>;
+  const payload = (notification as Unverified<PlayerNotification>)?.payload as Unverified<{ name: string }>;
 
   return typeof payload?.name === "string" && payload.name ? payload.name : null;
 }

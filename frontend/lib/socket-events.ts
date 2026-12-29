@@ -2,8 +2,12 @@
  * Events of the game socket. They mirror the backend by hand, so that no backend code enters the bundle:
  * `backend/src/types/goal.types.ts`, `backend/src/services/goalScoringService.ts` (`GoalActionResult`),
  * `backend/src/sockets/handlers/gameplay.ts`, `backend/src/types/leaderboard.types.ts`,
- * `backend/src/types/news.types.ts`, `backend/src/services/notification.ts` and `backend/src/sockets/emitters/`.
+ * `backend/src/types/news.types.ts` and `backend/src/sockets/emitters/`. The ones of the chat and of the
+ * notifications are in `chat-api.ts` and `notifications-api.ts`, because the API answers with the same objects.
  */
+import type { ClubChatMessage, GlobalChatMessage, PrivateChatMessage } from "./chat-api.ts";
+import type { PlayerNotification } from "./notifications-api.ts";
+
 export type GoalActionType = "auto" | "penalty" | "free_kick" | "trail";
 
 /** Auto goals are scored by the server: the player never attempts one. */
@@ -62,16 +66,11 @@ export type NewsPublishedPayload = {
   title: string;
 };
 
-export type PlayerNotificationPayload = {
-  createdAt: string;
-  id: string;
-  /** Its fields depend on the type. */
-  payload: Record<string, unknown>;
-  readAt: string | null;
-  type: string;
-};
-
 export type ServerToClientEvents = {
+  "chat:club:message": (message: ClubChatMessage) => void;
+  "chat:global:message": (message: GlobalChatMessage) => void;
+  /** Sent to every tab of the two players, so also to the one that sent the message. */
+  "chat:private:message": (message: PrivateChatMessage) => void;
   goal_result: (result: GoalResult) => void;
   "leaderboard:hour_snapshot": (snapshot: LeaderboardSnapshot) => void;
   "leaderboard:round_snapshot": (snapshot: LeaderboardSnapshot) => void;
@@ -79,7 +78,7 @@ export type ServerToClientEvents = {
   /** A post that was just published, by an admin or because its scheduled time arrived. */
   "news:published": (news: NewsPublishedPayload) => void;
   online_players_count: (payload: OnlinePlayersCountPayload) => void;
-  "player:notification": (notification: PlayerNotificationPayload) => void;
+  "player:notification": (notification: PlayerNotification) => void;
 };
 
 export type ClientToServerEvents = {
