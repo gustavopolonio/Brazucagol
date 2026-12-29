@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { Transaction } from "@/lib/drizzle";
 import { matches, cupRounds } from "@/db/schema";
-import { nearestPowerOfTwoCeil } from "@/utils";
+import { createCompetition } from "@/services/competition";
+import { nearestPowerOfTwoCeil, shuffle } from "@/utils";
+
+export const COPA_DO_BRASIL_NAME = "Copa do Brasil";
+export const COPA_BRAZUCA_NAME = "Copa Brazuca";
 
 type BracketMatch = {
   clubHomeId?: string; // club id (uuid)
@@ -73,10 +77,22 @@ export function buildFixedCupBracket({ clubIds }: BuildFixedCupBracketProps): Cu
 
     // Inject bye clubs (only once)
     if (byeClubs.length && previousRoundIndex === 0) {
-      for (const byeClub of byeClubs) {
+      // Each bye club faces a first round winner while there are winners left
+      const byeClubsFacingWinners = byeClubs.slice(0, previousRoundMatchesCount);
+      const byeClubsFacingEachOther = byeClubs.slice(previousRoundMatchesCount);
+
+      for (const byeClub of byeClubsFacingWinners) {
         roundMatches.push({
           clubHomeId: byeClub,
           awayFromMatchIndex: matchIndex++,
+        });
+      }
+
+      // More byes than first round matches: the remaining bye clubs (always an even number) face each other
+      for (let clubIndex = 0; clubIndex < byeClubsFacingEachOther.length; clubIndex += 2) {
+        roundMatches.push({
+          clubHomeId: byeClubsFacingEachOther[clubIndex],
+          clubAwayId: byeClubsFacingEachOther[clubIndex + 1],
         });
       }
 
@@ -148,13 +164,15 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
     const insertedMatchIds: string[] = [];
 
     // Persist matches of current round
-    for (const match of round.matches) {
+    for (let matchIndex = 0; matchIndex < round.matches.length; matchIndex++) {
+      const match = round.matches[matchIndex];
       const [createdMatch] = await db
         .insert(matches)
         .values({
           competitionId,
           cupRoundId,
           type: "cup",
+          bracketPosition: matchIndex,
 
           // Known clubs (first cup round or bye injection)
           clubHomeId: match.clubHomeId ?? null,
@@ -181,4 +199,28 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
   }
 
   console.log("Cup matches persisted successfully");
+}
+
+interface BootstrapCupProps {
+  db: Transaction;
+  seasonId: string;
+  cupName: string;
+  clubIds: string[];
+}
+
+export async function bootstrapCup({ db, seasonId, cupName, clubIds }: BootstrapCupProps) {
+  const cup = await createCompetition({
+    db,
+    seasonId,
+    competitionName: cupName,
+    competitionType: "cup",
+  });
+
+  await persistCupMatches({
+    db,
+    competitionId: cup.id,
+    bracket: buildFixedCupBracket({ clubIds: shuffle(clubIds) }),
+  });
+
+  return cup;
 }

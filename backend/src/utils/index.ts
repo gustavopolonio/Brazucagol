@@ -132,6 +132,12 @@ export function addDaysKeepingRoundStart({ date, daysToAdd }: AddDaysKeepingRoun
   });
 }
 
+const ROUND_DURATION_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+export function getRoundEndDate(roundStartsAt: Date) {
+  return new Date(roundStartsAt.getTime() + ROUND_DURATION_MILLISECONDS);
+}
+
 export function nearestPowerOfTwoCeil(number: number) {
   return Math.pow(2, Math.ceil(Math.log2(number)));
 }
@@ -152,4 +158,18 @@ export function ceilHalf(number: number) {
 
 export function sortByDateAsc<T extends { date: Date }>(items: T[]) {
   return items.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export function shuffle<T>(items: T[]): T[] {
+  const shuffledItems = [...items];
+
+  for (let index = shuffledItems.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffledItems[index], shuffledItems[randomIndex]] = [
+      shuffledItems[randomIndex],
+      shuffledItems[index],
+    ];
+  }
+
+  return shuffledItems;
 }

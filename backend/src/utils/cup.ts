@@ -38,7 +38,30 @@ export function groupCupMatchesByRound(cupMatches: CupMatch[]) {
 
   const cupMatchesByRound = Array.from(roundsMap.values()).sort((a, b) => b.stage - a.stage);
 
+  sortRoundMatchesByBracketPosition(cupMatchesByRound);
+
   return cupMatchesByRound;
+}
+
+// The matches of a cup are created at the same time, so no column gives their order. It comes from
+// the bracket itself: starting at the final, each round follows the order of the slots it feeds in
+// the next round. The third-place match is not fed by the bracket and stays after the final.
+function sortRoundMatchesByBracketPosition(cupMatchesByRound: CupMatchByRound[]) {
+  for (let roundIndex = cupMatchesByRound.length - 1; roundIndex >= 0; roundIndex -= 1) {
+    const roundMatches = cupMatchesByRound[roundIndex].matches;
+    const nextRound = cupMatchesByRound[roundIndex + 1];
+
+    if (!nextRound) {
+      roundMatches.sort((a, b) => Number(a.isThirdPlace) - Number(b.isThirdPlace));
+      continue;
+    }
+
+    const orderedMatchIds = nextRound.matches
+      .flatMap((match) => [match.homeFromMatchId, match.awayFromMatchId])
+      .filter(Boolean);
+
+    roundMatches.sort((a, b) => orderedMatchIds.indexOf(a.id) - orderedMatchIds.indexOf(b.id));
+  }
 }
 
 export function buildCupMatchesMetadata(cupMatchesByRound: CupMatchByRound[]) {
@@ -129,6 +152,7 @@ export function buildMatchPayload({ ctx, match }: BuildMatchPayloadProps) {
     date: match.date,
     homeGoals: match.homeGoals,
     awayGoals: match.awayGoals,
+    isThirdPlace: match.isThirdPlace,
     side: meta?.bracketSide ?? null,
     matchNumber: meta?.matchNumber ?? null,
     home,

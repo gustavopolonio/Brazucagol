@@ -1,6 +1,19 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
-import { competitions, matches, type Match } from "@/db/schema";
+import { and, asc, desc, eq, gt, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import {
+  clubs,
+  competitions,
+  cupRounds,
+  matches,
+  seasons,
+  type Club,
+  type Competition,
+  type CupRound,
+  type Match,
+  type Season,
+} from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { ROUND_TIME_ZONE } from "@/utils";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -10,6 +23,8 @@ export type MatchRow = Pick<
 >;
 
 export type LockedRoundMatch = MatchRow;
+
+export type ScoringMatchRow = MatchRow & Pick<Match, "type" | "competitionId">;
 
 export type MatchCompetitionContext = {
   matchId: string;
@@ -23,6 +38,11 @@ export type MatchCompetitionContext = {
 export type InProgressLeagueRound = {
   competitionId: string;
   leagueRound: number;
+};
+
+export type InProgressCupRound = {
+  competitionId: string;
+  cupRoundId: string;
 };
 
 export type RoundSeasonContext = {
@@ -77,6 +97,51 @@ export async function getEarliestInProgressRoundDate({
     return null;
   }
   return new Date(row.roundDate);
+}
+
+interface ListFinishedRoundDatesProps {
+  db: Transaction | DbClient;
+  finishedSince: Date;
+}
+
+export async function listFinishedRoundDates({
+  db,
+  finishedSince,
+}: ListFinishedRoundDatesProps): Promise<Date[]> {
+  const rows = await db
+    .selectDistinct({ roundDate: matches.date })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.status, "finished"),
+        // A round lasts 24 hours from its date.
+        gte(sql`${matches.date} + interval '24 hours'`, finishedSince)
+      )
+    )
+    .orderBy(asc(matches.date));
+
+  return rows.map((row) => row.roundDate);
+}
+
+interface CountFinishedRoundDaysSinceProps {
+  db: Transaction | DbClient;
+  sinceDate: Date;
+}
+
+// Counts the distinct days whose round started after sinceDate and is already finished.
+// Days without rounds (season pauses, off-season) have no matches, so they never count.
+export async function countFinishedRoundDaysSince({
+  db,
+  sinceDate,
+}: CountFinishedRoundDaysSinceProps): Promise<number> {
+  const rows = await db
+    .select({
+      count: sql<number>`count(distinct (${matches.date} at time zone ${ROUND_TIME_ZONE})::date)::int`,
+    })
+    .from(matches)
+    .where(and(eq(matches.status, "finished"), gt(matches.date, sinceDate)));
+
+  return rows[0]?.count ?? 0;
 }
 
 interface LockMatchesByDateProps {
@@ -140,7 +205,7 @@ interface GetMatchByIdForUpdateProps {
 export async function getMatchByIdForUpdate({
   db,
   matchId,
-}: GetMatchByIdForUpdateProps): Promise<MatchRow | null> {
+}: GetMatchByIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -148,13 +213,15 @@ export async function getMatchByIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.id} = ${matchId}
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 interface GetInProgressMatchByClubIdForUpdateProps {
@@ -165,7 +232,7 @@ interface GetInProgressMatchByClubIdForUpdateProps {
 export async function getInProgressMatchByClubIdForUpdate({
   db,
   clubId,
-}: GetInProgressMatchByClubIdForUpdateProps): Promise<MatchRow | null> {
+}: GetInProgressMatchByClubIdForUpdateProps): Promise<ScoringMatchRow | null> {
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -173,7 +240,9 @@ export async function getInProgressMatchByClubIdForUpdate({
       ${matches.homeGoals} as "homeGoals",
       ${matches.awayGoals} as "awayGoals",
       ${matches.clubHomeId} as "clubHomeId",
-      ${matches.clubAwayId} as "clubAwayId"
+      ${matches.clubAwayId} as "clubAwayId",
+      ${matches.type} as "type",
+      ${matches.competitionId} as "competitionId"
     from ${matches}
     where ${matches.status} = 'in_progress'
       and (${matches.clubHomeId} = ${clubId} or ${matches.clubAwayId} = ${clubId})
@@ -181,7 +250,7 @@ export async function getInProgressMatchByClubIdForUpdate({
     for update
   `);
 
-  return (result.rows[0] as MatchRow | undefined) ?? null;
+  return (result.rows[0] as ScoringMatchRow | undefined) ?? null;
 }
 
 type ScoringSide = "home" | "away";
@@ -267,24 +336,31 @@ export async function getInProgressLeagueRound({
   return leagueRoundRows[0] ?? null;
 }
 
-interface GetInProgressCupRoundIdProps {
+interface GetInProgressCupRoundProps {
   db: Transaction | DbClient;
 }
 
-export async function getInProgressCupRoundId({
+export async function getInProgressCupRound({
   db,
-}: GetInProgressCupRoundIdProps): Promise<string | null> {
+}: GetInProgressCupRoundProps): Promise<InProgressCupRound | null> {
   const cupRoundRows = await db
     .select({
+      competitionId: matches.competitionId,
       cupRoundId: matches.cupRoundId,
     })
     .from(matches)
     .where(
-      and(eq(matches.status, "in_progress"), eq(matches.type, "cup"), isNotNull(matches.cupRoundId))
+      and(
+        eq(matches.status, "in_progress"),
+        eq(matches.type, "cup"),
+        isNotNull(matches.competitionId),
+        isNotNull(matches.cupRoundId)
+      )
     )
-    .groupBy(matches.cupRoundId);
+    .groupBy(matches.competitionId, matches.cupRoundId)
+    .limit(1);
 
-  return cupRoundRows[0]?.cupRoundId ?? null;
+  return cupRoundRows[0] ?? null;
 }
 
 interface GetInProgressSeasonIdProps {
@@ -366,4 +442,132 @@ export async function getRoundSeasonContextsByDate({
       cupRoundId: row.cupRoundId,
     })),
   ];
+}
+
+type MatchClub = Pick<Club, "id" | "name" | "logoUrl" | "primaryColor" | "secondaryColor">;
+
+export type ClubCurrentMatchRow = Pick<
+  Match,
+  "id" | "type" | "status" | "date" | "homeGoals" | "awayGoals" | "leagueRound"
+> & {
+  seasonId: Competition["seasonId"] | null;
+  competition: Pick<Competition, "id" | "name" | "type"> | null;
+  cupRound: Pick<CupRound, "name" | "slug"> | null;
+  homeClub: MatchClub | null;
+  awayClub: MatchClub | null;
+};
+
+interface GetCurrentMatchByClubIdProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+// The earliest match that is not finished: the one in progress or, if there is none, the next one.
+export async function getCurrentMatchByClubId({
+  db,
+  clubId,
+}: GetCurrentMatchByClubIdProps): Promise<ClubCurrentMatchRow | null> {
+  const homeClubs = alias(clubs, "home_clubs");
+  const awayClubs = alias(clubs, "away_clubs");
+
+  const rows = await db
+    .select({
+      id: matches.id,
+      type: matches.type,
+      status: matches.status,
+      date: matches.date,
+      homeGoals: matches.homeGoals,
+      awayGoals: matches.awayGoals,
+      leagueRound: matches.leagueRound,
+      seasonId: competitions.seasonId,
+      competition: { id: competitions.id, name: competitions.name, type: competitions.type },
+      cupRound: { name: cupRounds.name, slug: cupRounds.slug },
+      homeClub: {
+        id: homeClubs.id,
+        name: homeClubs.name,
+        logoUrl: homeClubs.logoUrl,
+        primaryColor: homeClubs.primaryColor,
+        secondaryColor: homeClubs.secondaryColor,
+      },
+      awayClub: {
+        id: awayClubs.id,
+        name: awayClubs.name,
+        logoUrl: awayClubs.logoUrl,
+        primaryColor: awayClubs.primaryColor,
+        secondaryColor: awayClubs.secondaryColor,
+      },
+    })
+    .from(matches)
+    .leftJoin(competitions, eq(matches.competitionId, competitions.id))
+    .leftJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
+    .leftJoin(homeClubs, eq(matches.clubHomeId, homeClubs.id))
+    .leftJoin(awayClubs, eq(matches.clubAwayId, awayClubs.id))
+    .where(
+      and(
+        ne(matches.status, "finished"),
+        isNotNull(matches.date),
+        or(eq(matches.clubHomeId, clubId), eq(matches.clubAwayId, clubId))
+      )
+    )
+    .orderBy(asc(matches.date))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+export type CurrentRoundCompetitionRow = Pick<Match, "date" | "status" | "leagueRound"> & {
+  season: Pick<Season, "id" | "name">;
+  competition: Pick<Competition, "id" | "name" | "type">;
+  cupRound: Pick<CupRound, "name" | "slug"> | null;
+};
+
+interface ListCurrentRoundCompetitionsProps {
+  db: Transaction | DbClient;
+}
+
+// Competitions of the round in progress or, if there is none, of the next round.
+export async function listCurrentRoundCompetitions({
+  db,
+}: ListCurrentRoundCompetitionsProps): Promise<CurrentRoundCompetitionRow[]> {
+  const currentRoundDate = db
+    .select({ date: sql`min(${matches.date})` })
+    .from(matches)
+    .where(and(ne(matches.status, "finished"), isNotNull(matches.competitionId)));
+
+  return db
+    .selectDistinct({
+      date: matches.date,
+      status: matches.status,
+      leagueRound: matches.leagueRound,
+      season: { id: seasons.id, name: seasons.name },
+      competition: { id: competitions.id, name: competitions.name, type: competitions.type },
+      cupRound: { name: cupRounds.name, slug: cupRounds.slug },
+    })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .innerJoin(seasons, eq(competitions.seasonId, seasons.id))
+    .leftJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
+    .where(eq(matches.date, currentRoundDate))
+    .orderBy(asc(competitions.name));
+}
+
+interface GetSeasonRoundNumberProps {
+  db: Transaction | DbClient;
+  seasonId: string;
+  roundDate: Date;
+}
+
+// League and cup rounds share the calendar: each date with matches is one round of the season.
+export async function getSeasonRoundNumber({
+  db,
+  seasonId,
+  roundDate,
+}: GetSeasonRoundNumberProps): Promise<number> {
+  const [result] = await db
+    .select({ roundNumber: sql<number>`count(distinct ${matches.date})::int` })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(and(eq(competitions.seasonId, seasonId), lte(matches.date, roundDate)));
+
+  return result.roundNumber;
 }
