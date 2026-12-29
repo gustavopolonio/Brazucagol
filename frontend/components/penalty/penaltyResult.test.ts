@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { getActionBarMessage } from "../../lib/action-bar-messages.ts";
+import { getRemainingSeconds } from "../../lib/cooldown-countdown.ts";
 import type { CurrentMatch } from "../../lib/gameplay-api.ts";
 import { createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayClient } from "../../lib/gameplay-client.ts";
 import type { GoalActionType, GoalResult, ManualGoalActionType } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayStore.ts";
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
+import { getKickCooldownText } from "./kickCooldown.ts";
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt.ts";
 import { createServerPenaltyResultSource, getPenaltyResult, type PenaltyResultSource } from "./penaltyResult.ts";
 import type { KickActionId } from "./penaltyKickTypes.ts";
@@ -101,6 +103,15 @@ async function openSceneWithServer(actionType: ManualGoalActionType = "penalty")
 
 function getBarMessage() {
   return getActionBarMessage(useGameplayStore.getState(), useSocketConnectionStore.getState())?.text ?? null;
+}
+
+/** What the scene shows in place of the question while its buttons are disabled. */
+function getCooldownText(actionId: KickActionId) {
+  const { cooldownDeadlines, usedActionTypes } = useGameplayStore.getState();
+  return getKickCooldownText(actionId, {
+    isJustUsed: usedActionTypes.includes(actionId),
+    remainingSeconds: getRemainingSeconds(cooldownDeadlines?.[actionId] ?? 0),
+  });
 }
 
 beforeEach(() => {
@@ -279,6 +290,38 @@ for (const actionId of KICK_ACTION_IDS) {
     await sendResult(createGoalResult("scored", actionId));
     assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
     assert.equal(getBarMessage(), KICK_GOAL_TEXTS[actionId]);
+  });
+}
+
+for (const actionId of KICK_ACTION_IDS) {
+  test(`other tabs, ${actionId}: an action used before the choice shows its cooldown until it ends, and nothing is sent`, async () => {
+    const { attempts, scene, sendResult, server } = await openSceneWithServer(actionId);
+    assert.equal(getCooldownText(actionId), null);
+
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    const resultIsHandled = sendResult(createGoalResult("scored", actionId));
+    // The new cooldown is still loading.
+    assert.equal(getCooldownText(actionId), "Aguarde para tentar de novo.");
+    await resultIsHandled;
+    assert.equal(getCooldownText(actionId), "Aguarde 10:00 para tentar de novo.");
+    await advance(5_000);
+    assert.equal(getCooldownText(actionId), "Aguarde 9:55 para tentar de novo.");
+    assert.deepEqual([scene.sequence.phase, canClosePenalty(scene.sequence), attempts.length], ["choosing", true, 0]);
+    assert.equal(useGameplayStore.getState().cooldownDeadlines?.[actionId], Date.now() + COOLDOWN_MILLISECONDS - 5_000);
+
+    await advance(COOLDOWN_MILLISECONDS - 5_000);
+    assert.equal(getCooldownText(actionId), null);
+    void scene.attempt.chooseKick("left");
+    assert.deepEqual(attempts, [{ actionType: actionId, matchId: "match-1" }]);
+  });
+
+  test(`other tabs, ${actionId}: another action used before the choice does not stop this one`, async () => {
+    const otherActionId = actionId === "penalty" ? "free_kick" : "penalty";
+    const { sendResult, server } = await openSceneWithServer(actionId);
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [otherActionId]: COOLDOWN_MILLISECONDS };
+    await sendResult(createGoalResult("missed", otherActionId));
+    assert.equal(getCooldownText(actionId), null);
+    assert.notEqual(getCooldownText(otherActionId), null);
   });
 }
 

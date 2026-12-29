@@ -15,6 +15,7 @@ import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
 import { KICK_ACTIONS, type KickActionId } from "./penaltyKickTypes";
 import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
+import { useKickCooldownText } from "./useKickCooldownText";
 import { usePenaltyResult } from "./usePenaltyResult";
 import { usePenaltySequence } from "./usePenaltySequence";
 
@@ -80,6 +81,10 @@ export function PenaltyScene({
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome, failureText } = sequence;
   const hasChosen = kickTypeId !== null;
+  // After the choice, the answer of this attempt says everything.
+  const currentCooldownText = useKickCooldownText(actionId);
+  const cooldownText = hasChosen ? null : currentCooldownText;
+  const isChoiceLocked = hasChosen || cooldownText !== null;
   const texts = ACTION_TEXTS[actionId];
 
   useEffect(() => {
@@ -93,10 +98,10 @@ export function PenaltyScene({
     };
   }, []);
 
-  // The chosen button is disabled and would lose the focus.
+  // A disabled button would lose the focus.
   useEffect(() => {
-    if (hasChosen) dialogRef.current?.focus();
-  }, [hasChosen]);
+    if (isChoiceLocked && !dialogRef.current?.querySelector("button:enabled:focus")) dialogRef.current?.focus();
+  }, [isChoiceLocked]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -155,8 +160,15 @@ export function PenaltyScene({
 
         {phase === "choosing" ? (
           <div className="flex w-full flex-col items-center gap-3">
-            <p className="rounded-full bg-black/45 px-4 py-2 text-base font-black text-white [@media(max-height:480px)]:hidden">Escolha o canto</p>
-            <PenaltyDirectionButtons kickTypes={KICK_ACTIONS[actionId].kickTypes} onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
+            <p
+              className={cn(
+                "rounded-full bg-black/45 px-4 py-2 text-center text-base font-black text-white",
+                cooldownText === null && "[@media(max-height:480px)]:hidden",
+              )}
+            >
+              {cooldownText ?? "Escolha o canto"}
+            </p>
+            <PenaltyDirectionButtons isDisabled={isChoiceLocked} kickTypes={KICK_ACTIONS[actionId].kickTypes} onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
           </div>
         ) : null}
       </div>
