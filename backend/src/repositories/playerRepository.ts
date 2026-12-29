@@ -3,7 +3,7 @@ import { players, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
-export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt">;
+export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt" | "createdAt">;
 export type PlayerIdRow = Pick<Player, "id">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
@@ -25,6 +25,7 @@ export async function getPlayerById({
       id: players.id,
       level: players.level,
       vipExpiresAt: players.vipExpiresAt,
+      createdAt: players.createdAt,
     })
     .from(players)
     .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
@@ -196,7 +197,16 @@ export async function getPlayerVipForUpdate({
     for update
   `);
 
-  return (result.rows[0] as PlayerVipRow | undefined) ?? null;
+  // Raw SQL skips the column mapping, so timestamps arrive as strings.
+  const row = result.rows[0] as { id: string; vipExpiresAt: Date | string | null } | undefined;
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    vipExpiresAt: row.vipExpiresAt === null ? null : new Date(row.vipExpiresAt),
+  };
 }
 
 interface DecrementPlayerCoinsProps {

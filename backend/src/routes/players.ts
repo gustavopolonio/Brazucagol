@@ -4,6 +4,7 @@ import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
+import { getLoggedPlayerCooldowns } from "@/services/playerCooldowns";
 import { getLoggedPlayerInventory } from "@/services/playerInventory";
 import {
   getLoggedPlayerLatestNotifications,
@@ -219,6 +220,26 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       }
 
       throw new Error(error);
+    }
+  });
+
+  fastify.get("/players/me/cooldowns", async (request, reply) => {
+    const session = request.authSession!;
+
+    try {
+      const playerCooldowns = await getLoggedPlayerCooldowns({
+        userId: session.user.id,
+      });
+
+      return reply.status(200).send(playerCooldowns);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch player cooldowns");
+
+      if (error instanceof Error && error.message === "Player not found.") {
+        return reply.status(404).send({ error: error.message });
+      }
+
+      throw error;
     }
   });
 

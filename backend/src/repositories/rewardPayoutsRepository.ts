@@ -1,0 +1,24 @@
+import { rewardPayouts, type RewardPayoutType } from "@/db/schema";
+import { Transaction } from "@/lib/drizzle";
+
+interface TryCreateRewardPayoutProps {
+  db: Transaction;
+  type: RewardPayoutType;
+  periodKey: string;
+}
+
+// Returns false when the batch was already paid. A concurrent run waits here until the other
+// transaction commits (then gets false) or rolls back (then gets true).
+export async function tryCreateRewardPayout({
+  db,
+  type,
+  periodKey,
+}: TryCreateRewardPayoutProps): Promise<boolean> {
+  const rows = await db
+    .insert(rewardPayouts)
+    .values({ type, periodKey })
+    .onConflictDoNothing({ target: [rewardPayouts.type, rewardPayouts.periodKey] })
+    .returning({ id: rewardPayouts.id });
+
+  return rows.length > 0;
+}

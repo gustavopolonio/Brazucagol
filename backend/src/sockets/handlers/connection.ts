@@ -3,13 +3,16 @@ import {
   handleGameplaySocketConnected,
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
-import { resolvePlayerIdFromSocketToken } from "@/services/socketAuthentication";
+import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
+import { AUTHENTICATED_PLAYERS_ROOM_NAME } from "@/sockets/emitter";
 
 export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
   console.log("🔐 Socket auth payload:", socket.handshake.auth);
 
-  const token = socket.handshake.auth?.token;
-  const playerId = await resolvePlayerIdFromSocketToken({ token });
+  const playerId = await resolvePlayerIdFromSocketHandshake({
+    requestHeaders: socket.handshake.headers,
+    fallbackToken: socket.handshake.auth?.token,
+  });
 
   if (!playerId) {
     socket.disconnect();
@@ -27,7 +30,7 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
     return;
   }
 
-  socket.join(`player:${playerId}`);
+  socket.join([`player:${playerId}`, AUTHENTICATED_PLAYERS_ROOM_NAME]);
   await handleGameplaySocketConnected(playerId);
 }
 
