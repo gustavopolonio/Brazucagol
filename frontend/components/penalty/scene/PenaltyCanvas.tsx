@@ -102,9 +102,10 @@ type PlayersProps = {
 function Players({ sequenceRef, kickerConfig, kickerKit, goalkeeperKit, quality, onReady }: Readonly<PlayersProps>) {
   const penaltyAnimations = usePenaltyAnimations();
   const { animations: avatarAnimations } = useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
+  const { build, dominantFoot } = kickerConfig;
   const clips = useMemo(
-    () => selectPenaltyClips([...avatarAnimations, ...penaltyAnimations], kickerConfig.build),
-    [avatarAnimations, kickerConfig.build, penaltyAnimations],
+    () => selectPenaltyClips([...avatarAnimations, ...penaltyAnimations], { build, dominantFoot }),
+    [avatarAnimations, build, dominantFoot, penaltyAnimations],
   );
   const kickMoments = useMemo(() => getAllKickMoments(clips), [clips]);
   const heldBallRef = useRef<HeldBall>({ position: new THREE.Vector3(), rotation: new THREE.Quaternion() });
@@ -155,7 +156,7 @@ export function PenaltyCanvas({ sequenceRef, kickerConfig, kickerKit, goalkeeper
       frameloop={isLowQuality ? "demand" : "always"}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }}
     >
-      <PenaltyCamera />
+      <PenaltyCamera dominantFoot={kickerConfig.dominantFoot} />
       {isLowQuality ? <Avatar3dFrameLimiter framesPerSecond={LOW_QUALITY_FRAMES_PER_SECOND} /> : null}
       {/* The sun comes from behind the kicker, so the camera sees the lit side of both players. */}
       <hemisphereLight args={["#eef4ff", "#6f8f58", 1.9]} />

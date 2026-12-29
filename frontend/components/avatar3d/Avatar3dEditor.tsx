@@ -21,6 +21,7 @@ import {
   AVATAR_3D_EYEBROW_OPTIONS,
   AVATAR_3D_EYE_COLORS,
   AVATAR_3D_EYE_OPTIONS,
+  AVATAR_3D_FOOT_OPTIONS,
   AVATAR_3D_GUARD_COLORS,
   AVATAR_3D_HAIR_COLORS,
   AVATAR_3D_HAIR_OPTIONS,
@@ -226,6 +227,7 @@ export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionI
       pickRandom(options.filter((option) => isAvatar3dOptionOwned(option, ownedSet))).id;
     update({
       build: pickOwned(AVATAR_3D_BUILD_OPTIONS),
+      dominantFoot: pickOwned(AVATAR_3D_FOOT_OPTIONS),
       skinColor: pickRandom(AVATAR_3D_SKIN_TONES),
       hairColor: pickRandom(AVATAR_3D_HAIR_COLORS),
       beardColor: pickRandom(AVATAR_3D_BEARD_COLORS),
@@ -337,6 +339,8 @@ export function Avatar3dEditor({ clubKit, isCaptain, currentConfig, ownedOptionI
               <div className="space-y-4">
                 <OptionGrid onBuy={onBuyOption} onSelect={(build) => update({ build })} options={AVATAR_3D_BUILD_OPTIONS} ownedOptionIds={ownedOptionIds} selectedId={draftConfig.build} />
                 <ColorRow colors={AVATAR_3D_SKIN_TONES} label="Tom de pele" onSelect={(skinColor) => update({ skinColor })} selected={draftConfig.skinColor} />
+                <SectionTitle>Pé dominante</SectionTitle>
+                <OptionGrid onBuy={onBuyOption} onSelect={(dominantFoot) => update({ dominantFoot })} options={AVATAR_3D_FOOT_OPTIONS} ownedOptionIds={ownedOptionIds} selectedId={draftConfig.dominantFoot} />
               </div>
             ) : null}
 

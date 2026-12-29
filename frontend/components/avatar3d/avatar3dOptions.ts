@@ -1,4 +1,4 @@
-import { DEFAULT_AVATAR_3D_CONFIG, MAX_SHIRT_NUMBER, type Avatar3dBuild, type Avatar3dConfig } from "./avatar3dConfig";
+import { DEFAULT_AVATAR_3D_CONFIG, MAX_SHIRT_NUMBER, type Avatar3dBuild, type Avatar3dConfig, type Avatar3dFoot } from "./avatar3dConfig";
 
 export type Avatar3dOption<TId extends string> = {
   id: TId;
@@ -70,6 +70,11 @@ export const AVATAR_3D_BUILD_OPTIONS: Array<Avatar3dOption<Avatar3dBuild>> = [
   { id: "fat", label: "Gordo", priceCoins: 0 },
 ];
 
+export const AVATAR_3D_FOOT_OPTIONS: Array<Avatar3dOption<Avatar3dFoot>> = [
+  { id: "right", label: "Destro", priceCoins: 0 },
+  { id: "left", label: "Canhoto", priceCoins: 0 },
+];
+
 export const AVATAR_3D_SHIRT_OPTIONS: Array<Avatar3dOption<Avatar3dConfig["shirtId"]>> = [
   { id: "untucked", label: "Para fora", priceCoins: 0 },
   { id: "tucked", label: "Para dentro", priceCoins: 100 },
@@ -99,6 +104,7 @@ export const AVATAR_3D_GUARD_COLORS = ["#f4f4f4", "#17171c", "#e8352e", "#1f4fc4
 // Every choice of the player except the shirt number, with all its valid values.
 const VALID_CHOICES: { [Key in Exclude<keyof Avatar3dConfig, "shirtNumber">]: ReadonlyArray<Avatar3dConfig[Key]> } = {
   build: AVATAR_3D_BUILD_OPTIONS.map((option) => option.id),
+  dominantFoot: AVATAR_3D_FOOT_OPTIONS.map((option) => option.id),
   hairId: AVATAR_3D_HAIR_OPTIONS.map((option) => option.id),
   eyesId: AVATAR_3D_EYE_OPTIONS.map((option) => option.id),
   eyebrowId: AVATAR_3D_EYEBROW_OPTIONS.map((option) => option.id),
@@ -130,6 +136,7 @@ export function completeAvatar3dConfig(savedConfig: Partial<Record<keyof Avatar3
     VALID_CHOICES[key].find((validChoice) => validChoice === savedChoices[key]) ?? DEFAULT_AVATAR_3D_CONFIG[key];
   return {
     build: pickValid("build"),
+    dominantFoot: pickValid("dominantFoot"),
     hairId: pickValid("hairId"),
     eyesId: pickValid("eyesId"),
     eyebrowId: pickValid("eyebrowId"),

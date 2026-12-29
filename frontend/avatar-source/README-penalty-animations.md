@@ -46,7 +46,7 @@ His clips are the mirror of the right-footed ones: the run-up, the hips, the arm
 
 - **He starts on the other side of the ball**: 1.04 m to the right of the right-footed one (`startPlace`), and he ends 0.2 m to the right of where that one ends (`endPlace`). The clips do it: the group of the kicker stays where it is.
 - **Play `kicker_idle_left_footed` and not `idle` until he kicks.** `idle` would put him at the right-footed start, and he would slide 1.04 m sideways when the kick begins. `kicker_idle_left_footed` is the clip at the start: he breathes, but does not look around like in `idle`.
-- **The camera has to change sides too.** The one of `penaltyFraming.ts` stands to the right, where it sees the ball next to a right-footed kicker. From there a left-footed one hides the ball during the run-up: most of it on a wide screen, a part of it on a phone. With the opposite `x` in `position` and `target` the picture is the same as for the right-footed one, in a mirror.
+- **The camera changes sides too** (`penaltyFraming.ts`). For a right-footed kicker it stands to the right, where it sees the ball next to him. From there a left-footed one would hide the ball during the run-up: most of it on a wide screen, a part of it on a phone. So for him `x` is the opposite in `position` and `target`, and the picture is the same in a mirror.
 
 The script makes them from the right-footed clips (`left_footed`), also the ones of each build. A change of a right-footed kick changes the left-footed one by itself.
 

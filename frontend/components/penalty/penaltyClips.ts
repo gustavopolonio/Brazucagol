@@ -1,22 +1,44 @@
 import type { AnimationClip } from "three";
 
-import type { Avatar3dBuild } from "../avatar3d/avatar3dConfig.ts";
+import type { Avatar3dBuild, Avatar3dConfig, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
 import { clamp01 } from "./motionMath.ts";
 import { BALL_SPOT, GOALKEEPER_Z, type FieldPoint } from "./penaltyField.ts";
-import { getPenaltyKickType, PENALTY_KICK_TYPES, type ClipStep, type PenaltyKickType } from "./penaltyKickTypes.ts";
+import { getPenaltyKickType, PENALTY_KICK_TYPES, type ClipStep, type KickerClipName, type PenaltyKickType } from "./penaltyKickTypes.ts";
 import { getSecondsSincePhase, type KickMoments, type PenaltySequence } from "./penaltySequence.ts";
 
 // The clips and the numbers they carry are described in avatar-source/README-penalty-animations.md.
 
 // The clips before the kick, from the opening of the scene on.
-const KICKER_WAIT: ClipStep = { clipName: "idle", fadeSeconds: 0, isLoop: true };
+const KICKER_WAIT: ClipStep<KickerClipName> = { clipName: "idle", fadeSeconds: 0, isLoop: true };
 const GOALKEEPER_WAIT: ClipStep = { clipName: "keeper_wait", fadeSeconds: 0, isLoop: true };
 
+const FOOT_CLIP_NAMES: Record<Avatar3dFoot, Record<KickerClipName, string>> = {
+  right: {
+    idle: "idle",
+    penalty_kick_left: "penalty_kick_left",
+    penalty_kick_center: "penalty_kick_center",
+    penalty_kick_right: "penalty_kick_right",
+    kicker_watch: "kicker_watch",
+  },
+  // He starts on the other side of the ball, so he also waits in another place.
+  left: {
+    idle: "kicker_idle_left_footed",
+    penalty_kick_left: "penalty_kick_left_footed_left",
+    penalty_kick_center: "penalty_kick_left_footed_center",
+    penalty_kick_right: "penalty_kick_left_footed_right",
+    kicker_watch: "kicker_watch_left_footed",
+  },
+};
 const BUILD_CLIP_SUFFIXES: Record<Avatar3dBuild, string> = { lean: "_lean", medium: "", fat: "_fat" };
 
-/** Every clip of the kicker exists once for each build: the legs of each one reach the ball and the grass in their own way. */
-export function getBuildClipName(clipName: string, build: Avatar3dBuild): string {
-  return clipName + BUILD_CLIP_SUFFIXES[build];
+export type Kicker = Pick<Avatar3dConfig, "build" | "dominantFoot">;
+
+/**
+ * Every clip of the kicker exists once for each foot and build: the legs of each build reach the ball and the grass in their
+ * own way. Left and right in the names of the kicks are where the ball goes, with both feet.
+ */
+export function getKickerClipName(clipName: KickerClipName, { build, dominantFoot }: Kicker): string {
+  return FOOT_CLIP_NAMES[dominantFoot][clipName] + BUILD_CLIP_SUFFIXES[build];
 }
 
 /** The loader of drei does not pass on what the file says about its clips, so it is taken from the text of the file. */
@@ -24,11 +46,11 @@ export function fillClipUserData(clips: readonly AnimationClip[], file: { animat
   clips.forEach((clip, clipIndex) => Object.assign(clip.userData, file.animations?.[clipIndex]?.extras));
 }
 
-/** The clips of this penalty by the names of the kick types: the kicker's are already the ones of his build. */
+/** The clips of this penalty by the names of the kick types: the kicker's are already the ones of his foot and build. */
 export type PenaltyClips = ReadonlyMap<string, AnimationClip>;
 
 /** Fails when a clip is missing, so a wrong file is noticed before the player chooses and not in the middle of the kick. */
-export function selectPenaltyClips(animations: readonly AnimationClip[], build: Avatar3dBuild): PenaltyClips {
+export function selectPenaltyClips(animations: readonly AnimationClip[], kicker: Kicker): PenaltyClips {
   const selectClip = (clipName: string, fileClipName: string): [string, AnimationClip] => {
     const clip = animations.find(({ name }) => name === fileClipName);
     if (!clip) throw new Error(`There is no animation "${fileClipName}"`);
@@ -37,7 +59,7 @@ export function selectPenaltyClips(animations: readonly AnimationClip[], build: 
   const kickerSteps = [KICKER_WAIT, ...PENALTY_KICK_TYPES.flatMap((kickType) => kickType.kickerSteps)];
   const goalkeeperSteps = [GOALKEEPER_WAIT, ...PENALTY_KICK_TYPES.flatMap((kickType) => Object.values(kickType.goalkeeperSteps).flat())];
   return new Map([
-    ...kickerSteps.map(({ clipName }) => selectClip(clipName, getBuildClipName(clipName, build))),
+    ...kickerSteps.map(({ clipName }) => selectClip(clipName, getKickerClipName(clipName, kicker))),
     ...goalkeeperSteps.map(({ clipName }) => selectClip(clipName, clipName)),
   ]);
 }
