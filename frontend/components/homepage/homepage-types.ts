@@ -10,7 +10,8 @@ export type {
 export type RankingEntry = {
   position: number;
   playerName: string;
-  clubShortName: string;
+  /** Missing when the club is not known. */
+  clubShortName?: string;
   clubImageUrl?: string;
   score: number;
 };
