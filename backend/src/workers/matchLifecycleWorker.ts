@@ -190,14 +190,14 @@ export async function retryRoundLeaderboardRewards({
 }
 
 export async function runMatchLifecycleWorkerOnce() {
-  const finishedRound = await finishDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  const finishedRound = await finishDueRound();
 
   if (finishedRound.roundDate && finishedRound.matchesCount > 0) {
     await checkRoundSeasonRecords(finishedRound.roundDate);
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
 
-  await startDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  await startDueRound();
   await retryRoundLeaderboardRewards();
 }
 
