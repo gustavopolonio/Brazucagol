@@ -1,16 +1,19 @@
 import type { AnimationClip } from "three";
 
 import type { Avatar3dBuild, Avatar3dConfig, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
+import { getThereAndBackClipSeconds, getThereAndBackDuration, type GuessSide } from "./goalkeeperGuess.ts";
 import type { WallPlayer } from "./kickStage.ts";
-import { clamp01 } from "./motionMath.ts";
-import { BALL_SPOT, getKickAngle, GOALKEEPER_Z, turnDirection, type FieldPoint } from "./penaltyField.ts";
+import { clamp01, smoothStep } from "./motionMath.ts";
+import { BALL_SPOT, getGoalkeeperFacingAngle, getKickAngle, GOALKEEPER_Z, turnDirection, type FieldPoint } from "./penaltyField.ts";
 import { getPenaltyKickType, KICK_ACTIONS, type ClipStep, type KickActionId, type KickerClipName, type KickType } from "./penaltyKickTypes.ts";
-import { getSecondsSincePhase, PENALTY_PHASE_SECONDS, type BallFlight, type KickMoments, type PenaltySequence } from "./penaltySequence.ts";
+import { getSecondsSincePhase, PENALTY_PHASE_SECONDS, type BallFlight, type KickMoments, type PenaltyOutcome, type PenaltySequence } from "./penaltySequence.ts";
 
 // The clips and the numbers they carry are described in avatar-source/README-penalty-animations.md and README-freekick.md.
 
 const WALL_STAND: ClipStep = { clipName: "wall_stand", fadeSeconds: 0, isLoop: true };
 const WALL_KICK_FADE_SECONDS = 0.12;
+// While he takes the step of the dive, before he leaves the grass.
+const GOALKEEPER_TURN_SECONDS = 0.3;
 
 const FOOT_CLIP_NAMES: Record<Avatar3dFoot, Record<KickerClipName, string>> = {
   right: {
@@ -56,6 +59,11 @@ export function fillClipUserData(clips: readonly AnimationClip[], file: { animat
   clips.forEach((clip, clipIndex) => Object.assign(clip.userData, file.animations?.[clipIndex]?.extras));
 }
 
+function getGoalkeeperSteps({ goalkeeperSteps }: KickType, outcome: PenaltyOutcome, guessSide: GuessSide): readonly ClipStep[] {
+  const steps = goalkeeperSteps[outcome];
+  return "left" in steps ? steps[guessSide] : steps;
+}
+
 /** The clips of this kick by the names of the kick types: the kicker's are already the ones of his foot and build. */
 export type PenaltyClips = ReadonlyMap<string, AnimationClip>;
 
@@ -71,7 +79,7 @@ export function selectPenaltyClips(animations: readonly AnimationClip[], kicker:
   const goalkeeperSteps = [
     goalkeeperWait,
     ...(goalkeeperReady ? [goalkeeperReady.step] : []),
-    ...kickTypes.flatMap((kickType) => Object.values(kickType.goalkeeperSteps).flat()),
+    ...kickTypes.flatMap(({ goalkeeperSteps: { saved, goal, missed } }) => [saved, missed, ...("left" in goal ? [goal.left, goal.right] : [goal])].flat()),
   ];
   return new Map([
     ...kickerSteps.map(({ clipName }) => selectClip(clipName, getKickerClipName(clipName, kicker))),
@@ -153,12 +161,17 @@ export type ClipPose = { clip: AnimationClip; seconds: number; weight: number };
 // A clip and the seconds since it started: negative before that.
 type StartedStep = { step: ClipStep; seconds: number };
 
-/** Each clip starts when the one before it ends. */
+function getStepDuration({ clipName, thereAndBack }: ClipStep, clips: PenaltyClips): number {
+  return thereAndBack ? getThereAndBackDuration(thereAndBack) : getClip(clips, clipName).duration;
+}
+
+/** Each clip starts when the one before it ends, plus its delay. */
 function playInARow(steps: readonly ClipStep[], clips: PenaltyClips, seconds: number): StartedStep[] {
   let stepSeconds = seconds;
   return steps.map((step) => {
+    stepSeconds -= step.delaySeconds ?? 0;
     const startedStep = { step, seconds: stepSeconds };
-    stepSeconds -= getClip(clips, step.clipName).duration;
+    stepSeconds -= getStepDuration(step, clips);
     return startedStep;
   });
 }
@@ -179,8 +192,9 @@ function getClipPoses(waitStep: ClipStep, startedSteps: readonly StartedStep[], 
   return poses;
 }
 
-function getStepPose({ clipName, isLoop }: ClipStep, clips: PenaltyClips, seconds: number): ClipPose {
+function getStepPose({ clipName, isLoop, thereAndBack }: ClipStep, clips: PenaltyClips, seconds: number): ClipPose {
   const clip = getClip(clips, clipName);
+  if (thereAndBack) return { clip, seconds: getThereAndBackClipSeconds(thereAndBack, seconds), weight: 1 };
   return { clip, seconds: isLoop ? seconds % clip.duration : Math.min(seconds, clip.duration), weight: 1 };
 }
 
@@ -190,16 +204,31 @@ export function getKickerPoses(sequence: PenaltySequence, clips: PenaltyClips, w
   return getClipPoses(KICK_ACTIONS[actionId].kickerWait, playInARow(steps, clips, getSecondsSincePhase(sequence, "kick")), clips, waitingSeconds);
 }
 
-/** He starts so that his gloves get to their place together with the ball, which is when "flight" ends. */
-export function getGoalkeeperPoses(sequence: PenaltySequence, clips: PenaltyClips, waitingSeconds: number): ClipPose[] {
+/** He starts so that his gloves get to their place together with the ball, which is when "flight" ends, unless he is late. */
+function getDiveSteps(sequence: PenaltySequence, clips: PenaltyClips, guessSide: GuessSide): StartedStep[] {
   const { actionId, kickTypeId, outcome } = sequence;
-  const { goalkeeperWait, goalkeeperReady } = KICK_ACTIONS[actionId];
-  if (kickTypeId === null || outcome === null) return getClipPoses(goalkeeperWait, [], clips, waitingSeconds);
-  const steps = getPenaltyKickType(kickTypeId, actionId).goalkeeperSteps[outcome];
+  if (kickTypeId === null || outcome === null) return [];
+  const steps = getGoalkeeperSteps(getPenaltyKickType(kickTypeId, actionId), outcome, guessSide);
   const touchSeconds = readSeconds(getClip(clips, steps[0].clipName), "ballTouchSeconds");
+  return playInARow(steps, clips, getSecondsSincePhase(sequence, "reaction") + touchSeconds);
+}
+
+/** `guessSide` is only for the kicks in which he guesses. */
+export function getGoalkeeperPoses(sequence: PenaltySequence, clips: PenaltyClips, waitingSeconds: number, guessSide: GuessSide = "left"): ClipPose[] {
+  const { goalkeeperWait, goalkeeperReady } = KICK_ACTIONS[sequence.actionId];
   const readySteps = goalkeeperReady ? [{ step: goalkeeperReady.step, seconds: getSecondsSincePhase(sequence, "kick") - goalkeeperReady.startSeconds }] : [];
-  const diveSteps = playInARow(steps, clips, getSecondsSincePhase(sequence, "reaction") + touchSeconds);
-  return getClipPoses(goalkeeperWait, [...readySteps, ...diveSteps], clips, waitingSeconds);
+  return getClipPoses(goalkeeperWait, [...readySteps, ...getDiveSteps(sequence, clips, guessSide)], clips, waitingSeconds);
+}
+
+/**
+ * How far his group is turned, in radians. He looks at the ball until he dives or jumps, which is always along the goal line:
+ * that is where the clips meet the ball. A guess leaves him where he was.
+ */
+export function getGoalkeeperTurnAngle(sequence: PenaltySequence, clips: PenaltyClips, ballSpot: FieldPoint, guessSide: GuessSide = "left"): number {
+  const facingAngle = getGoalkeeperFacingAngle(ballSpot);
+  const dive = getDiveSteps(sequence, clips, guessSide).at(0);
+  if (!dive || dive.step.thereAndBack) return facingAngle;
+  return facingAngle * (1 - smoothStep(dive.seconds / GOALKEEPER_TURN_SECONDS));
 }
 
 /** He starts so that the moment of the kick in his clip is the one in which the foot meets the ball, plus his delay. */

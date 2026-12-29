@@ -27,6 +27,11 @@ export function getKickAngle(ballSpot: FieldPoint): number {
   return Math.atan2(ballSpot.x, ballSpot.z - GOAL_LINE_Z);
 }
 
+/** How far the goalkeeper is turned to look at the ball. He stands in front of the goal line, so it is a little more than the kick. */
+export function getGoalkeeperFacingAngle(ballSpot: FieldPoint): number {
+  return Math.atan2(ballSpot.x, ballSpot.z - GOALKEEPER_Z);
+}
+
 /** Turns a direction, or a way from one point to another, around the vertical axis. */
 export function turnDirection({ x, y, z }: FieldPoint, angle: number): FieldPoint {
   const cosine = Math.cos(angle);

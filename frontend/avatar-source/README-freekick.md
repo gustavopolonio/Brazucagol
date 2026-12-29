@@ -173,8 +173,11 @@ Each node `freekick_wall_*` says in `userData` what he does:
 | until the kick starts | `freekick_keeper_wait` |
 | during the run-up | `keeper_wait`: the ready pose, where every dive starts |
 | saved | `keeper_dive_left`, `keeper_jump_center` or `keeper_dive_right`: the one of the side of the ball, then `keeper_save_pose_left`, `keeper_save_pose` or `keeper_save_pose_right` |
-| goal | a dive to another side, or to the same side 0.15 s later, then `keeper_beaten_left` or `keeper_beaten_right`; or `keeper_beaten` where he stands |
+| goal on a side | the dive to the side of the ball 0.2 s later than a save, then `keeper_beaten_left` or `keeper_beaten_right` |
+| goal in the middle | the first 0.28 s of a dive to a random side, slower, and the same backwards: a step to the side and back. Then `keeper_beaten` |
 | missed | the dive to the side of the ball, then `keeper_beaten_*` |
+
+The times are in `penaltyKickTypes.ts`. While he waits, and during the step to the side, his group is turned to the ball (`getGoalkeeperTurnAngle` of `penaltyClips.ts`). In the first 0.3 s of a dive or of the jump it turns back to 0, because the clips meet the ball there.
 
 The table "which clip of the penalty saves each kick" has the start and the place of each save.
 
@@ -187,7 +190,7 @@ About 5 seconds, with the phases of the penalty:
 | 0 | the kick starts. The goalkeeper goes to `keeper_wait` from 0.5 on |
 | 1.2 | the wall starts its clips (plus the delays) |
 | **1.4** | contact: the ball leaves |
-| 1.7 | the goalkeeper dives or jumps (`ballContactSeconds + flightSeconds - ballTouchSeconds`) |
+| 1.7 | the goalkeeper dives or jumps (`ballContactSeconds + flightSeconds - ballTouchSeconds`); when it is a goal, at 1.9 on a side and at 1.65 in the middle |
 | 1.88 | the ball passes the wall, which is at the top |
 | **2.3** | the ball is in the gloves, in the goal or out |
 | 2.4 | `freekick_watch` |
