@@ -1,12 +1,13 @@
 'use client';
 
 import Image from "next/image";
-import { useCallback, useSyncExternalStore, type MouseEventHandler } from "react";
+import type { MouseEventHandler } from "react";
 
 import { Button } from "@/components/ui/Button";
 import type { ActionButtonData, ActionButtonState } from "@/components/layout/layoutTypes";
+import { useRemainingSeconds } from "@/components/layout/useRemainingSeconds";
 import { cn } from "@/lib/cn";
-import { formatCooldown, getRemainingSeconds, startCountdown } from "@/lib/cooldown-countdown";
+import { formatCooldown } from "@/lib/cooldown-countdown";
 
 type ActionButtonProps = {
   actionButton: ActionButtonData;
@@ -17,16 +18,6 @@ type ActionButtonProps = {
   onClick?: MouseEventHandler<HTMLButtonElement>;
   state: ActionButtonState;
 };
-
-function useRemainingSeconds(deadline: number | null): number {
-  const subscribe = useCallback(
-    (onTick: () => void) => (deadline === null ? () => {} : startCountdown(deadline, onTick)),
-    [deadline],
-  );
-  const getSnapshot = () => (deadline === null ? 0 : getRemainingSeconds(deadline));
-
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
 
 export function ActionButton({ actionButton, isForcedReady = false, isInformational = false, onClick, state }: Readonly<ActionButtonProps>) {
   const { appearance, cooldownDeadline, cooldownTotalSeconds, isBlocked } = state;
