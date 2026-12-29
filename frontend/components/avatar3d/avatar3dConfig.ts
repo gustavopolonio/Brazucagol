@@ -1,5 +1,7 @@
 export type Avatar3dBuild = "lean" | "medium" | "fat";
 
+export type Avatar3dFoot = "right" | "left";
+
 export type Avatar3dAnimation = "idle" | "run" | "celebrate";
 
 // The club's kit. Players do not choose it: it comes from the club they belong to.
@@ -23,6 +25,8 @@ export type Avatar3dKit = {
 // Only what the player chooses. The kit and the captain armband come from the club.
 export type Avatar3dConfig = {
   build: Avatar3dBuild;
+  // The foot that kicks. It changes the animations, not the look.
+  dominantFoot: Avatar3dFoot;
   skinColor: string;
   hairColor: string;
   // Beard and eyebrows have their own color, so bleached hair keeps dark brows.
@@ -67,6 +71,7 @@ export const MAX_SHIRT_NUMBER = 99;
 
 export const DEFAULT_AVATAR_3D_CONFIG: Avatar3dConfig = {
   build: "medium",
+  dominantFoot: "right",
   skinColor: "#b9784f",
   hairColor: "#e8b878",
   beardColor: "#2b1b12",

@@ -6,9 +6,9 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-import type { Avatar3dBuild } from "../avatar3d/avatar3dConfig.ts";
+import type { Avatar3dBuild, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
 import { getBallState, getBounceHeight, getNetHit, NET_BULGE_DEPTH } from "./ballMotion.ts";
-import { fillClipUserData, getAllKickMoments, getBuildClipName, getGoalkeeperPoses, getKickerPlace, getKickerPoses, selectPenaltyClips, type ClipPose } from "./penaltyClips.ts";
+import { fillClipUserData, getAllKickMoments, getGoalkeeperPoses, getKickerClipName, getKickerPlace, getKickerPoses, selectPenaltyClips, type ClipPose, type Kicker } from "./penaltyClips.ts";
 import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, GOALKEEPER_Z, getNetDepth } from "./penaltyField.ts";
 import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
@@ -32,6 +32,9 @@ import { createGeometryCopier } from "./scene/geometryCopies.ts";
 
 const OUTCOMES: PenaltyOutcome[] = ["goal", "saved", "missed"];
 const BUILDS: Avatar3dBuild[] = ["lean", "medium", "fat"];
+const FEET: Avatar3dFoot[] = ["right", "left"];
+const KICKERS: Kicker[] = FEET.flatMap((dominantFoot) => BUILDS.map((build) => ({ build, dominantFoot })));
+const DEFAULT_KICKER: Kicker = { build: "medium", dominantFoot: "right" };
 
 function readPublicFile(path: string): Buffer {
   return readFileSync(new URL(`../../public/${path}`, import.meta.url));
@@ -55,7 +58,7 @@ const { animations: penaltyAnimations, parser, scene: skeleton } = await loadPen
 for (const clip of penaltyAnimations) clip.userData = {};
 fillClipUserData(penaltyAnimations, parser.json);
 const ANIMATIONS = [...readAvatarClips(), ...penaltyAnimations];
-const CLIPS = selectPenaltyClips(ANIMATIONS, "medium");
+const CLIPS = selectPenaltyClips(ANIMATIONS, DEFAULT_KICKER);
 const SCENE_READY: PenaltySequenceEvent = { type: "sceneReady", kickMoments: getAllKickMoments(CLIPS) };
 
 function play(events: PenaltySequenceEvent[], start: PenaltySequence = INITIAL_PENALTY_SEQUENCE): PenaltySequence {
@@ -408,17 +411,37 @@ test("ball: bounces lower and lower until it rests on the grass", () => {
   assert.equal(getBounceHeight(2, 0, 30), BALL_RADIUS);
 });
 
-test("clips: every build has its own version of the clips of the kicker, and the goalkeeper has one", () => {
-  assert.deepEqual(BUILDS.map((build) => getBuildClipName("penalty_kick_left", build)), ["penalty_kick_left_lean", "penalty_kick_left", "penalty_kick_left_fat"]);
-  for (const build of BUILDS) {
-    const clips = selectPenaltyClips(ANIMATIONS, build);
-    const suffix = { lean: "_lean", medium: "", fat: "_fat" }[build];
+test("clips: the kicker has his own for each foot, build and direction", () => {
+  const names = (kicker: Kicker) => (["idle", "penalty_kick_left", "penalty_kick_center", "penalty_kick_right", "kicker_watch"] as const)
+    .map((clipName) => getKickerClipName(clipName, kicker));
+  const rightFooted = ["idle", "penalty_kick_left", "penalty_kick_center", "penalty_kick_right", "kicker_watch"];
+  const leftFooted = [
+    "kicker_idle_left_footed",
+    "penalty_kick_left_footed_left",
+    "penalty_kick_left_footed_center",
+    "penalty_kick_left_footed_right",
+    "kicker_watch_left_footed",
+  ];
+  assert.deepEqual(names({ dominantFoot: "right", build: "medium" }), rightFooted);
+  assert.deepEqual(names({ dominantFoot: "right", build: "lean" }), rightFooted.map((name) => `${name}_lean`));
+  assert.deepEqual(names({ dominantFoot: "right", build: "fat" }), rightFooted.map((name) => `${name}_fat`));
+  assert.deepEqual(names({ dominantFoot: "left", build: "medium" }), leftFooted);
+  assert.deepEqual(names({ dominantFoot: "left", build: "lean" }), leftFooted.map((name) => `${name}_lean`));
+  assert.deepEqual(names({ dominantFoot: "left", build: "fat" }), leftFooted.map((name) => `${name}_fat`));
+});
+
+test("clips: the kicker waits, kicks and watches with the ones of his foot and build, and the goalkeeper has one version", () => {
+  for (const kicker of KICKERS) {
+    const clips = selectPenaltyClips(ANIMATIONS, kicker);
+    const suffix = { lean: "_lean", medium: "", fat: "_fat" }[kicker.build];
+    const foot = { right: "", left: "_left_footed" }[kicker.dominantFoot];
+    const waitClipName = { right: "idle", left: "kicker_idle_left_footed" }[kicker.dominantFoot];
     for (const id of ["left", "center", "right"]) {
       const start = startKick(id, "saved");
-      assert.equal(describe(getKickerPoses(wait(start, 1), clips, 0)), `penalty_kick_${id}${suffix}@1.00*1.00`);
-      assert.equal(describe(getKickerPoses(wait(start, 3), clips, 0)), `kicker_watch${suffix}@0.80*1.00`);
+      assert.equal(describe(getKickerPoses(wait(start, 1), clips, 0)), `penalty_kick${foot}_${id}${suffix}@1.00*1.00`);
+      assert.equal(describe(getKickerPoses(wait(start, 3), clips, 0)), `kicker_watch${foot}${suffix}@0.80*1.00`);
     }
-    assert.equal(describe(getKickerPoses(INITIAL_PENALTY_SEQUENCE, clips, 0.5)), `idle${suffix}@0.50*1.00`);
+    assert.equal(describe(getKickerPoses(INITIAL_PENALTY_SEQUENCE, clips, 0.5)), `${waitClipName}${suffix}@0.50*1.00`);
     assert.equal(describe(getGoalkeeperPoses(INITIAL_PENALTY_SEQUENCE, clips, 0.5)), "keeper_wait@0.50*1.00");
   }
 });
@@ -437,14 +460,19 @@ test("clips: the goalkeeper plays the ones of the direction and of the outcome",
   assert.deepEqual(names("right", "missed"), ["keeper_dive_right", "keeper_dive_right"]);
 });
 
-test("clips: a missing one is an error before the kick", () => {
-  assert.throws(() => selectPenaltyClips(ANIMATIONS.filter(({ name }) => name !== "keeper_wait"), "medium"), /keeper_wait/);
-  assert.throws(() => selectPenaltyClips(ANIMATIONS.filter(({ name }) => name !== "penalty_kick_right_fat"), "fat"), /penalty_kick_right_fat/);
+test("clips: a missing one of this kicker is an error before the kick, and never replaced by one of the other foot", () => {
+  const selectWithout = (missingName: string, kicker: Kicker) => selectPenaltyClips(ANIMATIONS.filter(({ name }) => name !== missingName), kicker);
+  assert.throws(() => selectWithout("keeper_wait", DEFAULT_KICKER), /keeper_wait/);
+  assert.throws(() => selectWithout("penalty_kick_right_fat", { build: "fat", dominantFoot: "right" }), /penalty_kick_right_fat/);
+  for (const clipName of ["kicker_idle_left_footed_lean", "penalty_kick_left_footed_right_lean", "kicker_watch_left_footed_lean"]) {
+    assert.throws(() => selectWithout(clipName, { build: "lean", dominantFoot: "left" }), new RegExp(clipName));
+    assert.doesNotThrow(() => selectWithout(clipName, { build: "lean", dominantFoot: "right" }));
+  }
 });
 
-test("contact: the ball leaves at the moment the clip of the kick says, in every build and direction", () => {
-  for (const build of BUILDS) {
-    const clips = selectPenaltyClips(ANIMATIONS, build);
+test("contact: the ball leaves at the moment the clip of the kick says, with every foot, build and direction", () => {
+  for (const kicker of KICKERS) {
+    const clips = selectPenaltyClips(ANIMATIONS, kicker);
     const kickMoments = getAllKickMoments(clips);
     for (const { id } of PENALTY_KICK_TYPES) {
       const start = play([{ type: "kickChosen", kickTypeId: id }, { type: "resultReceived", outcome: "goal" }], play([{ type: "sceneReady", kickMoments }]));
@@ -471,7 +499,7 @@ test("contact: follows the file and not a fixed time", () => {
     slowerKick.userData = { ...clip.userData, ballContactSeconds: 1.5 };
     return slowerKick;
   });
-  const kickMoments = getAllKickMoments(selectPenaltyClips(animations, "medium"));
+  const kickMoments = getAllKickMoments(selectPenaltyClips(animations, DEFAULT_KICKER));
   const start = play([{ type: "kickChosen", kickTypeId: "left" }, { type: "resultReceived", outcome: "goal" }], play([{ type: "sceneReady", kickMoments }]));
   assert.deepEqual(getBallState(wait(start, 1.49)).position, BALL_SPOT);
   assert.ok(getBallState(wait(start, 1.52)).position.z < -0.2);
@@ -489,15 +517,30 @@ test("clips: one turns into the next in the seconds of the kick type, and the we
   assert.equal(describe(getGoalkeeperPoses(wait(start, getStartOf("closing")), CLIPS, 0)), "keeper_save_pose_left@1.20*1.00");
 });
 
-test("framing: the whole goal fits in the width of phones, tablets and desktops", () => {
-  for (const aspect of [360 / 800, 390 / 844, 768 / 1024, 1, 1440 / 900, 844 / 390]) {
-    const { position, target, fieldOfView } = getPenaltyFraming(aspect);
-    const viewAngle = Math.atan2(target.x - position.x, position.z - target.z);
-    const halfWidthAngle = Math.atan(Math.tan((fieldOfView * Math.PI) / 360) * aspect);
-    for (const side of [-1, 1]) {
-      const postAngle = Math.atan2(side * GOAL_HALF_WIDTH - position.x, position.z - GOAL_LINE_Z) - viewAngle;
-      assert.ok(Math.abs(postAngle) < halfWidthAngle, `aspect ${aspect}`);
+const SCREEN_ASPECTS = [360 / 800, 390 / 844, 768 / 1024, 1, 1440 / 900, 844 / 390];
+
+test("framing: the whole goal fits in the width of phones, tablets and desktops, with both feet", () => {
+  for (const dominantFoot of FEET) {
+    for (const aspect of SCREEN_ASPECTS) {
+      const { position, target, fieldOfView } = getPenaltyFraming(aspect, dominantFoot);
+      const viewAngle = Math.atan2(target.x - position.x, position.z - target.z);
+      const halfWidthAngle = Math.atan(Math.tan((fieldOfView * Math.PI) / 360) * aspect);
+      for (const side of [-1, 1]) {
+        const postAngle = Math.atan2(side * GOAL_HALF_WIDTH - position.x, position.z - GOAL_LINE_Z) - viewAngle;
+        assert.ok(Math.abs(postAngle) < halfWidthAngle, `${dominantFoot} foot, aspect ${aspect}`);
+      }
     }
+  }
+});
+
+test("framing: the camera stands to the right of a right-footed kicker and is the mirror of that for a left-footed one", () => {
+  for (const aspect of SCREEN_ASPECTS) {
+    const rightFooted = getPenaltyFraming(aspect, "right");
+    const leftFooted = getPenaltyFraming(aspect, "left");
+    assert.ok(rightFooted.position.x > 0 && rightFooted.target.x > 0);
+    assert.deepEqual(leftFooted.position, { ...rightFooted.position, x: -rightFooted.position.x });
+    assert.deepEqual(leftFooted.target, { ...rightFooted.target, x: -rightFooted.target.x });
+    assert.ok(Math.abs(leftFooted.fieldOfView - rightFooted.fieldOfView) < 1e-9);
   }
 });
 
