@@ -96,7 +96,7 @@ export function HeaderPanel() {
         </div>
       </div>
 
-      <ActionBar />
+      <ActionBar clubCrestImageUrl={SERVER_URL ? getImageUrl(profile?.club?.logoUrl ?? null) : headerPanelData.teamBadge.imageUrl} />
     </section>
   );
 }

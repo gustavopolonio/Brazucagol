@@ -279,10 +279,21 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
     });
   }
 
+  /**
+   * For a caller that had to show an outcome (`isShownByCaller`) and closed before that: the action bar shows it.
+   * Nothing happens after `stop()`, because the message would be for the next account.
+   */
+  function showOutcome(actionType: ManualGoalActionType, outcome: GoalAttemptOutcome): void {
+    if (removeListeners) {
+      showFeedback(actionType, outcome);
+    }
+  }
+
   return {
     attemptGoal,
     /** For when something else changed which match the player is in, such as a transfer to another club. */
     refreshCurrentMatch: matchRefresher.refresh,
+    showOutcome,
     start,
     stop,
   };

@@ -4,9 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { registerComponentLoader } from "../../lib/component-test-loader.ts";
+import type { ManualGoalActionType } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore, type GameplayState } from "../../stores/gameplayStore.ts";
 import type { KickChoice } from "./kickChoice.ts";
-import type { KickActionId } from "./penaltyKickTypes.ts";
 
 type TestGlobal = { testGetGameplayState?: () => GameplayState };
 
@@ -18,18 +18,18 @@ registerComponentLoader({
 });
 const { useKickChoice } = await import("./useKickChoice.ts");
 
-const KICK_ACTION_IDS: KickActionId[] = ["penalty", "free_kick"];
+const ACTION_IDS: ManualGoalActionType[] = ["penalty", "free_kick", "trail"];
 const NOW = Date.UTC(2026, 0, 1);
 
 /** What the hook gives to the scene, with the current state of the store. */
-function renderKickChoice(actionId: KickActionId, hasChosen = false): KickChoice {
+function renderKickChoice(actionId: ManualGoalActionType, hasChosen = false): KickChoice {
   function Scene() {
     return JSON.stringify(useKickChoice(actionId, hasChosen));
   }
   return JSON.parse(renderToStaticMarkup(createElement(Scene)).replaceAll("&quot;", '"'));
 }
 
-function setCooldown(actionId: KickActionId, seconds: number) {
+function setCooldown(actionId: ManualGoalActionType, seconds: number) {
   const cooldownDeadlines = { free_kick: NOW, penalty: NOW, trail: NOW, [actionId]: NOW + seconds * 1000 };
   useGameplayStore.setState({ cooldownDeadlines });
 }
@@ -40,8 +40,8 @@ beforeEach(() => {
   useGameplayStore.setState(INITIAL_GAMEPLAY_STATE, true);
 });
 
-for (const actionId of KICK_ACTION_IDS) {
-  const otherActionId = actionId === "penalty" ? "free_kick" : "penalty";
+for (const actionId of ACTION_IDS) {
+  const [otherActionId, thirdActionId] = ACTION_IDS.filter((otherId) => otherId !== actionId);
 
   test(`hook, ${actionId}: its cooldown locks the choice until the deadline`, () => {
     setCooldown(actionId, 95);
@@ -66,9 +66,9 @@ for (const actionId of KICK_ACTION_IDS) {
     assert.deepEqual(renderKickChoice(actionId, true), { cooldownText: null, isLocked: true });
   });
 
-  test(`hook, ${actionId}: the other action does not lock this one`, () => {
+  test(`hook, ${actionId}: the other actions do not lock this one`, () => {
     setCooldown(otherActionId, 95);
-    useGameplayStore.setState({ usedActionTypes: [otherActionId, "trail"] });
+    useGameplayStore.setState({ usedActionTypes: [otherActionId, thirdActionId] });
     assert.deepEqual(renderKickChoice(actionId), { cooldownText: null, isLocked: false });
   });
 
