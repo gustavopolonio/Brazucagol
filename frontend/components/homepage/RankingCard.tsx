@@ -1,3 +1,5 @@
+import { UserRound } from "lucide-react";
+
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { PanelCard } from "@/components/layout/PanelCard";
 import type { RankingEntry, RecordCardData } from "@/components/homepage/homepage-types";
@@ -6,16 +8,34 @@ import { cn } from "@/lib/cn";
 export function RankingCard({
   title,
   entries,
+  isOutdated = false,
+  message,
   record,
 }: Readonly<{
   title: string;
   entries: RankingEntry[];
+  /** The entries are the last known ones, not the current ones. */
+  isOutdated?: boolean;
+  /** Shown above the entries, or in their place when there are none. */
+  message?: string | null;
   record?: RecordCardData;
 }>) {
   return (
     <PanelCard title={title}>
       <div className="rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] py-2 opacity-95">
-        <div className="divide-y divide-(--homepage-panel-divider-soft)">
+        {message ? (
+          <p
+            className={cn(
+              "flex items-center justify-center px-4 pt-3 text-center text-[13px] font-black text-(--homepage-panel-text-soft)",
+              entries.length === 0 && "min-h-32",
+            )}
+            role="status"
+          >
+            {message}
+          </p>
+        ) : null}
+
+        <div className={cn("divide-y divide-(--homepage-panel-divider-soft)", isOutdated && "opacity-70")}>
           {entries.map((entry, i) => (
             <div
               className={cn(
@@ -25,11 +45,15 @@ export function RankingCard({
               key={`${title}-${entry.position}-${entry.playerName}`}
             >
               <span className="text-[13px] font-black text-muted-foreground">{entry.position}</span>
-              <ClubBadge
-                shortName={entry.clubShortName}
-                imageUrl={entry.clubImageUrl}
-                size="small"
-              />
+              {entry.clubShortName ? (
+                <ClubBadge
+                  shortName={entry.clubShortName}
+                  imageUrl={entry.clubImageUrl}
+                  size="small"
+                />
+              ) : (
+                <UserRound aria-hidden className="h-5 w-5 justify-self-center text-muted-foreground" />
+              )}
               <span className="ml-1 truncate px-1 text-[13px] font-black text-(--homepage-row-name)">{entry.playerName}</span>
               <span className="text-right text-[13px] font-black text-(--homepage-panel-text-soft)">{entry.score}</span>
             </div>

@@ -29,6 +29,8 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/game-socket.ts`: `getGameSocketClient()` returns the only socket of the app, or `null` with mock data.
   Use its `emit`, `on` and `off`; `on` returns the function that removes the listener.
 - `stores/socketConnectionStore.ts`: state of the connection, for the interface.
+- `stores/realtimeStore.ts`: online players count and leaderboards that the server broadcasts. Only
+  `components/session/RealtimeSubscriber.tsx` listens to these events; the screens read the store.
 - `components/session/PlayerSessionProvider.tsx`: connects the socket when the session has a player and
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
@@ -61,6 +63,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
+- The leaderboard events have only the id of each player, so the home shows a label like "Jogador CF3349", without
+  the club. The season records of the home are hidden, because no event has them.
+- The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
+  (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s).
 
 ## Checking against a throwaway backend
 
