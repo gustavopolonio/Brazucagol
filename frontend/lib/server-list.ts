@@ -6,6 +6,11 @@ export type ServerListFailure = {
   message: string;
 };
 
+export type ServerData<Data> =
+  | { data: Data; status: "ready" }
+  | { failure: ServerListFailure; status: "failed" }
+  | { status: "loading" };
+
 export type ServerList<Item> =
   | { failure: ServerListFailure; status: "failed" }
   | { items: Item[]; status: "ready" }

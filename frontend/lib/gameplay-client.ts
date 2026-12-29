@@ -279,7 +279,13 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
     });
   }
 
-  return { attemptGoal, start, stop };
+  return {
+    attemptGoal,
+    /** For when something else changed which match the player is in, such as a transfer to another club. */
+    refreshCurrentMatch: matchRefresher.refresh,
+    start,
+    stop,
+  };
 }
 
 export type GameplayClient = ReturnType<typeof createGameplayClient>;
