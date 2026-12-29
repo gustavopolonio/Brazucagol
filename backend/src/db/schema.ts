@@ -774,6 +774,8 @@ export const clubMembers = pgTable(
   },
   (table) => [
     uniqueIndex("club_members_player_active_unique").on(table.playerId).where(isNull(table.leftAt)),
+    // Finds the club a player joined after leaving another (transferMovementsRepository)
+    index("club_members_player_id_left_at_idx").on(table.playerId, table.leftAt),
   ]
 );
 
