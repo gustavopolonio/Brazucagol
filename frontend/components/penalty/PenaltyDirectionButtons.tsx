@@ -3,25 +3,21 @@ import { ArrowUp, ArrowUpLeft, ArrowUpRight, type LucideIcon } from "lucide-reac
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
-import { PENALTY_KICK_TYPES, type PenaltyKickType } from "./penaltyKickTypes";
+import type { KickType } from "./penaltyKickTypes";
 
-const CENTER_WIDTH = 1;
-
-function getDirectionIcon({ target }: PenaltyKickType): LucideIcon {
-  if (Math.abs(target.x) < CENTER_WIDTH) return ArrowUp;
-  return target.x < 0 ? ArrowUpLeft : ArrowUpRight;
-}
+const DIRECTION_ICONS: Record<KickType["direction"], LucideIcon> = { left: ArrowUpLeft, center: ArrowUp, right: ArrowUpRight };
 
 type PenaltyDirectionButtonsProps = {
+  kickTypes: readonly KickType[];
   selectedKickTypeId: string | null;
   onChoose: (kickTypeId: string) => void;
 };
 
-export function PenaltyDirectionButtons({ selectedKickTypeId, onChoose }: Readonly<PenaltyDirectionButtonsProps>) {
+export function PenaltyDirectionButtons({ kickTypes, selectedKickTypeId, onChoose }: Readonly<PenaltyDirectionButtonsProps>) {
   return (
     <div className="pointer-events-auto grid w-full max-w-xl grid-cols-3 gap-3">
-      {PENALTY_KICK_TYPES.map((kickType) => {
-        const DirectionIcon = getDirectionIcon(kickType);
+      {kickTypes.map((kickType) => {
+        const DirectionIcon = DIRECTION_ICONS[kickType.direction];
         const isSelected = kickType.id === selectedKickTypeId;
 
         return (

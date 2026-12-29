@@ -1,4 +1,5 @@
-import { BALL_SPOT, type FieldPoint } from "./penaltyField.ts";
+import type { FieldPoint, GoalPoint } from "./penaltyField.ts";
+import type { KickActionId } from "./penaltyKickTypes.ts";
 
 export type PenaltyOutcome = "goal" | "saved" | "missed";
 
@@ -18,21 +19,38 @@ export const PENALTY_PHASE_SECONDS: Record<Exclude<TimedPenaltyPhase, "kick">, n
   closing: 0.35,
 };
 
-/** What the clips of a kick type say about it. */
+// "kick" and "flight" are only for when there is no scene: with one, KickMoments has them.
+const ACTION_PHASE_SECONDS: Record<KickActionId, Record<TimedPenaltyPhase, number>> = {
+  penalty: { kick: 1.2, ...PENALTY_PHASE_SECONDS },
+  // Its run-up and its flight are longer, so the result is shown for less time.
+  free_kick: { ...PENALTY_PHASE_SECONDS, kick: 1.4, flight: 0.9, result: 1.25 },
+};
+
+/** The way of the ball from its spot to the goal. */
+export type BallFlight = {
+  seconds: number;
+  // Where it crosses the goal line when it is a goal, and when the player misses.
+  target: GoalPoint;
+  missedTarget: GoalPoint & { hitsPost: boolean };
+  // How far it leaves the straight line in the middle of the flight, and how many times it turns per second.
+  curve: { sideways: number; upwards: number; turnsPerSecond: number };
+};
+
+/** What the clips of a kick type, and its entry, say about it. */
 export type KickMoments = {
   // From the start of the kick until the foot meets the ball.
   contactSeconds: number;
   // Where the gloves close around the ball when he saves.
   savePlace: FieldPoint;
+  flight: BallFlight;
 };
-
-// Without WebGL there are no clips and nobody sees the ball, but the sequence still has to last as long.
-const MOMENTS_WITHOUT_SCENE: KickMoments = { contactSeconds: 1.2, savePlace: BALL_SPOT };
 
 // After a hiccup (or a hidden tab) the animations continue from where they were instead of jumping.
 export const LONGEST_FRAME_SECONDS = 0.1;
 
 export type PenaltySequence = {
+  // The free kick goes through the same phases.
+  actionId: KickActionId;
   phase: PenaltyPhase;
   // Since this phase started, in the time of the animations: slow frames make it slower than a real clock.
   phaseSeconds: number;
@@ -58,6 +76,7 @@ export type PenaltySequenceEvent =
   | { type: "closeRequested" };
 
 export const INITIAL_PENALTY_SEQUENCE: PenaltySequence = {
+  actionId: "penalty",
   phase: "idle",
   phaseSeconds: 0,
   kickTypeId: null,
@@ -82,12 +101,16 @@ function startPhase(sequence: PenaltySequence, phase: PenaltyPhase): PenaltySequ
   return { ...sequence, phase, phaseSeconds: 0 };
 }
 
-export function getKickMoments({ kickTypeId, kickMoments }: PenaltySequence): KickMoments {
-  return (kickTypeId === null ? undefined : kickMoments[kickTypeId]) ?? MOMENTS_WITHOUT_SCENE;
+/** Without WebGL there are no clips and nobody sees the ball: then it is null, but the sequence still lasts as long. */
+export function getKickMoments({ kickTypeId, kickMoments }: PenaltySequence): KickMoments | null {
+  return (kickTypeId === null ? null : kickMoments[kickTypeId]) ?? null;
 }
 
 export function getPhaseDuration(sequence: PenaltySequence, phase: TimedPenaltyPhase): number {
-  return phase === "kick" ? getKickMoments(sequence).contactSeconds : PENALTY_PHASE_SECONDS[phase];
+  const kickMoments = getKickMoments(sequence);
+  if (kickMoments && phase === "kick") return kickMoments.contactSeconds;
+  if (kickMoments && phase === "flight") return kickMoments.flight.seconds;
+  return ACTION_PHASE_SECONDS[sequence.actionId][phase];
 }
 
 function passTime(sequence: PenaltySequence, seconds: number): PenaltySequence {
