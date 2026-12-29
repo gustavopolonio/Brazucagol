@@ -22,6 +22,16 @@ a real deploy, because without it nobody is asked to log in.
 With it, every screen inside `GameLayout` asks for a login, and for a player. The backend must run with this
 app's exact origin in `CLIENT_URL`, and both must be on the same site (the session cookie is `SameSite=Lax`).
 
+## Login
+
+The API only has the login with Google (`backend/src/lib/auth.ts`), and the first one creates the account. So there
+is one screen for both, without a password. `components/session/SessionGuard.tsx` shows it in the address that the
+user opened, and Google comes back to that same address, with its query and hash. `/entrar` is the same screen in an
+address of its own: it goes to the home when the user has a player, and it is where to see the screen with mock data.
+
+A login that fails in Google comes back with `?error=<code>`. `lib/google-login.ts` has the text of each known code,
+and the code is taken out of the address. A user without a player sees "Crie seu jogador" (#181).
+
 ## Session, API and socket
 
 - `lib/api-client.ts`: `apiClient.get("/path")` and so on. It sends the session cookie and throws `ApiError`.
@@ -67,6 +77,11 @@ Without PR #55 a player that the server took out of play only comes back with a 
 
 ### Known gaps
 
+- There is no login with email and password: the backend does not have `emailAndPassword` in its Better Auth
+  configuration, so there is no form, no password rules and no "forgot my password".
+- When the attempt of login expired (10 minutes), was already used or belongs to another browser, Better Auth cannot
+  come back to the app: it shows its own error page, in English, in the address of the API. The backend needs
+  `onAPIError.errorURL` for that.
 - The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
   say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
   result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message

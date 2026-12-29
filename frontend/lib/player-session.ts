@@ -11,26 +11,37 @@ export type PlayerSession = {
 };
 
 type SessionQuery = {
-  data: { user: { hasPlayer?: boolean | null; id: string } } | null;
+  /** What the API answered, not checked. `null` when nobody is logged in. */
+  data: unknown;
   error: unknown;
   isPending: boolean;
 };
 
 export const LOADING_PLAYER_SESSION: PlayerSession = { status: "loading", userId: null };
 
+/** The user of the session, or `null` when the answer of the API is not a session. */
+export function readSessionUser(data: unknown): { hasPlayer: boolean; id: string } | null {
+  const user = (data as { user?: { hasPlayer?: unknown; id?: unknown } | null } | null)?.user;
+
+  return typeof user?.id === "string" ? { hasPlayer: user.hasPlayer === true, id: user.id } : null;
+}
+
 /**
  * `useSession` loads the session again when the tab gets the focus, and has no data while it does or when
- * it fails. The last known session is kept then, so that a player is not taken out of the game.
+ * it fails. The last known session is kept then, so that a player is not taken out of the game. An answer that
+ * is not a session is a failure too.
  */
 export function resolvePlayerSession(
   previousSession: PlayerSession,
   { data, error, isPending }: SessionQuery,
 ): PlayerSession {
-  if (data) {
-    return { status: data.user.hasPlayer ? "ready" : "withoutPlayer", userId: data.user.id };
+  const user = readSessionUser(data);
+
+  if (user) {
+    return { status: user.hasPlayer ? "ready" : "withoutPlayer", userId: user.id };
   }
 
-  if (!isPending && !error) {
+  if (!isPending && !error && !data) {
     return { status: "loggedOut", userId: null };
   }
 
