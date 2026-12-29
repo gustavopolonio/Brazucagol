@@ -12,11 +12,13 @@ export const auth = betterAuth({
         type: "boolean",
         required: true,
         defaultValue: false,
+        input: false,
       },
       role: {
         type: "string",
         required: true,
         defaultValue: "user",
+        input: false,
       },
     },
   },

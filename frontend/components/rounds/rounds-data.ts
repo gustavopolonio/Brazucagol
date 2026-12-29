@@ -1,3 +1,12 @@
+import {
+  addBrasiliaDays,
+  brasiliaTimeLabel,
+  createBrasiliaDate,
+  formatBrasiliaTime,
+  getBrasiliaDateParts,
+  toBrasiliaRoundStart,
+} from "@/lib/brasiliaTime";
+
 export type ClubDefinition = {
   name: string;
   shortName: string;
@@ -40,7 +49,7 @@ export type RoundSchedule = {
   isCurrentRound: boolean;
 };
 
-type CompetitionId = "liga-brazucagol" | "copa-brazucagol" | "copa-do-brazil";
+type CompetitionId = "liga-brazucagol" | "copa-brazuca" | "copa-do-brasil";
 
 type CompetitionDefinition = {
   id: CompetitionId;
@@ -109,34 +118,22 @@ const cupClubs: ClubDefinition[] = [
   createClub("ABC", "ABC", "#111827", "#f3f4f6"),
 ];
 
-const copaBrazucagolStages = [
-  "1a fase",
-  "2a fase",
-  "16 avos",
+// 80 clubs: 48 of them enter in the 2nd stage. The third-place match is played along with the final.
+const cupStages = [
+  "1ª fase",
+  "2ª fase",
+  "3ª fase",
   "oitavas",
   "quartas",
   "semi",
-  "final",
-] as const;
-
-const copaDoBrazilStages = [
-  "1a fase",
-  "2a fase",
-  "3a fase",
-  "oitavas ida",
-  "oitavas volta",
-  "quartas ida",
-  "quartas volta",
-  "semi ida",
-  "semi volta",
-  "final",
+  "final e 3º lugar",
 ] as const;
 
 const competitionDefinitions: CompetitionDefinition[] = [
   {
     id: "liga-brazucagol",
     name: "Liga Brazucagol",
-    description: "20 clubes · 38 rodadas",
+    description: "4 divisões · 20 clubes cada · 38 rodadas",
     accentStart: "#d8ff68",
     accentEnd: "#8fd61a",
     textColor: "#1e3a03",
@@ -145,37 +142,36 @@ const competitionDefinitions: CompetitionDefinition[] = [
     getStageLabel: (appearanceNumber) => `Rodada ${((appearanceNumber - 1) % 38) + 1}`,
   },
   {
-    id: "copa-brazucagol",
-    name: "Copa Brazucagol",
-    description: "64 clubes · mata mata",
+    id: "copa-brazuca",
+    name: "Copa Brazuca",
+    description: "80 clubes · até 11 jogadores por clube",
     accentStart: "#6ee7f9",
     accentEnd: "#2563eb",
     textColor: "#eff6ff",
     clubs: cupClubs,
     featuredMatchCount: 2,
     getStageLabel: (appearanceNumber) =>
-      capitalizeLabel(copaBrazucagolStages[(appearanceNumber - 1) % copaBrazucagolStages.length]),
+      capitalizeLabel(cupStages[(appearanceNumber - 1) % cupStages.length]),
   },
   {
-    id: "copa-do-brazil",
-    name: "Copa do Brazil",
-    description: "64 clubes · cruzamento nacional",
+    id: "copa-do-brasil",
+    name: "Copa do Brasil",
+    description: "80 clubes · todos os jogadores",
     accentStart: "#ffd36b",
     accentEnd: "#f97316",
     textColor: "#522100",
     clubs: cupClubs,
     featuredMatchCount: 3,
     getStageLabel: (appearanceNumber) =>
-      capitalizeLabel(copaDoBrazilStages[(appearanceNumber - 1) % copaDoBrazilStages.length]),
+      capitalizeLabel(cupStages[(appearanceNumber - 1) % cupStages.length]),
   },
 ];
 
 export function getCurrentRoundStart(referenceDate: Date) {
-  const roundStart = new Date(referenceDate);
-  roundStart.setHours(19, 0, 0, 0);
+  const roundStart = toBrasiliaRoundStart(referenceDate);
 
   if (referenceDate.getTime() < roundStart.getTime()) {
-    roundStart.setDate(roundStart.getDate() - 1);
+    return addBrasiliaDays(roundStart, -1);
   }
 
   return roundStart;
@@ -190,8 +186,8 @@ export function buildRoundsTimeline(
   const rounds: RoundSchedule[] = [];
 
   for (let roundOffset = -pastRoundCount; roundOffset <= futureRoundCount; roundOffset += 1) {
-    const roundStart = addDays(currentRoundStart, roundOffset);
-    const roundEnd = addDays(roundStart, 1);
+    const roundStart = addBrasiliaDays(currentRoundStart, roundOffset);
+    const roundEnd = addBrasiliaDays(roundStart, 1);
     const globalRoundNumber = pastRoundCount + roundOffset + 1;
     const activeCompetitions = getCompetitionIdsForRound(globalRoundNumber)
       .map((competitionId) =>
@@ -358,21 +354,8 @@ function getMinuteLabel(referenceDate: Date, roundStart: Date, roundEnd: Date, m
   return `Janela em andamento · ${Math.max(0, elapsedHours)}h / 24h`;
 }
 
-function addDays(referenceDate: Date, dayCount: number) {
-  const nextDate = new Date(referenceDate);
-  nextDate.setDate(nextDate.getDate() + dayCount);
-  return nextDate;
-}
-
 function formatRoundWindow(roundStart: Date, roundEnd: Date) {
-  return `${formatHour(roundStart)} -> ${formatHour(roundEnd)}`;
-}
-
-function formatHour(referenceDate: Date) {
-  return referenceDate.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return `${formatBrasiliaTime(roundStart)} -> ${formatBrasiliaTime(roundEnd)} ${brasiliaTimeLabel}`;
 }
 
 function capitalizeLabel(label: string) {
@@ -383,10 +366,10 @@ function getCompetitionIdsForRound(roundNumber: number): CompetitionId[] {
   const rotationByRound = [
     "liga-brazucagol",
     "liga-brazucagol",
-    "copa-do-brazil",
+    "copa-do-brasil",
     "liga-brazucagol",
     "liga-brazucagol",
-    "copa-brazucagol",
+    "copa-brazuca",
     "liga-brazucagol",
     "liga-brazucagol",
   ] as const;
@@ -423,44 +406,43 @@ function createClub(
 }
 
 export function startOfMonth(referenceDate: Date) {
-  return new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1);
+  return addMonths(referenceDate, 0);
 }
 
 export function addMonths(referenceDate: Date, monthCount: number) {
-  return new Date(referenceDate.getFullYear(), referenceDate.getMonth() + monthCount, 1);
+  const { year, month } = getBrasiliaDateParts(referenceDate);
+
+  // Noon always exists, while midnight is skipped on days when daylight saving time starts
+  return createBrasiliaDate({ year, month: month + monthCount, day: 1, hour: 12 });
 }
 
 export function buildMonthGrid(referenceMonth: Date) {
   const monthStart = startOfMonth(referenceMonth);
-  const firstGridDate = addDays(monthStart, -monthStart.getDay());
+  const { year, month } = getBrasiliaDateParts(monthStart);
+  const firstWeekdayIndex = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const firstGridDate = addBrasiliaDays(monthStart, -firstWeekdayIndex);
   const calendarDays: Date[] = [];
 
   for (let dayOffset = 0; dayOffset < 42; dayOffset += 1) {
-    calendarDays.push(addDays(firstGridDate, dayOffset));
+    calendarDays.push(addBrasiliaDays(firstGridDate, dayOffset));
   }
 
   return calendarDays;
 }
 
 export function getRoundKeyFromDate(referenceDate: Date) {
-  const roundStart = new Date(referenceDate);
-  roundStart.setHours(19, 0, 0, 0);
-  return roundStart.toISOString();
+  return toBrasiliaRoundStart(referenceDate).toISOString();
 }
 
 export function isSameMonth(firstDate: Date, secondDate: Date) {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth()
-  );
+  const firstDateParts = getBrasiliaDateParts(firstDate);
+  const secondDateParts = getBrasiliaDateParts(secondDate);
+
+  return firstDateParts.year === secondDateParts.year && firstDateParts.month === secondDateParts.month;
 }
 
 export function isSameDay(firstDate: Date, secondDate: Date) {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth() &&
-    firstDate.getDate() === secondDate.getDate()
-  );
+  return getRoundKeyFromDate(firstDate) === getRoundKeyFromDate(secondDate);
 }
 
 export const weekdayLabels = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"] as const;

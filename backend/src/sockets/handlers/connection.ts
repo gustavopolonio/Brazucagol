@@ -5,6 +5,7 @@ import {
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
 import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
+import { AUTHENTICATED_PLAYERS_ROOM_NAME } from "@/sockets/emitter";
 
 function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
   return resolvePlayerIdFromSocketHandshake({
@@ -34,7 +35,7 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
     return;
   }
 
-  socket.join(`player:${playerId}`);
+  socket.join([`player:${playerId}`, AUTHENTICATED_PLAYERS_ROOM_NAME]);
   await handleGameplaySocketConnected(playerId);
 
   // A logout during the steps above may have missed this socket (not in the room yet) or cleared the

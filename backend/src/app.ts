@@ -8,6 +8,7 @@ import { publicPlayersRoutes } from "./routes/players";
 import { publicClubsRoutes } from "./routes/clubs";
 import { cupsRoutes } from "./routes/cups";
 import { leaguesRoutes } from "./routes/leagues";
+import { publicNewsRoutes } from "./routes/news";
 import { adminRoutes } from "./plugins/adminRoutes";
 import { startSocketServer } from "./sockets";
 import { paymentsRoutes } from "./routes/payments";
@@ -19,7 +20,7 @@ const fastify = Fastify({
 // Configure CORS policies
 fastify.register(fastifyCors, {
   origin: env.CLIENT_URL,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   credentials: true,
   maxAge: 86400,
@@ -31,6 +32,7 @@ fastify.register(publicPlayersRoutes);
 fastify.register(publicClubsRoutes);
 fastify.register(cupsRoutes);
 fastify.register(leaguesRoutes);
+fastify.register(publicNewsRoutes);
 fastify.register(paymentsRoutes);
 
 // Protected routes (logged-in users)
