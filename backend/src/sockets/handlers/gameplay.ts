@@ -2,6 +2,7 @@ import { Socket } from "socket.io";
 import { attemptGoalAction } from "@/services/goalScoringService";
 import { handleGameplaySocketHeartbeat } from "@/services/gameplayPresence";
 import { GoalActionType } from "@/types/goal.types";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 import { emitToPlayer } from "@/sockets/emitter";
 
 const ALLOWED_ACTION_TYPES: GoalActionType[] = ["penalty", "free_kick", "trail"];
@@ -25,7 +26,10 @@ export function registerGameplayHandlers(socket: Socket): void {
     }
 
     try {
-      await handleGameplaySocketHeartbeat(playerId);
+      await Promise.all([
+        handleGameplaySocketHeartbeat(playerId),
+        syncPlayerClubChatRoom(playerId),
+      ]);
     } catch (error) {
       console.error("Failed to process heartbeat", { socketId: socket.id, playerId }, error);
     }

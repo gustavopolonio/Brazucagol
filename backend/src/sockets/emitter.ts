@@ -22,9 +22,13 @@ export function emitToPlayer(playerId: string, event: string, payload: unknown) 
 }
 
 export function emitToAuthenticatedPlayers(event: string, payload: unknown) {
+  emitToRooms([AUTHENTICATED_PLAYERS_ROOM_NAME], event, payload);
+}
+
+export function emitToRooms(roomNames: string[], event: string, payload: unknown) {
   try {
     const io = getSocketServer();
-    io.to(AUTHENTICATED_PLAYERS_ROOM_NAME).emit(event, payload);
+    io.to(roomNames).emit(event, payload);
   } catch {
     // Socket.IO server not initialized; ignore emits in worker-only processes.
   }

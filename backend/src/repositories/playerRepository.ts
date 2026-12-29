@@ -8,6 +8,7 @@ export type PlayerIdRow = Pick<Player, "id">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
 export type PlayerAvatarRow = Pick<Player, "id" | "avatar">;
+export type PlayerChatMuteRow = Pick<Player, "id" | "chatMutedUntil">;
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -276,6 +277,29 @@ export async function updatePlayerVipExpiresAt({
     .returning({
       id: players.id,
       vipExpiresAt: players.vipExpiresAt,
+    });
+
+  return rows[0] ?? null;
+}
+
+interface UpdatePlayerChatMutedUntilProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  chatMutedUntil: Date | null;
+}
+
+export async function updatePlayerChatMutedUntil({
+  db,
+  playerId,
+  chatMutedUntil,
+}: UpdatePlayerChatMutedUntilProps): Promise<PlayerChatMuteRow | null> {
+  const rows = await db
+    .update(players)
+    .set({ chatMutedUntil })
+    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
+    .returning({
+      id: players.id,
+      chatMutedUntil: players.chatMutedUntil,
     });
 
   return rows[0] ?? null;

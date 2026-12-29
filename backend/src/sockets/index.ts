@@ -8,6 +8,7 @@ import {
   handleSocketDisconnected,
 } from "@/sockets/handlers/connection";
 import { allowSocketRequest } from "@/sockets/allowSocketRequest";
+import { registerChatHandlers } from "@/sockets/handlers/chat";
 import { registerGameplayHandlers } from "@/sockets/handlers/gameplay";
 import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
@@ -45,6 +46,7 @@ export function startSocketServer(fastify: FastifyInstance) {
 
       await handleSocketConnected(socket);
       registerGameplayHandlers(socket);
+      registerChatHandlers(socket);
 
       socket.on("disconnect", () => {
         handleSocketDisconnected(socket);
