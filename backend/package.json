@@ -9,6 +9,7 @@
     "build": "tsc && tsc-alias",
     "start": "node --env-file .env dist/src/app.js",
     "test": "tsx --experimental-test-module-mocks --test \"src/**/*.test.ts\"",
+    "test:integration": "tsx src/integrationTests/run.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prettier:format": "prettier --write .",

@@ -53,7 +53,7 @@ function mockModule(relativePath: string, namedExports: Record<string, unknown>)
 
 before(async () => {
   // Mocking env also keeps the .env file from being loaded
-  mockModule("../env/index.ts", { env: {} });
+  mockModule("../env/index.ts", { env: { HOUR_LEADERBOARD_TTL_SECONDS: 7200 } });
   mockModule("../lib/drizzle.ts", { db: {} });
   mockModule("../lib/redis.ts", { redisClient: fakeRedisClient });
 
@@ -158,4 +158,14 @@ test("a database failure keeps the last snapshot", async (testContext) => {
   assert.deepEqual(await leaderboardService.getCurrentHourLeaderboardSnapshot(), [
     { ...PLAYER_WITH_CLUB_ROW, goals: 7 },
   ]);
+});
+
+test("only the completed hours of the season that may still be in Redis are listed", () => {
+  const currentDate = new Date("2026-03-10T15:30:00.000Z"); // 12:30 in São Paulo
+  const listHours = (startedAt: Date | null) =>
+    leaderboardService.listCompletedHourKeys({ currentDate, startedAt });
+
+  assert.deepEqual(listHours(null), ["2026031010", "2026031011"]);
+  assert.deepEqual(listHours(new Date("2026-03-10T14:00:00.000Z")), ["2026031011"]);
+  assert.deepEqual(listHours(currentDate), []);
 });
