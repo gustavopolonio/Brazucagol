@@ -1,6 +1,18 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { cupRounds, matches, type CupRound, type Match } from "@/db/schema";
-import { db } from "@/lib/drizzle";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import {
+  competitions,
+  cupRounds,
+  matches,
+  type Competition,
+  type CupRound,
+  type Match,
+} from "@/db/schema";
+import { db, type Transaction } from "@/lib/drizzle";
+
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
+const FINAL_STAGE = 0;
 
 export type CupMatchRow = Pick<
   Match,
@@ -13,6 +25,7 @@ export type CupMatchRow = Pick<
   | "date"
   | "homeGoals"
   | "awayGoals"
+  | "isThirdPlace"
 > & {
   homeClubId: Match["clubHomeId"];
   awayClubId: Match["clubAwayId"];
@@ -36,6 +49,7 @@ export async function getCupMatches(cupId: string): Promise<CupMatchRow[]> {
       date: matches.date,
       homeGoals: matches.homeGoals,
       awayGoals: matches.awayGoals,
+      isThirdPlace: matches.isThirdPlace,
       roundName: cupRounds.name,
       roundSlug: cupRounds.slug,
       roundStage: cupRounds.stage,
@@ -47,4 +61,176 @@ export async function getCupMatches(cupId: string): Promise<CupMatchRow[]> {
     .orderBy(desc(cupRounds.stage), asc(matches.bracketPosition), asc(matches.id));
 
   return cupMatches;
+}
+
+export type FinishedCupRow = Pick<
+  Match,
+  "competitionId" | "clubHomeId" | "clubAwayId" | "winnerClubId"
+> & {
+  cupName: Competition["name"];
+  thirdPlaceClubId: Match["winnerClubId"]; // null when the cup has no third-place match
+};
+
+interface ListFinishedCupsProps {
+  db: Transaction | DbClient;
+  seasonId?: string; // Every season when omitted
+}
+
+// A cup is finished when its final and its third-place match (if it has one) are finished. The clubs
+// and the winner of each row are the ones of the final.
+export async function listFinishedCups({
+  db,
+  seasonId,
+}: ListFinishedCupsProps): Promise<FinishedCupRow[]> {
+  const thirdPlaceMatches = alias(matches, "third_place_matches");
+
+  return db
+    .select({
+      competitionId: matches.competitionId,
+      cupName: competitions.name,
+      clubHomeId: matches.clubHomeId,
+      clubAwayId: matches.clubAwayId,
+      winnerClubId: matches.winnerClubId,
+      thirdPlaceClubId: thirdPlaceMatches.winnerClubId,
+    })
+    .from(matches)
+    .innerJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .leftJoin(
+      thirdPlaceMatches,
+      and(
+        eq(thirdPlaceMatches.competitionId, matches.competitionId),
+        eq(thirdPlaceMatches.isThirdPlace, true)
+      )
+    )
+    .where(
+      and(
+        eq(matches.type, "cup"),
+        eq(matches.isThirdPlace, false),
+        eq(cupRounds.stage, FINAL_STAGE),
+        eq(matches.status, "finished"),
+        isNotNull(matches.winnerClubId),
+        or(
+          isNull(thirdPlaceMatches.id),
+          and(eq(thirdPlaceMatches.status, "finished"), isNotNull(thirdPlaceMatches.winnerClubId))
+        ),
+        seasonId ? eq(competitions.seasonId, seasonId) : undefined
+      )
+    );
+}
+
+export type CupFinalRow = Pick<
+  Match,
+  "id" | "competitionId" | "cupRoundId" | "date" | "homeFromMatchId" | "awayFromMatchId"
+>;
+
+interface GetCupFinalBySemifinalIdForUpdateProps {
+  db: Transaction;
+  semifinalMatchId: string;
+}
+
+// Returns null when the match does not feed a final.
+export async function getCupFinalBySemifinalIdForUpdate({
+  db,
+  semifinalMatchId,
+}: GetCupFinalBySemifinalIdForUpdateProps): Promise<CupFinalRow | null> {
+  const rows = await db
+    .select({
+      id: matches.id,
+      competitionId: matches.competitionId,
+      cupRoundId: matches.cupRoundId,
+      date: matches.date,
+      homeFromMatchId: matches.homeFromMatchId,
+      awayFromMatchId: matches.awayFromMatchId,
+    })
+    .from(matches)
+    .innerJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
+    .where(
+      and(
+        eq(cupRounds.stage, FINAL_STAGE),
+        or(
+          eq(matches.homeFromMatchId, semifinalMatchId),
+          eq(matches.awayFromMatchId, semifinalMatchId)
+        )
+      )
+    )
+    .for("update", { of: matches });
+
+  return rows[0] ?? null;
+}
+
+export type CupMatchResultRow = Pick<Match, "id" | "clubHomeId" | "clubAwayId" | "winnerClubId">;
+
+interface ListCupMatchResultsByIdsProps {
+  db: Transaction;
+  matchIds: string[];
+}
+
+export async function listCupMatchResultsByIds({
+  db,
+  matchIds,
+}: ListCupMatchResultsByIdsProps): Promise<CupMatchResultRow[]> {
+  return db
+    .select({
+      id: matches.id,
+      clubHomeId: matches.clubHomeId,
+      clubAwayId: matches.clubAwayId,
+      winnerClubId: matches.winnerClubId,
+    })
+    .from(matches)
+    .where(inArray(matches.id, matchIds));
+}
+
+interface CreateThirdPlaceMatchIfMissingProps {
+  db: Transaction;
+  cupFinal: CupFinalRow;
+  clubHomeId: string;
+  clubAwayId: string;
+}
+
+// Stored in the round and on the date of the final. The unique index allows one per cup.
+export async function createThirdPlaceMatchIfMissing({
+  db,
+  cupFinal,
+  clubHomeId,
+  clubAwayId,
+}: CreateThirdPlaceMatchIfMissingProps): Promise<void> {
+  await db
+    .insert(matches)
+    .values({
+      competitionId: cupFinal.competitionId,
+      cupRoundId: cupFinal.cupRoundId,
+      date: cupFinal.date,
+      type: "cup",
+      isThirdPlace: true,
+      clubHomeId,
+      clubAwayId,
+    })
+    .onConflictDoNothing();
+}
+
+interface LockUnfinishedClubCupMatchesProps {
+  db: Transaction;
+  competitionId: string;
+  clubId: string;
+}
+
+// The lock makes the start of the round wait, so a pending match stays pending until the commit.
+export async function lockUnfinishedClubCupMatches({
+  db,
+  competitionId,
+  clubId,
+}: LockUnfinishedClubCupMatchesProps): Promise<Pick<Match, "id" | "status">[]> {
+  return db
+    .select({ id: matches.id, status: matches.status })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.competitionId, competitionId),
+        eq(matches.type, "cup"),
+        ne(matches.status, "finished"),
+        or(eq(matches.clubHomeId, clubId), eq(matches.clubAwayId, clubId))
+      )
+    )
+    .for("share");
 }

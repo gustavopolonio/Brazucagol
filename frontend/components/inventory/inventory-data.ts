@@ -1,4 +1,4 @@
-export type InventoryItemType = "vip" | "transfer_pass";
+export type InventoryItemType = "vip" | "transfer_pass" | "avatar_item";
 
 export type InventoryItem = {
   id: string;

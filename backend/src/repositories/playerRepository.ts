@@ -2,11 +2,14 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { clubMembers, clubs, players, type Club, type ClubMember, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
-export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt">;
+export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt" | "createdAt">;
 export type PlayerIdRow = Pick<Player, "id">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
+export type PlayerAvatarRow = Pick<Player, "id" | "avatar">;
+export type PlayerChatMuteRow = Pick<Player, "id" | "chatMutedUntil">;
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -24,6 +27,7 @@ export async function getPlayerById({
       id: players.id,
       level: players.level,
       vipExpiresAt: players.vipExpiresAt,
+      createdAt: players.createdAt,
     })
     .from(players)
     .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
@@ -62,6 +66,71 @@ export async function getPlayerIdByUserId({
     .from(players)
     .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
     .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface GetPlayerIdByUserIdForUpdateProps {
+  db: Transaction;
+  userId: string;
+}
+
+export async function getPlayerIdByUserIdForUpdate({
+  db,
+  userId,
+}: GetPlayerIdByUserIdForUpdateProps): Promise<PlayerIdRow | null> {
+  const rows = await db
+    .select({
+      id: players.id,
+    })
+    .from(players)
+    .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .limit(1)
+    .for("update");
+
+  return rows[0] ?? null;
+}
+
+interface GetPlayerAvatarByUserIdProps {
+  db: Transaction | DbClient;
+  userId: string;
+}
+
+export async function getPlayerAvatarByUserId({
+  db,
+  userId,
+}: GetPlayerAvatarByUserIdProps): Promise<PlayerAvatarRow | null> {
+  const rows = await db
+    .select({
+      id: players.id,
+      avatar: players.avatar,
+    })
+    .from(players)
+    .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface UpdatePlayerAvatarProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  avatar: PlayerAvatarConfig;
+}
+
+export async function updatePlayerAvatar({
+  db,
+  playerId,
+  avatar,
+}: UpdatePlayerAvatarProps): Promise<PlayerAvatarRow | null> {
+  const rows = await db
+    .update(players)
+    .set({ avatar })
+    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
+    .returning({
+      id: players.id,
+      avatar: players.avatar,
+    });
 
   return rows[0] ?? null;
 }
@@ -130,7 +199,16 @@ export async function getPlayerVipForUpdate({
     for update
   `);
 
-  return (result.rows[0] as PlayerVipRow | undefined) ?? null;
+  // Raw SQL skips the column mapping, so timestamps arrive as strings.
+  const row = result.rows[0] as { id: string; vipExpiresAt: Date | string | null } | undefined;
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    vipExpiresAt: row.vipExpiresAt === null ? null : new Date(row.vipExpiresAt),
+  };
 }
 
 interface DecrementPlayerCoinsProps {
@@ -200,6 +278,29 @@ export async function updatePlayerVipExpiresAt({
     .returning({
       id: players.id,
       vipExpiresAt: players.vipExpiresAt,
+    });
+
+  return rows[0] ?? null;
+}
+
+interface UpdatePlayerChatMutedUntilProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  chatMutedUntil: Date | null;
+}
+
+export async function updatePlayerChatMutedUntil({
+  db,
+  playerId,
+  chatMutedUntil,
+}: UpdatePlayerChatMutedUntilProps): Promise<PlayerChatMuteRow | null> {
+  const rows = await db
+    .update(players)
+    .set({ chatMutedUntil })
+    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
+    .returning({
+      id: players.id,
+      chatMutedUntil: players.chatMutedUntil,
     });
 
   return rows[0] ?? null;

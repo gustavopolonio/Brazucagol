@@ -7,14 +7,20 @@ import {
   handleSocketConnected,
   handleSocketDisconnected,
 } from "@/sockets/handlers/connection";
+import { allowSocketRequest } from "@/sockets/allowSocketRequest";
+import { registerChatHandlers } from "@/sockets/handlers/chat";
 import { registerGameplayHandlers } from "@/sockets/handlers/gameplay";
 import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
 import { startOnlinePlayersCountEmitter } from "@/sockets/emitters/onlinePlayersCountEmitter";
 import { startAutoGoalSubscriber } from "@/sockets/autoGoalSubscriber";
+import { startMatchScoreSubscriber } from "@/sockets/matchScoreSubscriber";
+import { startNewsPublishedSubscriber } from "@/sockets/newsPublishedSubscriber";
+import { startPlayerNotificationSubscriber } from "@/sockets/playerNotificationSubscriber";
 
 export function startSocketServer(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
+    allowRequest: allowSocketRequest,
     cors: {
       origin: env.CLIENT_URL,
       methods: ["GET", "POST"],
@@ -25,6 +31,9 @@ export function startSocketServer(fastify: FastifyInstance) {
   setSocketServer(io);
   startLeaderboardSnapshotEmitter();
   startAutoGoalSubscriber();
+  startMatchScoreSubscriber();
+  startNewsPublishedSubscriber();
+  startPlayerNotificationSubscriber();
   startOnlinePlayersCountEmitter();
 
   io.on("connection", async (socket) => {
@@ -41,6 +50,7 @@ export function startSocketServer(fastify: FastifyInstance) {
 
       await handleSocketConnected(socket);
       registerGameplayHandlers(socket);
+      registerChatHandlers(socket);
 
       socket.on("disconnect", () => {
         handleSocketDisconnected(socket);

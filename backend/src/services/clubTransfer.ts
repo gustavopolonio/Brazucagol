@@ -15,11 +15,14 @@ import {
 import { insertClubItemUsageLog } from "@/repositories/itemUsageLogsRepository";
 import { getPlayerById } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { assertClubLeaderRoleAccess } from "@/services/clubAccess";
 import { notifyClubLeaders } from "@/services/clubLeaderNotification";
 import { lockClubRoundInProgress, transferPlayerToClub } from "@/services/clubMembershipTransfer";
 import { createAndDeliverNotification } from "@/services/notification";
 import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 const TRANSFER_PROPOSAL_EXPIRATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
@@ -313,6 +316,10 @@ export async function acceptTransferProposal({
       deniedCompetingProposals,
     };
   });
+
+  await unlockAchievement(targetPlayerId, "first_transfer");
+  await syncPlayerClubChatRoom(transactionResult.targetPlayerId);
+  await syncPlayerClubRoom(transactionResult.targetPlayerId);
 
   await notifyClubLeaders({
     clubId: transactionResult.newClubId,

@@ -8,9 +8,12 @@ import {
   getPlayerOwnedItemByTypeForUpdate,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { notifyClubLeaders } from "@/services/clubLeaderNotification";
 import { lockClubRoundInProgress, transferPlayerToClub } from "@/services/clubMembershipTransfer";
 import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
 const TRANSFER_PASS_SELF_TRANSFER_USAGE_REASON = "transfer_pass_self_transfer";
@@ -151,6 +154,10 @@ export async function useTransferPassToJoinClub({
       deniedPendingProposals,
     };
   });
+
+  await unlockAchievement(transactionResult.playerId, "first_transfer");
+  await syncPlayerClubChatRoom(transactionResult.playerId);
+  await syncPlayerClubRoom(transactionResult.playerId);
 
   await Promise.all(
     transactionResult.deniedPendingProposals.flatMap((deniedProposal) => [

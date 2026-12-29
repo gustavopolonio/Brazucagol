@@ -3,7 +3,10 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { grantInitialTransferPass } from "@/services/initialTransferPass";
+import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
+import { getLoggedPlayerCooldowns } from "@/services/playerCooldowns";
 import { getLoggedPlayerInventory } from "@/services/playerInventory";
 import {
   getLoggedPlayerLatestNotifications,
@@ -21,6 +24,7 @@ import {
 } from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
 import { canCreatePlayer } from "@/lib/authorization";
+import { avatarConfigSchema } from "@/utils/avatarConfig";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
@@ -36,6 +40,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
         .select({
           id: players.id,
           name: players.name,
+          avatar: players.avatar,
           levelNumber: players.level,
           levelTitle: levels.title,
           levelIconUrl: levels.iconUrl,
@@ -89,6 +94,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
 
       return reply.status(200).send({
         name: player.name,
+        avatar: player.avatar,
         level: {
           number: player.levelNumber,
           title: player.levelTitle ?? null,
@@ -263,6 +269,26 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
     }
   });
 
+  fastify.get("/players/me/cooldowns", async (request, reply) => {
+    const session = request.authSession!;
+
+    try {
+      const playerCooldowns = await getLoggedPlayerCooldowns({
+        userId: session.user.id,
+      });
+
+      return reply.status(200).send(playerCooldowns);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch player cooldowns");
+
+      if (error instanceof Error && error.message === "Player not found.") {
+        return reply.status(404).send({ error: error.message });
+      }
+
+      throw error;
+    }
+  });
+
   fastify.get("/players/coins", async (request, reply) => {
     const session = request.authSession!;
 
@@ -287,9 +313,10 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
     const createPlayerBodySchema = z.object({
       playerName: z.string().trim().min(3).max(100),
       clubId: z.uuid(),
+      avatar: avatarConfigSchema.optional(),
     });
 
-    const { playerName, clubId } = createPlayerBodySchema.parse(request.body);
+    const { playerName, clubId, avatar } = createPlayerBodySchema.parse(request.body);
     const session = request.authSession!;
 
     if (!canCreatePlayer(session.user.role)) {
@@ -324,6 +351,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           .values({
             name: playerName,
             userId: session.user.id,
+            avatar,
           })
           .returning();
 
@@ -338,8 +366,22 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           playerId: createdPlayer.id,
         });
 
+        const hasGrantedTransferPass = await grantInitialTransferPass({
+          transaction: tx,
+          playerId: createdPlayer.id,
+        });
+
+        if (!hasGrantedTransferPass) {
+          request.log.error(
+            { playerId: createdPlayer.id },
+            "Transfer pass item not found in store_items. Player created without the free pass."
+          );
+        }
+
         return createdPlayer;
       });
+
+      await unlockAchievement(player.id, "joined_club");
 
       return reply.status(201).send({
         player,
