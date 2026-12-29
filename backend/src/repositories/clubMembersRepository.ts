@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { clubMembers, players, type ClubMember } from "@/db/schema";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { clubMembers, players, type ClubMember, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import { removePlayerFromClubCupSquads } from "@/repositories/cupSquadRepository";
 
@@ -11,6 +11,9 @@ export type ActivePresidentTenureRow = ActivePresidentRow & {
   playerCreatedAt: Date;
 };
 export type ClubRoleValue = ClubMember["role"];
+export type ClubMemberPlayerRow = Pick<ClubMember, "role"> & {
+  player: Pick<Player, "id" | "name">;
+};
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -398,4 +401,52 @@ export async function markPlayerLeftClub({
   await removePlayerFromClubCupSquads({ db, playerId, clubId });
 
   return rows[0] ?? null;
+}
+
+interface CountActiveClubMembersProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+export async function countActiveClubMembers({
+  db,
+  clubId,
+}: CountActiveClubMembersProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(eq(clubMembers.clubId, clubId), isNull(clubMembers.leftAt), isNull(players.deletedAt))
+    );
+
+  return result.total;
+}
+
+interface ListActiveClubMemberPlayersByRolesProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMemberPlayersByRoles({
+  db,
+  clubId,
+  roles,
+}: ListActiveClubMemberPlayersByRolesProps): Promise<ClubMemberPlayerRow[]> {
+  return db
+    .select({
+      role: clubMembers.role,
+      player: { id: players.id, name: players.name },
+    })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
 }

@@ -3,7 +3,9 @@ import { z } from "zod";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/drizzle";
 import { clubMembers, clubs, levels, players } from "@/db/schema";
+import { getRequestSession } from "@/lib/requestSession";
 import { getClubCoins } from "@/services/clubCoins";
+import { getClubDetails, getClubsPage } from "@/services/clubDirectory";
 import { getClubInventory } from "@/services/clubInventory";
 import { getClubItemTransferHistory } from "@/services/clubItemTransferHistory";
 import { getClubPurchaseHistory } from "@/services/clubPurchaseHistory";
@@ -19,8 +21,47 @@ import {
 } from "@/services/clubRoleManagement";
 import { buyClubStoreItemWithCoins } from "@/services/clubStorePurchase";
 import { getClubCupSquad, setClubCupSquad } from "@/services/cup/squad";
+import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicClubsRoutes = async (fastify: FastifyInstance) => {
+  fastify.get("/clubs", async (request, reply) => {
+    const getClubsQuerySchema = paginationQuerySchema.extend({
+      search: z.string().trim().max(100).optional(),
+    });
+
+    const { page, limit, search } = getClubsQuerySchema.parse(request.query);
+
+    try {
+      return reply.status(200).send(await getClubsPage({ page, limit, search }));
+    } catch (error) {
+      request.log.error(error, "Failed to fetch clubs");
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/clubs/:clubId", async (request, reply) => {
+    const getClubParamsSchema = z.object({
+      clubId: z.uuid(),
+    });
+
+    const { clubId } = getClubParamsSchema.parse(request.params);
+
+    try {
+      // The session is optional: it only unlocks the club resources for its own members.
+      const session = await getRequestSession(request);
+      const club = await getClubDetails({ clubId, userId: session?.user.id ?? null });
+
+      if (!club) {
+        return reply.status(404).send({ error: "Club not found." });
+      }
+
+      return reply.status(200).send(club);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch club");
+      throw new Error(error);
+    }
+  });
+
   fastify.get("/clubs/:clubId/players", async (request, reply) => {
     const getClubPlayersParamsSchema = z.object({
       clubId: z.uuid(),

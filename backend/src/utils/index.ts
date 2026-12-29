@@ -132,6 +132,12 @@ export function addDaysKeepingRoundStart({ date, daysToAdd }: AddDaysKeepingRoun
   });
 }
 
+const ROUND_DURATION_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+export function getRoundEndDate(roundStartsAt: Date) {
+  return new Date(roundStartsAt.getTime() + ROUND_DURATION_MILLISECONDS);
+}
+
 export function nearestPowerOfTwoCeil(number: number) {
   return Math.pow(2, Math.ceil(Math.log2(number)));
 }

@@ -1,11 +1,26 @@
-import { desc, lte, sql } from "drizzle-orm";
+import { asc, desc, lte, sql } from "drizzle-orm";
 import { levels, type Level } from "@/db/schema";
-import { Transaction } from "@/lib/drizzle";
+import { db, type Transaction } from "@/lib/drizzle";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
 export type LevelRow = Pick<Level, "id" | "requiredTotalGoals">;
 export type LevelSeed = Pick<Level, "id" | "title" | "iconUrl" | "requiredTotalGoals">;
+export type LevelDetailsRow = Pick<Level, "id" | "iconUrl" | "requiredTotalGoals"> & {
+  name: Level["title"];
+};
+
+export async function listLevels(): Promise<LevelDetailsRow[]> {
+  return db
+    .select({
+      id: levels.id,
+      name: levels.title,
+      iconUrl: levels.iconUrl,
+      requiredTotalGoals: levels.requiredTotalGoals,
+    })
+    .from(levels)
+    .orderBy(asc(levels.requiredTotalGoals));
+}
 
 interface GetLevelForTotalGoalsProps {
   db: Transaction;
