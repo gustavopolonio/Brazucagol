@@ -14,12 +14,15 @@ import { useChatStore } from "@/stores/chatStore";
 export function ServerMessagePanel({
   category,
   layout = "page",
+  onLinkOpen,
   onPlayerSelect,
   privateChatPlayer,
   showChatBackground,
 }: Readonly<{
   category: MessageCategory;
   layout?: "floating" | "page";
+  /** Called when the link of a notification opens in this tab. Must not change between renders. */
+  onLinkOpen?: () => void;
   /** Opens the private chat with the player, or none. Must not change between renders. */
   onPlayerSelect: (player: ChatPlayer | null) => void;
   privateChatPlayer: ChatPlayer | null;
@@ -30,7 +33,13 @@ export function ServerMessagePanel({
 
   switch (category) {
   case "system":
-    return <NotificationsConversation layout={layout} showChatBackground={showChatBackground} />;
+    return (
+      <NotificationsConversation
+        layout={layout}
+        onLinkOpen={onLinkOpen}
+        showChatBackground={showChatBackground}
+      />
+    );
 
   case "private":
     return (

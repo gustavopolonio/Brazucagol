@@ -55,10 +55,10 @@ export function FloatingMessages() {
     window.requestAnimationFrame(() => setIsPanelVisible(true));
   }
 
-  function closeFloatingChat() {
+  const closeFloatingChat = useCallback(() => {
     setIsPanelVisible(false);
     window.setTimeout(() => setIsPanelMounted(false), floatingChatTransitionMs);
-  }
+  }, []);
 
   if (!isFloatingChatEnabled) {
     return null;
@@ -132,6 +132,8 @@ export function FloatingMessages() {
               <ServerMessagePanel
                 category={selectedCategory}
                 layout="floating"
+                // The link may be of the screen that is already open, behind the chat.
+                onLinkOpen={closeFloatingChat}
                 onPlayerSelect={handlePlayerSelect}
                 privateChatPlayer={privateChatPlayer}
                 showChatBackground={showChatBackground}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { ConversationNotice } from "@/components/messages/ConversationNotice";
 import { ConversationPlaceholder } from "@/components/messages/ConversationPlaceholder";
@@ -17,7 +17,7 @@ function markAsRead(notificationId: string) {
   getMessagesClients()?.notificationsClient.markAsRead(notificationId);
 }
 
-function renderNotificationActions({ id, isUnread, link }: MessageItemView) {
+function renderNotificationActions({ id, isUnread, link }: MessageItemView, onLinkOpen?: () => void) {
   return (
     <>
       {link ? (
@@ -26,6 +26,8 @@ function renderNotificationActions({ id, isUnread, link }: MessageItemView) {
           className="static! w-fit text-sm font-black text-[var(--homepage-highlight-label)] underline after:absolute after:inset-0 after:z-10"
           href={link.href}
           onClick={isUnread ? () => markAsRead(id) : undefined}
+          // Not called when the link opens in another tab.
+          onNavigate={onLinkOpen}
         >
           {link.label}
         </Link>
@@ -44,9 +46,12 @@ function renderNotificationActions({ id, isUnread, link }: MessageItemView) {
 
 export function NotificationsConversation({
   layout,
+  onLinkOpen,
   showChatBackground,
 }: Readonly<{
   layout: "floating" | "page";
+  /** Called when the link of a notification opens in this tab. Must not change between renders. */
+  onLinkOpen?: () => void;
   showChatBackground: boolean;
 }>) {
   const hasMarkFailed = useNotificationsStore((state) => state.hasMarkFailed);
@@ -54,6 +59,11 @@ export function NotificationsConversation({
   const list = useNotificationsStore((state) => state.list);
   const unreadCount = useUnreadNotificationsCount();
   const messages = useMemo(() => (list.status === "ready" ? toNotificationItems(list.items) : []), [list]);
+
+  const renderMessageAction = useCallback(
+    (message: MessageItemView) => renderNotificationActions(message, onLinkOpen),
+    [onLinkOpen],
+  );
 
   useEffect(() => getMessagesClients()?.notificationsClient.openList(), []);
 
@@ -95,7 +105,7 @@ export function NotificationsConversation({
       }
       onDraftChange={() => {}}
       onSubmit={(event) => event.preventDefault()}
-      renderMessageAction={renderNotificationActions}
+      renderMessageAction={renderMessageAction}
       showChatBackground={showChatBackground}
       thread={NOTIFICATIONS_THREAD}
     />
