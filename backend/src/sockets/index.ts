@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { Server } from "socket.io";
 import { env } from "@/env";
+import { toLoggableError } from "@/lib/errorLogging";
 import {
   authenticateSocketConnection,
   handleSocketConnected,
@@ -52,7 +53,7 @@ export function startSocketServer(fastify: FastifyInstance) {
       console.error(
         "Failed to handle socket connection",
         { socketId: socket.id, playerId: socket.data.playerId },
-        error
+        toLoggableError(error)
       );
       // Never keep a half-initialized socket: without handlers it would look connected but do nothing.
       socket.disconnect();

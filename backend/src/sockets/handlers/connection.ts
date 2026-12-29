@@ -15,8 +15,6 @@ function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
 }
 
 export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
-  console.log("🔐 Socket auth payload:", socket.handshake.auth);
-
   const playerId = await resolveSocketPlayerId(socket);
 
   if (!playerId) {
