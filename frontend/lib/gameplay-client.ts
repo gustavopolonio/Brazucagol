@@ -20,7 +20,13 @@ const LONGEST_MATCH_REFRESH_MILLISECONDS = 60 * 60_000;
 type PendingAttempt = {
   actionType: ManualGoalActionType;
   deadlineCheckTimer: ReturnType<typeof setInterval>;
+  isShownByCaller: boolean;
   resolve: (outcome: GoalAttemptOutcome) => void;
+};
+
+type AttemptGoalOptions = {
+  /** The caller shows the outcome, so the action bar does not. A result after the timeout is always for the bar. */
+  isShownByCaller?: boolean;
 };
 
 type CreateGameplayClientOptions = {
@@ -89,11 +95,6 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
   }
 
   function showFeedback(actionType: ManualGoalActionType, outcome: GoalAttemptOutcome) {
-    // The penalty scene shows its own result (#108).
-    if (actionType === "penalty") {
-      return;
-    }
-
     clearTimeout(feedbackTimer);
     useGameplayStore.setState({ feedback: { actionType, outcome } });
     feedbackTimer = setTimeout(() => useGameplayStore.setState({ feedback: null }), FEEDBACK_MILLISECONDS);
@@ -105,7 +106,7 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
       return;
     }
 
-    const { actionType, deadlineCheckTimer, resolve } = pendingAttempt;
+    const { actionType, deadlineCheckTimer, isShownByCaller, resolve } = pendingAttempt;
 
     pendingAttempt = null;
     clearInterval(deadlineCheckTimer);
@@ -115,7 +116,11 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
       () => useGameplayStore.setState({ guardedActionType: null }),
       ATTEMPT_GUARD_MILLISECONDS,
     );
-    showFeedback(actionType, outcome);
+
+    if (!isShownByCaller) {
+      showFeedback(actionType, outcome);
+    }
+
     resolve(outcome);
   }
 
@@ -236,9 +241,12 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
 
   /**
    * Sends one attempt and waits for the answer, for at most 8 s of the clock on the wall. It never rejects.
-   * Free kicks and trails also show the outcome in the action bar.
+   * The action bar also shows the outcome, unless `isShownByCaller`.
    */
-  function attemptGoal(actionType: ManualGoalActionType): Promise<GoalAttemptOutcome> {
+  function attemptGoal(
+    actionType: ManualGoalActionType,
+    { isShownByCaller = false }: AttemptGoalOptions = {},
+  ): Promise<GoalAttemptOutcome> {
     const gameplay = useGameplayStore.getState();
     const { isBlocked } = getActionAvailability(actionType, gameplay, useSocketConnectionStore.getState().status);
     const cooldownDeadline = gameplay.cooldownDeadlines?.[actionType] ?? Infinity;
@@ -264,7 +272,7 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
         }
       }, RESULT_DEADLINE_CHECK_MILLISECONDS);
 
-      pendingAttempt = { actionType, deadlineCheckTimer, resolve };
+      pendingAttempt = { actionType, deadlineCheckTimer, isShownByCaller, resolve };
       unansweredActionType = actionType;
       clearTimeout(feedbackTimer);
       useGameplayStore.setState({ feedback: null, pendingActionType: actionType });

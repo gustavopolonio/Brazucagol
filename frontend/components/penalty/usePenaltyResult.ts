@@ -1,10 +1,9 @@
-import { getForcedPenaltyOutcome } from "./penaltyDevelopmentOptions";
-import type { KickActionId } from "./penaltyKickTypes";
-import type { PenaltyOutcome } from "./penaltySequence";
+import { getGameplayClient } from "@/lib/gameplay";
+import { SERVER_URL } from "@/lib/server-url";
 
-export type PenaltyResult = { outcome: PenaltyOutcome };
-// Rejects when there is no result. The scene stops waiting after PENALTY_RESULT_TIMEOUT_MILLISECONDS.
-export type RequestPenaltyResult = (actionId: KickActionId) => Promise<PenaltyResult>;
+import { getForcedPenaltyOutcome } from "./penaltyDevelopmentOptions";
+import { createServerPenaltyResultSource, type PenaltyResultSource } from "./penaltyResult";
+import type { PenaltyOutcome } from "./penaltySequence";
 
 const MOCK_LATENCY_MILLISECONDS = 150;
 const MOCK_GOAL_CHANCE = 0.6;
@@ -16,16 +15,21 @@ function drawMockOutcome(): PenaltyOutcome {
   return draw < MOCK_GOAL_CHANCE + MOCK_SAVE_CHANCE ? "saved" : "missed";
 }
 
-const requestMockResult: RequestPenaltyResult = (actionId) => new Promise((resolve, reject) => {
-  window.setTimeout(() => {
-    const outcome = getForcedPenaltyOutcome(actionId) ?? drawMockOutcome();
-    if (outcome === "timeout") return;
-    if (outcome === "error") reject(new Error("Forced penalty error"));
-    else resolve({ outcome });
-  }, MOCK_LATENCY_MILLISECONDS);
-});
+const mockResultSource: PenaltyResultSource = {
+  hasOwnTimeLimit: false,
+  requestResult: (actionType) => new Promise((resolve, reject) => {
+    window.setTimeout(() => {
+      const outcome = getForcedPenaltyOutcome(actionType) ?? drawMockOutcome();
+      if (outcome === "timeout") return;
+      if (outcome === "error") reject(new Error("Forced penalty error"));
+      else resolve({ outcome });
+    }, MOCK_LATENCY_MILLISECONDS);
+  }),
+};
 
-/** MOCK: #108 replaces the body with the server's result. The direction is not sent because it is only visual. */
-export function usePenaltyResult(): RequestPenaltyResult {
-  return requestMockResult;
+const resultSource = SERVER_URL ? createServerPenaltyResultSource(getGameplayClient) : mockResultSource;
+
+/** The server decides the result, or a mock when the app runs without one. The direction is not sent: it is only visual. */
+export function usePenaltyResult(): PenaltyResultSource {
+  return resultSource;
 }

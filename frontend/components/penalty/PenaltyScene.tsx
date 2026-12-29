@@ -75,10 +75,10 @@ export function PenaltyScene({
   wallKit = DEFAULT_WALL_KIT,
 }: Readonly<PenaltySceneProps>) {
   const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
-  const requestResult = usePenaltyResult();
-  const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(actionId, requestResult, onClose);
+  const resultSource = usePenaltyResult();
+  const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(actionId, resultSource, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const { phase, kickTypeId, outcome } = sequence;
+  const { phase, kickTypeId, outcome, failureText } = sequence;
   const hasChosen = kickTypeId !== null;
   const texts = ACTION_TEXTS[actionId];
 
@@ -164,7 +164,7 @@ export function PenaltyScene({
       {phase === "failed" ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-6">
           <div className="flex w-full max-w-sm flex-col items-center gap-5 rounded-[20px] bg-white p-6 text-center shadow-[0_28px_70px_rgba(0,0,0,0.4)]" role="alert">
-            <p className="text-lg font-black text-(--homepage-panel-text-strong)">{hasChosen ? texts.resultFailure : texts.sceneFailure}</p>
+            <p className="text-lg font-black text-(--homepage-panel-text-strong)">{failureText ?? (hasChosen ? texts.resultFailure : texts.sceneFailure)}</p>
             <Button autoFocus className="min-h-12 w-full touch-manipulation text-base font-black" onClick={requestClose} radius="xl" variant="primary">
               Fechar
             </Button>

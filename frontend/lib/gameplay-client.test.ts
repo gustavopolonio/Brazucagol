@@ -394,14 +394,27 @@ test("results of other tabs and auto goals update the values without a message",
   assert.equal((await outcome).status, "missed");
 });
 
-test("a penalty gives its outcome to the scene and shows no message", async () => {
+test("an outcome that the caller shows, like the one of the penalty scene, has no message in the bar", async () => {
   const { attempts, client, sendResult } = await createPlayingClient();
-  const outcome = client.attemptGoal("penalty");
+  const outcome = client.attemptGoal("penalty", { isShownByCaller: true });
   await sendResult(createGoalResult("scored", "penalty"));
 
   assert.deepEqual(attempts, [["attempt_goal", { actionType: "penalty", matchId: "match-1" }]]);
   assert.equal((await outcome).status, "scored");
   assert.equal(getMessage(), null);
+});
+
+test("a result after the timeout has a message even when the caller shows the outcomes", async () => {
+  const { client, sendResult, server } = await createPlayingClient();
+  const outcome = client.attemptGoal("penalty", { isShownByCaller: true });
+  await advance(GOAL_RESULT_TIMEOUT_MILLISECONDS);
+  assert.deepEqual(await outcome, { status: "timeout" });
+  assert.equal(getMessage(), null);
+
+  server.cooldowns.remainingMilliseconds = { free_kick: 0, penalty: 590_000, trail: 0 };
+  await sendResult(createGoalResult("scored", "penalty"));
+  assert.equal(getMessage(), "GOL de pênalti!");
+  assert.equal(getButton("penalty").remainingSeconds, 590);
 });
 
 test("a lost connection disables the actions, and the new one loads the cooldowns again", async () => {
