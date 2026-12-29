@@ -21,6 +21,7 @@ import {
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
 import { assertClubManagementRoleAccess } from "@/services/clubAccess";
 import { createAndDeliverNotification } from "@/services/notification";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 
 const TRANSFER_PROPOSAL_EXPIRATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
@@ -298,6 +299,8 @@ export async function acceptTransferProposal({
       deniedCompetingProposals,
     };
   });
+
+  await syncPlayerClubChatRoom(transactionResult.targetPlayerId);
 
   await createAndDeliverNotification({
     playerId: transactionResult.actorPlayerId,
