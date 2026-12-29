@@ -15,6 +15,25 @@ function getNewsAddress(address: string, attributeName: string): string | undefi
   return attributeName === "href" && IN_APP_ADDRESS_PATTERN.test(address) ? address : getImageUrl(address);
 }
 
+/** The spaces and the marks of quotes and lists before the text of a line. Each level of nesting needs one of them. */
+const LINE_START_PATTERN = /^(?:[ \t>]|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))+/gm;
+const MAX_LINE_START_LENGTH = 40;
+
+/** Line breaks, and the marks of quotes, lists, emphasis, links, images, code and HTML: many take too long to read. */
+const COSTLY_MARK_PATTERN = /\r\n?|[\n>*_![`<]|[+-](?=[ \t])|\d[.)](?=[ \t])/g;
+const MAX_COSTLY_MARKS = 1000;
+
+/**
+ * Whether the body is safe to give to `react-markdown`, which overflows the stack with some hundreds of levels of
+ * nesting, and stops the page for many seconds with thousands of marks. A normal post is far below these limits. The
+ * other ones are shown as plain text.
+ */
+export function canRenderMarkdown(body: string): boolean {
+  const hasDeepLine = body.match(LINE_START_PATTERN)?.some((lineStart) => lineStart.length > MAX_LINE_START_LENGTH);
+
+  return !hasDeepLine && (body.match(COSTLY_MARK_PATTERN)?.length ?? 0) <= MAX_COSTLY_MARKS;
+}
+
 /**
  * How the body of a post becomes elements. `react-markdown` shows the HTML of the body as text: never add
  * `rehype-raw` here, because it would turn that text into real elements.

@@ -5,7 +5,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 
-import { createNewsMarkdownOptions } from "./news-markdown.ts";
+import { canRenderMarkdown, createNewsMarkdownOptions } from "./news-markdown.ts";
 
 /** In the place of the link of Next.js. */
 function InAppLink({ children, href }: Readonly<{ children?: ReactNode; href: string }>) {
@@ -176,5 +176,71 @@ test("HTML is shown as text", () => {
     "- <details open ontoggle=alert(1)>",
   ]) {
     assert.doesNotMatch(renderBody(html), /<(?!\/?(?:p|ul|li)>)/, html);
+  }
+});
+
+test("a body with too much nesting is not markdown", () => {
+  for (const body of [
+    `${">".repeat(1566)} x`,
+    "1. ".repeat(782),
+    "> - ".repeat(523),
+    `${"- ".repeat(1000)}x`,
+    "- ".repeat(9999),
+    `${"* ".repeat(21)}x`,
+    `${"+\t".repeat(21)}x`,
+    `${"1) ".repeat(14)}x`,
+    `${" > ".repeat(14)}x`,
+    `${"\t".repeat(41)}- x`,
+    `Texto normal\n\n${">".repeat(41)} x\n\nTexto normal`,
+    `Texto normal\r${">".repeat(41)} x`,
+  ]) {
+    assert.equal(canRenderMarkdown(body), false, body.slice(0, 40));
+  }
+});
+
+test("a body with too many marks is not markdown", () => {
+  for (const body of [
+    `${"*".repeat(9990)}a${"*".repeat(9990)}`,
+    "**a ".repeat(2500) + " a**".repeat(2500),
+    "*a ".repeat(3000) + "b* ".repeat(3000),
+    "_a ".repeat(3000) + "b* ".repeat(3000),
+    "![".repeat(2500) + "a" + "](b)".repeat(2500),
+    "[".repeat(3000) + "]".repeat(3000),
+    "\\``".repeat(5000),
+    "aa=<!--".repeat(2500),
+    "a\n=\n".repeat(5000),
+    "a\r".repeat(5000),
+    `${"- ".repeat(20)}x\n`.repeat(400),
+    `${"1. ".repeat(10)}x\n`.repeat(400),
+  ]) {
+    assert.equal(canRenderMarkdown(body), false, body.slice(0, 40));
+  }
+});
+
+test("a long post is markdown", () => {
+  const section = [
+    "## Rodada 1",
+    "Texto com **negrito**, *itálico*, `código` e [um link](/mercado).".repeat(5),
+    "- Um\n  - Dois\n    - Três\n\n      > Citação",
+    "1. **Clube** - 10 gols\n2. **Clube** - 9 gols",
+    "--------------------------------------------------",
+    "![Escudo](https://images.test/crest.png)",
+  ].join("\r\n\r\n");
+
+  assert.equal(canRenderMarkdown(""), true);
+  assert.equal(canRenderMarkdown(`${section}\n\n`.repeat(12)), true);
+  assert.equal(canRenderMarkdown("palavra ".repeat(2500)), true);
+});
+
+test("the heaviest bodies that are markdown can be rendered", () => {
+  for (const body of [
+    `${">".repeat(40)}x`,
+    `${"- ".repeat(20)}x\n`.repeat(47),
+    `${"*".repeat(500)}a${"*".repeat(500)}`,
+    "![".repeat(500) + "a" + "](https://images.test/crest.png)".repeat(500),
+    "a\n=\n".repeat(500),
+  ]) {
+    assert.equal(canRenderMarkdown(body), true, body.slice(0, 40));
+    assert.notEqual(renderBody(body), "");
   }
 });

@@ -3,15 +3,18 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 import Markdown from "react-markdown";
 
-import { createNewsMarkdownOptions } from "@/components/news/news-markdown";
+import { NewsBodyErrorBoundary } from "@/components/news/NewsBodyErrorBoundary";
+import { canRenderMarkdown, createNewsMarkdownOptions } from "@/components/news/news-markdown";
 import { RemoteImage } from "@/components/ui/RemoteImage";
 import { cn } from "@/lib/cn";
 
 const newsMarkdownOptions = createNewsMarkdownOptions(Link);
 const components = { ...newsMarkdownOptions.components, img: NewsBodyImage };
 
-/** The markdown text of a post. */
+/** The markdown text of a post, or the text as it was written when it cannot be rendered. */
 export function NewsBody({ body }: Readonly<{ body: string }>) {
+  const plainText = <p className="whitespace-pre-wrap">{body}</p>;
+
   return (
     <div
       className={cn(
@@ -27,9 +30,15 @@ export function NewsBody({ body }: Readonly<{ body: string }>) {
         "[&_pre]:whitespace-pre-wrap [&_hr]:border-[var(--homepage-panel-text-strong)]/20",
       )}
     >
-      <Markdown {...newsMarkdownOptions} components={components}>
-        {body}
-      </Markdown>
+      {canRenderMarkdown(body) ? (
+        <NewsBodyErrorBoundary fallback={plainText}>
+          <Markdown {...newsMarkdownOptions} components={components}>
+            {body}
+          </Markdown>
+        </NewsBodyErrorBoundary>
+      ) : (
+        plainText
+      )}
     </div>
   );
 }
