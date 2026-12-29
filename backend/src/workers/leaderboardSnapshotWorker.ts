@@ -10,9 +10,11 @@ import {
   getInProgressLeagueRound,
   getInProgressSeasonId,
 } from "@/repositories/matchRepository";
+import { getSeasonStartsAtById } from "@/repositories/seasonRepository";
 import {
   buildLeagueRoundId,
   checkHourSeasonRecordForHourKey,
+  listCompletedHourKeys,
   refreshCurrentHourLeaderboardSnapshot,
   refreshRoundLeaderboardSnapshot,
   refreshSeasonLeaderboardSnapshot,
@@ -48,6 +50,42 @@ async function refreshActiveRoundSnapshots(): Promise<void> {
   await refreshRoundLeaderboardSnapshot({ roundId: cupRoundId });
 }
 
+interface CheckCompletedHourSeasonRecordsProps {
+  seasonId: string;
+  currentDate: Date;
+}
+
+async function checkCompletedHourSeasonRecords({
+  seasonId,
+  currentDate,
+}: CheckCompletedHourSeasonRecordsProps): Promise<void> {
+  const season = await getSeasonStartsAtById({ db, seasonId });
+  const hourKeys = listCompletedHourKeys({ currentDate, startedAt: season?.startsAt ?? null });
+
+  for (const hourKey of hourKeys) {
+    try {
+      const processedKey = buildSeasonRecordHourProcessedKey(hourKey);
+      const isAlreadyProcessed = await redisClient.exists(processedKey);
+
+      if (isAlreadyProcessed) {
+        continue;
+      }
+
+      await db.transaction((transaction) =>
+        checkHourSeasonRecordForHourKey({ db: transaction, seasonId, hourKey })
+      );
+
+      // Written only after the check succeeds, so a failed hour is checked again on the next tick.
+      await redisClient.set(processedKey, "1", "EX", env.HOUR_LEADERBOARD_TTL_SECONDS);
+    } catch (error) {
+      console.error(
+        `Hour season record check failed seasonId=${seasonId} hourKey=${hourKey}`,
+        error
+      );
+    }
+  }
+}
+
 export async function runLeaderboardSnapshotWorkerOnce() {
   const currentDate = new Date();
   const currentHourKey = toZonedHourKey(currentDate);
@@ -68,13 +106,7 @@ export async function runLeaderboardSnapshotWorkerOnce() {
 
   if (seasonId) {
     await refreshSeasonLeaderboardSnapshot({ seasonId });
-
-    const processedKey = buildSeasonRecordHourProcessedKey(previousHourKey);
-    const processed = await redisClient.set(processedKey, "1", "EX", 60 * 60 * 2, "NX");
-
-    if (processed === "OK" && previousHourKey !== currentHourKey) {
-      await checkHourSeasonRecordForHourKey(seasonId, previousHourKey);
-    }
+    await checkCompletedHourSeasonRecords({ seasonId, currentDate });
   }
 }
 

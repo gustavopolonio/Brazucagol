@@ -34,32 +34,53 @@ export async function getSeasonRecord({
   return rows[0] ?? null;
 }
 
-interface CreateSeasonRecordProps {
+interface GetSeasonRecordForUpdateProps {
+  db: Transaction;
+  seasonId: string;
+  type: SeasonRecordType;
+}
+
+export async function getSeasonRecordForUpdate({
+  db,
+  seasonId,
+  type,
+}: GetSeasonRecordForUpdateProps): Promise<SeasonRecordRow | null> {
+  const rows = await db
+    .select({
+      id: seasonRecords.id,
+      recordValue: seasonRecords.recordValue,
+    })
+    .from(seasonRecords)
+    .where(and(eq(seasonRecords.seasonId, seasonId), eq(seasonRecords.type, type)))
+    .limit(1)
+    .for("update");
+
+  return rows[0] ?? null;
+}
+
+interface CreateSeasonRecordIfMissingProps {
   db: Transaction | DbClient;
   seasonId: string;
   type: SeasonRecordType;
   recordValue: number;
 }
 
-export async function createSeasonRecord({
+export async function createSeasonRecordIfMissing({
   db,
   seasonId,
   type,
   recordValue,
-}: CreateSeasonRecordProps): Promise<SeasonRecordRow> {
-  const rows = await db
+}: CreateSeasonRecordIfMissingProps): Promise<void> {
+  await db
     .insert(seasonRecords)
     .values({
       seasonId,
       type,
       recordValue,
     })
-    .returning({
-      id: seasonRecords.id,
-      recordValue: seasonRecords.recordValue,
+    .onConflictDoNothing({
+      target: [seasonRecords.seasonId, seasonRecords.type],
     });
-
-  return rows[0];
 }
 
 interface UpdateSeasonRecordValueProps {

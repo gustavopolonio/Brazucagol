@@ -1,8 +1,8 @@
 import { Transaction } from "@/lib/drizzle";
 import {
   clearSeasonRecordHolders,
-  createSeasonRecord,
-  getSeasonRecord,
+  createSeasonRecordIfMissing,
+  getSeasonRecordForUpdate,
   updateSeasonRecordValue,
 } from "@/repositories/seasonRecordsRepository";
 import { addManyRecordHolders } from "@/repositories/seasonRecordHoldersRepository";
@@ -76,23 +76,19 @@ async function checkAndUpdateSeasonRecord({
     return;
   }
 
-  const existingRecord = await getSeasonRecord({ db, seasonId, type });
+  // The snapshot worker and the round finish can check the same record at the same time. The row
+  // lock makes them take turns, so a lower value never overwrites a higher one.
+  await createSeasonRecordIfMissing({
+    db,
+    seasonId,
+    type,
+    recordValue: snapshotLeaders.recordValue,
+  });
+
+  const existingRecord = await getSeasonRecordForUpdate({ db, seasonId, type });
 
   if (!existingRecord) {
-    const createdRecord = await createSeasonRecord({
-      db,
-      seasonId,
-      type,
-      recordValue: snapshotLeaders.recordValue,
-    });
-
-    await addManyRecordHolders({
-      db,
-      recordId: createdRecord.id,
-      playerIds: snapshotLeaders.playerIds,
-    });
-
-    return;
+    throw new Error(`Season record not found seasonId=${seasonId} type=${type}.`);
   }
 
   if (snapshotLeaders.recordValue > existingRecord.recordValue) {
