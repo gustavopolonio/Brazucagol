@@ -1,3 +1,4 @@
+import { getBrasiliaDateParts } from "@/lib/brasiliaTime";
 import { cn } from "@/lib/cn";
 
 import { MonthCompetitionCard } from "@/components/rounds/MonthCompetitionCard";
@@ -44,7 +45,7 @@ export function RoundsMonthDayButton({
             : "bg-[var(--rounds-surface-muted)] text-[var(--rounds-text-primary)]"
         )}
       >
-        {calendarDate.getDate()}
+        {getBrasiliaDateParts(calendarDate).day}
       </span>
 
       {round ? (

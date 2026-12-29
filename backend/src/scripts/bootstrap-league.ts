@@ -1,63 +1,87 @@
+import { readFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+import { z } from "zod";
 import { db } from "@/lib/drizzle";
-import { createCompetition } from "@/services/competition";
+import { listActiveClubs } from "@/repositories/clubRepository";
 import {
-  assignClubsToCompetition,
-  buildLeagueMatches,
-  createLeagueStandings,
-  createLeagueDivisions,
-  persistLeagueMatches,
-  randomlyBuildInitialLeagueDivisionAssignments,
+  bootstrapLeague,
+  LEAGUE_DIVISION_LETTERS,
+  randomlySplitClubsIntoDivisions,
 } from "@/services/league";
+import { createSeason, isValidSeasonName } from "@/services/season";
+import { getScriptArguments } from "@/utils/scriptArguments";
 
-const SEASON_ID = "c7923b56-212d-45fc-be30-68a85349bfc0";
+const USAGE = `Usage: pnpm bootstrap-league -- (--season-id <seasonId> | --season-name <2025/2026>) [--clubs-file <path>]
 
-async function bootstrapLeague(seasonId: string) {
+  --clubs-file  JSON with the club names of each division: { "A": [...], "B": [...], "C": [...], "D": [...] }
+                Without it, all the clubs are split randomly.`;
+
+const clubsFileSchema = z.partialRecord(z.enum(LEAGUE_DIVISION_LETTERS), z.array(z.string()));
+
+async function resolveDivisionClubIds(clubsFilePath: string | undefined): Promise<string[][]> {
+  const clubsList = await listActiveClubs();
+
+  if (!clubsFilePath) {
+    return randomlySplitClubsIntoDivisions(clubsList.map((club) => club.id));
+  }
+
+  const clubNamesByDivision = clubsFileSchema.parse(
+    JSON.parse(await readFile(clubsFilePath, "utf8"))
+  );
+  const clubIdByName = new Map(clubsList.map((club) => [club.name, club.id]));
+
+  return LEAGUE_DIVISION_LETTERS.map((letter) =>
+    (clubNamesByDivision[letter] ?? []).map((clubName) => {
+      const clubId = clubIdByName.get(clubName);
+
+      if (!clubId) {
+        throw new Error(`Club "${clubName}" of division ${letter} was not found.`);
+      }
+
+      return clubId;
+    })
+  );
+}
+
+async function runBootstrapLeague() {
+  const { values } = parseArgs({
+    args: getScriptArguments(),
+    options: {
+      "season-id": { type: "string" },
+      "season-name": { type: "string" },
+      "clubs-file": { type: "string" },
+    },
+  });
+  const seasonId = values["season-id"];
+  const seasonName = values["season-name"];
+
+  if (Boolean(seasonId) === Boolean(seasonName)) {
+    throw new Error(USAGE);
+  }
+
+  if (seasonId && !z.uuid().safeParse(seasonId).success) {
+    throw new Error(`Invalid season id "${seasonId}".`);
+  }
+
+  // The rollover derives the next season name from this one.
+  if (seasonName && !isValidSeasonName(seasonName)) {
+    throw new Error(
+      `Season name must be two consecutive years like 2025/2026, got "${seasonName}".`
+    );
+  }
+
   console.log("Bootstraping league ...");
 
-  await db.transaction(async (tx) => {
-    const league = await createCompetition({
-      db: tx,
-      seasonId,
-      competitionName: "League test 01",
-      competitionType: "league",
-    });
+  const divisionClubIds = await resolveDivisionClubIds(values["clubs-file"]);
 
-    await createLeagueDivisions({
-      db: tx,
-      competitionId: league.id,
-      divisions: 3,
-    });
+  await db.transaction(async (transaction) => {
+    const leagueSeasonId = seasonId ?? (await createSeason(seasonName, { db: transaction })).id;
 
-    const assignments = await randomlyBuildInitialLeagueDivisionAssignments({
-      db: tx,
-      competitionId: league.id,
-    });
-
-    await assignClubsToCompetition({
-      db: tx,
-      competitionId: league.id,
-      assignments,
-    });
-
-    await createLeagueStandings({
-      db: tx,
-      competitionId: league.id,
-      assignments,
-    });
-
-    const allLeagueMatches = await buildLeagueMatches({
-      db: tx,
-      competitionId: league.id,
-    });
-
-    await persistLeagueMatches({
-      db: tx,
-      matchesToPersist: allLeagueMatches,
-    });
+    await bootstrapLeague({ db: transaction, seasonId: leagueSeasonId, divisionClubIds });
   });
 }
 
-bootstrapLeague(SEASON_ID)
+runBootstrapLeague()
   .then(() => {
     console.log("League Bootstrapped.");
     process.exit(0);

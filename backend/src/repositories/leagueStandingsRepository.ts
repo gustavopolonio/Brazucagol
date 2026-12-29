@@ -1,12 +1,21 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   clubs,
   leagueDivisions,
   leagueStandings,
   type Club,
+  type LeagueDivision,
   type LeagueStanding,
 } from "@/db/schema";
-import { db } from "@/lib/drizzle";
+import { db, type Transaction } from "@/lib/drizzle";
+
+// Shared by the public table and the season rollover, so the table always shows who goes up or down.
+const STANDINGS_ORDER = [
+  desc(leagueStandings.points),
+  desc(sql`${leagueStandings.goalsFor} - ${leagueStandings.goalsAgainst}`),
+  desc(leagueStandings.goalsFor),
+  asc(leagueStandings.clubId),
+];
 
 export type LeagueDivisionStandingRow = Pick<
   LeagueStanding,
@@ -42,12 +51,31 @@ export async function getLeagueDivisionStandings(
         eq(leagueDivisions.divisionNumber, divisionNumber)
       )
     )
-    .orderBy(
-      desc(leagueStandings.points),
-      desc(leagueStandings.wins),
-      desc(leagueStandings.goalsFor),
-      asc(leagueStandings.goalsAgainst)
-    );
+    .orderBy(...STANDINGS_ORDER);
 
   return standings;
+}
+
+export type LeagueFinalStandingRow = Pick<LeagueStanding, "clubId"> &
+  Pick<LeagueDivision, "divisionNumber">;
+
+interface ListLeagueFinalStandingsProps {
+  db: Transaction;
+  competitionId: string;
+}
+
+// Every division of the league, best club first inside each division.
+export async function listLeagueFinalStandings({
+  db,
+  competitionId,
+}: ListLeagueFinalStandingsProps): Promise<LeagueFinalStandingRow[]> {
+  return db
+    .select({
+      clubId: leagueStandings.clubId,
+      divisionNumber: leagueDivisions.divisionNumber,
+    })
+    .from(leagueStandings)
+    .innerJoin(leagueDivisions, eq(leagueStandings.divisionId, leagueDivisions.id))
+    .where(eq(leagueStandings.competitionId, competitionId))
+    .orderBy(asc(leagueDivisions.divisionNumber), ...STANDINGS_ORDER);
 }

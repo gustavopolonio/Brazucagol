@@ -7,6 +7,7 @@ import {
   type ClubRoleValue,
 } from "@/repositories/clubMembersRepository";
 import { getPlayerById } from "@/repositories/playerRepository";
+import { isPlayerInactiveForPresidency } from "@/services/presidentActivity";
 import { isVipActive } from "@/utils/gameplay";
 
 export type ClubPresidencyChangeResult = {
@@ -67,6 +68,18 @@ export async function claimPresidency(
 
     if (activePresident) {
       throw new Error("Club already has a president.");
+    }
+
+    const isInactive = await isPlayerInactiveForPresidency({
+      db: transaction,
+      playerId,
+      playerCreatedAt: player.createdAt,
+    });
+
+    if (isInactive) {
+      throw new Error(
+        "Player has been inactive for too many days with rounds to claim presidency."
+      );
     }
 
     const updatedClubMember = await assignClubMemberRole({
