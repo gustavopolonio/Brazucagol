@@ -14,7 +14,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import { isNull, sql } from "drizzle-orm";
-import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
+import { type StoredAvatarConfig } from "@/utils/avatarConfig";
 
 export const matchTypeEnum = pgEnum("match_type", ["league", "cup", "friendly"]);
 export const matchStatusEnum = pgEnum("match_status", ["pending", "in_progress", "finished"]);
@@ -170,7 +170,7 @@ export const players = pgTable(
     level: integer("level").default(1).notNull(),
     coins: integer("coins").default(0).notNull(),
     vipExpiresAt: timestamp("vip_expires_at", { withTimezone: true }),
-    avatar: jsonb("avatar").$type<PlayerAvatarConfig>(),
+    avatar: jsonb("avatar").$type<StoredAvatarConfig>(),
     chatMutedUntil: timestamp("chat_muted_until", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -189,7 +189,7 @@ export const playerSavedAvatars = pgTable(
       .notNull()
       .references(() => players.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 40 }).notNull(),
-    config: jsonb("config").$type<PlayerAvatarConfig>().notNull(),
+    config: jsonb("config").$type<StoredAvatarConfig>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

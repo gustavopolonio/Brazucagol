@@ -2,9 +2,11 @@ import { Flame } from "lucide-react";
 
 import type { PlayerProfileData } from "@/components/profile/profileTypes";
 import { dateFormatter, numberFormatter } from "@/components/profile/profileUtils";
+import { getMockClubId } from "@/components/rounds/rounds-data";
 
 export const demoPlayerProfileData: PlayerProfileData = {
   playerName: "Boexatinha",
+  clubId: getMockClubId("PAL"),
   clubName: "Palmeiras",
   clubShortName: "PAL",
   clubImageUrl:

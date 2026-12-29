@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { getActionBarMessage } from "../../lib/action-bar-messages.ts";
+import { getRemainingSeconds } from "../../lib/cooldown-countdown.ts";
 import type { CurrentMatch } from "../../lib/gameplay-api.ts";
 import { createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayClient } from "../../lib/gameplay-client.ts";
 import type { GoalActionType, GoalResult, ManualGoalActionType } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayStore.ts";
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
+import { getKickChoice, getKickCooldownDeadline, isKickJustUsed } from "./kickChoice.ts";
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt.ts";
 import { createServerPenaltyResultSource, getPenaltyResult, type PenaltyResultSource } from "./penaltyResult.ts";
 import type { KickActionId } from "./penaltyKickTypes.ts";
@@ -101,6 +103,13 @@ async function openSceneWithServer(actionType: ManualGoalActionType = "penalty")
 
 function getBarMessage() {
   return getActionBarMessage(useGameplayStore.getState(), useSocketConnectionStore.getState())?.text ?? null;
+}
+
+/** Whether the player can choose now, by the same functions as the scene. */
+function getSceneChoice(actionId: KickActionId, { kickTypeId }: PenaltySequence) {
+  const gameplay = useGameplayStore.getState();
+  const remainingSeconds = getRemainingSeconds(getKickCooldownDeadline(actionId, gameplay) ?? 0);
+  return getKickChoice(actionId, { hasChosen: kickTypeId !== null, isJustUsed: isKickJustUsed(actionId, gameplay), remainingSeconds });
 }
 
 beforeEach(() => {
@@ -279,6 +288,56 @@ for (const actionId of KICK_ACTION_IDS) {
     await sendResult(createGoalResult("scored", actionId));
     assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
     assert.equal(getBarMessage(), KICK_GOAL_TEXTS[actionId]);
+  });
+}
+
+for (const actionId of KICK_ACTION_IDS) {
+  test(`other tabs, ${actionId}: an action used before the choice locks it until its cooldown ends, and nothing is sent`, async () => {
+    const { attempts, scene, sendResult, server } = await openSceneWithServer(actionId);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
+
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    const resultIsHandled = sendResult(createGoalResult("scored", actionId));
+    // The new cooldown is still loading.
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde para tentar de novo.", isLocked: true });
+    await resultIsHandled;
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde 10:00 para tentar de novo.", isLocked: true });
+    await advance(COOLDOWN_MILLISECONDS - 1);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde 0:01 para tentar de novo.", isLocked: true });
+    assert.deepEqual([scene.sequence.phase, canClosePenalty(scene.sequence), attempts.length], ["choosing", true, 0]);
+    // The bar counts down to the same deadline.
+    assert.equal(useGameplayStore.getState().cooldownDeadlines?.[actionId], Date.now() + 1);
+
+    await advance(1);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
+    void scene.attempt.chooseKick("left");
+    assert.deepEqual(attempts, [{ actionType: actionId, matchId: "match-1" }]);
+  });
+
+  test(`other tabs, ${actionId}: another action used before the choice does not lock this one`, async () => {
+    const otherActionId = actionId === "penalty" ? "free_kick" : "penalty";
+    const { scene, sendResult, server } = await openSceneWithServer(actionId);
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [otherActionId]: COOLDOWN_MILLISECONDS };
+    const resultIsHandled = sendResult(createGoalResult("missed", otherActionId));
+    assert.equal(getSceneChoice(actionId, scene.sequence).isLocked, false);
+    await resultIsHandled;
+    assert.equal(getSceneChoice(actionId, scene.sequence).isLocked, false);
+    assert.equal(getSceneChoice(otherActionId, scene.sequence).isLocked, true);
+  });
+
+  test(`other tabs, ${actionId}: a cooldown after the choice does not change it`, async () => {
+    const { scene, sendResult, server } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("left");
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    await sendResult(createGoalResult("scored", actionId));
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: true });
+    assert.deepEqual([scene.sequence.phase, scene.sequence.kickTypeId], ["kick", "left"]);
+  });
+
+  test(`other tabs, ${actionId}: a lost connection without a cooldown does not lock the choice`, async () => {
+    const { scene, setConnection } = await openSceneWithServer(actionId);
+    setConnection("connecting", "connection_lost");
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
   });
 }
 

@@ -1,4 +1,4 @@
-import { DEFAULT_AVATAR_3D_CONFIG, MAX_SHIRT_NUMBER, type Avatar3dBuild, type Avatar3dConfig, type Avatar3dFoot } from "./avatar3dConfig";
+import { DEFAULT_AVATAR_3D_CONFIG, MAX_SHIRT_NUMBER, type Avatar3dBuild, type Avatar3dConfig, type Avatar3dFoot } from "./avatar3dConfig.ts";
 
 export type Avatar3dOption<TId extends string> = {
   id: TId;
@@ -157,6 +157,10 @@ export function completeAvatar3dConfig(savedConfig: Partial<Record<keyof Avatar3
     guardColor: pickValid("guardColor"),
     shirtNumber: isValidShirtNumber(savedChoices.shirtNumber) ? savedChoices.shirtNumber : DEFAULT_AVATAR_3D_CONFIG.shirtNumber,
   };
+}
+
+export function isSameAvatar3dConfig(firstConfig: Avatar3dConfig, secondConfig: Avatar3dConfig): boolean {
+  return (Object.keys(DEFAULT_AVATAR_3D_CONFIG) as Array<keyof Avatar3dConfig>).every((key) => firstConfig[key] === secondConfig[key]);
 }
 
 // Mock until the purchases API exists (#42): the free options plus anything bought.

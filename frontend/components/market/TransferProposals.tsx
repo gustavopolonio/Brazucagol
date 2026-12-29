@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { ClubLink } from "@/components/clubs/ClubLink";
 import type { ProposalRow, SentProposal } from "@/components/market/market-view";
 import { formatDateTime } from "@/components/market/market-view";
 import { SendProposalForm } from "@/components/market/SendProposalForm";
@@ -148,14 +149,17 @@ function ReceivedProposalItem({
 }>) {
   return (
     <ProposalItem>
-      <div className="flex min-w-0 items-center gap-3">
-        <ClubCrest {...proposal.club} />
-        <div className="min-w-0">
-          <p className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)]">{proposal.club.name}</p>
-          <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
-            Recebida em {proposal.createdAtText}. Responda até {proposal.expiresAtText}.
-          </p>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <ClubLink
+          className="flex w-fit max-w-full items-center gap-3 font-black text-[var(--homepage-panel-text-strong)]"
+          clubId={proposal.club.id}
+        >
+          <ClubCrest {...proposal.club} />
+          <span className="min-w-0 wrap-anywhere">{proposal.club.name}</span>
+        </ClubLink>
+        <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
+          Recebida em {proposal.createdAtText}. Responda até {proposal.expiresAtText}.
+        </p>
       </div>
 
       <div className="flex gap-2">
@@ -209,7 +213,7 @@ function SentProposalsSection({
                   {sentProposal.targetPlayerName}
                 </p>
                 <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
-                  {sentProposal.targetClubName}. Enviada em {formatDateTime(new Date(sentProposal.sentTimestamp))}.
+                  <ClubLink clubId={sentProposal.targetClubId}>{sentProposal.targetClubName}</ClubLink>. Enviada em {formatDateTime(new Date(sentProposal.sentTimestamp))}.
                 </p>
               </div>
               <Button

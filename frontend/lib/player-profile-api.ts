@@ -8,7 +8,7 @@ const REQUEST_TIMEOUT_MILLISECONDS = 8_000;
 /** The logged in player. Only the fields of `GET /players/me` that the app uses. */
 export type PlayerProfile = {
   /** `null` when the player has no club. */
-  club: { logoUrl: string | null; name: string; role: string | null } | null;
+  club: { id: string; logoUrl: string | null; name: string; role: string | null } | null;
   /** In the clock of the server, when it answered. */
   isVipActive: boolean;
   level: {
@@ -54,7 +54,11 @@ function isPlayerProfileResponse(value: unknown): value is PlayerProfileResponse
     isStringOrNull(level?.name) &&
     isStringOrNull(level?.iconUrl) &&
     isIntegerOrNull(level?.nextLevelRequiredTotalGoals) &&
-    (club === null || (typeof club?.name === "string" && isStringOrNull(club.logoUrl) && isStringOrNull(club.role)))
+    (club === null ||
+      (typeof club?.id === "string" &&
+        typeof club.name === "string" &&
+        isStringOrNull(club.logoUrl) &&
+        isStringOrNull(club.role)))
   );
 }
 

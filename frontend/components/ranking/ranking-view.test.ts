@@ -7,6 +7,7 @@ test("maps the ranking of the API to the one of the screen", () => {
   const player = { id: "player-id", level: 3, name: "Canhotinha10" };
   const club = { id: "club-id", logoUrl: "https://crests.test/club.png", name: "Aurora Paulista" };
   const expectedRow = {
+    clubId: "club-id",
     clubImageUrl: "https://crests.test/club.png",
     clubName: "Aurora Paulista",
     id: "player-id",
@@ -27,7 +28,7 @@ test("maps the ranking of the API to the one of the screen", () => {
       expectedRow,
       { ...expectedRow, clubImageUrl: undefined, position: 2 },
       { ...expectedRow, clubImageUrl: undefined, position: 3 },
-      { ...expectedRow, clubImageUrl: undefined, clubName: null, position: 4 },
+      { ...expectedRow, clubId: undefined, clubImageUrl: undefined, clubName: null, position: 4 },
     ],
   );
 });

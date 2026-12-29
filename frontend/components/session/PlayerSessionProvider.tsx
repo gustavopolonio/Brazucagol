@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 
 import { useSession } from "@/lib/auth-client";
+import { getAvatarClient } from "@/lib/avatar";
 import { getGameSocketClient } from "@/lib/game-socket";
 import { getGameplayClient } from "@/lib/gameplay";
 import { startMessages } from "@/lib/messages";
@@ -12,11 +13,19 @@ import { SERVER_URL } from "@/lib/server-url";
 import { limitSessionRefusals } from "@/lib/session-refusal";
 
 type PlayerSessionContextValue = {
+  isAdmin: boolean;
   reloadSession: () => void;
   status: PlayerSessionStatus;
+  /** `null` with mock data and without a session. */
+  userId: string | null;
 };
 
-const MOCK_SESSION_VALUE: PlayerSessionContextValue = { reloadSession: () => {}, status: "mock" };
+const MOCK_SESSION_VALUE: PlayerSessionContextValue = {
+  isAdmin: true,
+  reloadSession: () => {},
+  status: "mock",
+  userId: null,
+};
 
 const PlayerSessionContext = createContext<PlayerSessionContextValue>(MOCK_SESSION_VALUE);
 
@@ -28,9 +37,9 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
   const { data, error, isPending, refetch } = useSession();
   const [session, setSession] = useState(LOADING_PLAYER_SESSION);
   const currentSession = resolvePlayerSession(session, { data, error, isPending });
-  const { status, userId } = currentSession;
+  const { isAdmin, status, userId } = currentSession;
 
-  if (status !== session.status || userId !== session.userId) {
+  if (status !== session.status || userId !== session.userId || isAdmin !== session.isAdmin) {
     setSession(currentSession);
   }
 
@@ -46,10 +55,12 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
     const gameSocketClient = getGameSocketClient();
     const gameplayClient = getGameplayClient();
     const playerProfileClient = getPlayerProfileClient();
-    // Only one for all of them: a session that ended is refused to the profile, the chat and the notifications.
+    const avatarClient = getAvatarClient();
+    // Only one for all of them: a session that ended is refused to the profile, the avatar, the chat and the notifications.
     const reportSessionRefusal = limitSessionRefusals(() => handleSessionRefused());
     gameplayClient?.start();
     playerProfileClient?.start({ onSessionRefused: reportSessionRefusal });
+    avatarClient?.start({ onSessionRefused: reportSessionRefusal });
     const stopMessages = startMessages(reportSessionRefusal);
     gameSocketClient?.connect();
 
@@ -57,13 +68,14 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
       stopMessages();
       gameplayClient?.stop();
       playerProfileClient?.stop();
+      avatarClient?.stop();
       gameSocketClient?.disconnect();
     };
   }, [status, userId]);
 
   const contextValue = useMemo(
-    () => ({ reloadSession: () => void refetch(), status }),
-    [refetch, status],
+    () => ({ isAdmin, reloadSession: () => void refetch(), status, userId }),
+    [isAdmin, refetch, status, userId],
   );
 
   return <PlayerSessionContext value={contextValue}>{children}</PlayerSessionContext>;

@@ -82,6 +82,7 @@ test("rejects a profile that it cannot read", async () => {
     { ...RESPONSE, level: { ...LEVEL, name: 1 } },
     { ...RESPONSE, level: { ...LEVEL, nextLevelRequiredTotalGoals: undefined } },
     { ...RESPONSE, club: undefined },
+    { ...RESPONSE, club: { ...CLUB, id: undefined } },
     { ...RESPONSE, club: { ...CLUB, name: null } },
     { ...RESPONSE, club: { ...CLUB, logoUrl: 1 } },
   ];

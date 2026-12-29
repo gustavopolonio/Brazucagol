@@ -33,7 +33,7 @@ export function NewsArticlePage({ newsId }: Readonly<{ newsId: string }>) {
   );
 }
 
-function NewsArticleContent({ newsArticle }: Readonly<{ newsArticle: NewsArticle }>) {
+export function NewsArticleContent({ newsArticle }: Readonly<{ newsArticle: NewsArticle }>) {
   const { body, coverImageUrl, publishedDateText, title } = newsArticle;
 
   return (

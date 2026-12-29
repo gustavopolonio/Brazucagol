@@ -22,6 +22,7 @@ import {
 import { getClubSentTransferProposalsPage } from "@/services/clubSentTransferProposals";
 import { buyClubStoreItemWithCoins } from "@/services/clubStorePurchase";
 import { getClubCupSquad, setClubCupSquad } from "@/services/cup/squad";
+import { readStoredAvatarConfig } from "@/utils/avatarConfig";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicClubsRoutes = async (fastify: FastifyInstance) => {
@@ -96,7 +97,10 @@ export const publicClubsRoutes = async (fastify: FastifyInstance) => {
         .orderBy(desc(players.level));
 
       return reply.status(200).send({
-        players: clubPlayers,
+        players: clubPlayers.map((player) => ({
+          ...player,
+          avatar: player.avatar && readStoredAvatarConfig(player.avatar),
+        })),
       });
     } catch (error) {
       request.log.error(error, "Failed to fetch club players");

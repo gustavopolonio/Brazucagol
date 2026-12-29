@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PlayerNotification } from "../../lib/notifications-api.ts";
-import { getNotificationText, toNotificationItems } from "./notifications-view.ts";
+import { getNotificationLink, getNotificationText, toNotificationItems } from "./notifications-view.ts";
 
 function createNotification(type: string, payload: PlayerNotification["payload"] = {}): PlayerNotification {
   return { createdAt: new Date(2026, 4, 1, 9, 5).toISOString(), id: "notification-1", payload, readAt: null, type };
@@ -56,6 +56,22 @@ test("an unknown type or payload has a generic text, never the one of the server
 
   assert.equal(getNotificationText(createNotification("transfer_proposal_received")).body, "Um clube quer contratar você.");
   assert.equal(getNotificationText(createNotification("achievement_unlocked")).body, "Você desbloqueou uma conquista.");
+});
+
+test("only an unlocked achievement has a link, to the achievements screen", () => {
+  const link = { href: "/conquistas", label: "Ver conquistas" };
+
+  // The payload does not matter: the server may send one without the name.
+  assert.deepEqual(getNotificationLink(createNotification("achievement_unlocked")), link);
+
+  for (const type of ["new_type", "system", "vip_received", "transfer_proposal_received", ""]) {
+    assert.equal(getNotificationLink(createNotification(type, { code: "first_goal", name: "Artilheiro" })), null);
+  }
+
+  assert.deepEqual(
+    toNotificationItems([createNotification("achievement_unlocked"), createNotification("new_type")]).map((item) => item.link),
+    [null, link],
+  );
 });
 
 test("shows the newest notification at the end", () => {

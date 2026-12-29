@@ -67,6 +67,7 @@ export type PlayerHonors = {
 /** The screen hides the optional fields that are missing and a `conversionMetrics` without items. */
 export type PlayerProfileData = {
   playerName: string;
+  clubId?: string;
   /** `null` when the player has no club. */
   clubName: string | null;
   /** Only in the mock data: the clubs of the API have no short name. */

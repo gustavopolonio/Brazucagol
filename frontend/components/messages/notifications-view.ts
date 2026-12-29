@@ -1,7 +1,7 @@
 import type { PlayerNotification } from "@/lib/notifications-api";
 
 import { formatLocalDateTime, formatLocalTime, getLocalDateValue } from "./message-dates.ts";
-import type { MessageItemView, MessageThreadView } from "./messages-view.ts";
+import type { MessageItemView, MessageLink, MessageThreadView } from "./messages-view.ts";
 
 type Payload = PlayerNotification["payload"];
 
@@ -220,6 +220,11 @@ export function getNotificationText({ payload, type }: PlayerNotification): Noti
   }
 }
 
+/** `null` when no screen shows more about the notification. */
+export function getNotificationLink({ type }: PlayerNotification): MessageLink | null {
+  return type === "achievement_unlocked" ? { href: "/conquistas", label: "Ver conquistas" } : null;
+}
+
 /** The list comes from the newest one to the oldest one, and the screen shows the newest one at the end. */
 export function toNotificationItems(notifications: PlayerNotification[]): MessageItemView[] {
   return notifications
@@ -230,6 +235,7 @@ export function toNotificationItems(notifications: PlayerNotification[]): Messag
         ...getNotificationText(notification),
         id: notification.id,
         isUnread: notification.readAt === null,
+        link: getNotificationLink(notification),
         sentAt: formatLocalTime(createdAt),
         sentAtDate: getLocalDateValue(createdAt),
       };
