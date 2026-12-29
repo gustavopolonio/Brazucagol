@@ -54,6 +54,11 @@ and the code is taken out of the address. A user without a player sees "Crie seu
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
+  header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
+  edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
+  opens again with it after a login. Every option, color and default of `components/avatar3d` is also in
+  `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
@@ -90,8 +95,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   season, the round and the clock of the top bar, and the color of the shirt next to the name, are still mock (#120).
 - `/perfil` hides what `GET /players/me` does not have: position in the ranking, first match, round and hour goals,
   conversion ("Aproveitamento"), trophies, history of rankings and of transfers, and representative. The totals of the
-  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. The avatar is still the one of
-  this browser, not the one of the server. Only the own profile exists.
+  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. Only the own profile exists.
+- The background of the avatar, chosen in "Editar fundo", is still kept only until the page is reloaded: the 3D
+  avatar of the API does not have it. The options that cost coins are not charged yet, and the API accepts them from
+  everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).

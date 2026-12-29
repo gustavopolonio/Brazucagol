@@ -24,7 +24,7 @@ import {
 } from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
 import { canCreatePlayer } from "@/lib/authorization";
-import { avatarConfigSchema } from "@/utils/avatarConfig";
+import { avatarConfigSchema, readStoredAvatarConfig } from "@/utils/avatarConfig";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
@@ -94,7 +94,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
 
       return reply.status(200).send({
         name: player.name,
-        avatar: player.avatar,
+        avatar: player.avatar && readStoredAvatarConfig(player.avatar),
         level: {
           number: player.levelNumber,
           title: player.levelTitle ?? null,

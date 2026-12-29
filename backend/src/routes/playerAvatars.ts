@@ -11,6 +11,9 @@ import {
 } from "@/services/playerAvatars";
 import { avatarConfigSchema } from "@/utils/avatarConfig";
 
+// An avatar has less than 1 KB. A larger request is refused with 413, without being parsed.
+const writeOptions = { bodyLimit: 4 * 1024 };
+
 const savedAvatarParamsSchema = z.object({
   avatarId: z.uuid(),
 });
@@ -57,8 +60,8 @@ export const protectedPlayerAvatarsRoutes = async (fastify: FastifyInstance) => 
     }
   });
 
-  fastify.put("/players/me/avatar", async (request, reply) => {
-    const bodySchema = z.object({
+  fastify.put("/players/me/avatar", writeOptions, async (request, reply) => {
+    const bodySchema = z.strictObject({
       avatar: avatarConfigSchema,
     });
 
@@ -84,8 +87,8 @@ export const protectedPlayerAvatarsRoutes = async (fastify: FastifyInstance) => 
     }
   });
 
-  fastify.post("/players/me/avatars", async (request, reply) => {
-    const bodySchema = z.object({
+  fastify.post("/players/me/avatars", writeOptions, async (request, reply) => {
+    const bodySchema = z.strictObject({
       name: savedAvatarNameSchema,
       config: avatarConfigSchema,
     });
@@ -102,9 +105,9 @@ export const protectedPlayerAvatarsRoutes = async (fastify: FastifyInstance) => 
     }
   });
 
-  fastify.patch("/players/me/avatars/:avatarId", async (request, reply) => {
+  fastify.patch("/players/me/avatars/:avatarId", writeOptions, async (request, reply) => {
     const bodySchema = z
-      .object({
+      .strictObject({
         name: savedAvatarNameSchema.optional(),
         config: avatarConfigSchema.optional(),
       })
