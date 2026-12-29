@@ -63,10 +63,15 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
-- The leaderboard events have only the id of each player, so the home shows a label like "Jogador CF3349", without
-  the club. The season records of the home are hidden, because no event has them.
+- The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
+  players, the home shows a label like "Jogador CF3349" and a generic icon.
+- The season records of the home are hidden, because no event has them.
+- The season leaderboard is sent only while a match is in progress, so the home cannot tell a pause between rounds
+  from no season at all: both show "Disponível durante as rodadas.".
 - The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
-  (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s).
+  (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
+  25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
+  `lib/realtime-subscription.ts`.
 
 ## Checking against a throwaway backend
 

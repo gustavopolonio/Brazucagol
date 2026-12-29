@@ -1,7 +1,6 @@
-import { UserRound } from "lucide-react";
-
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { PanelCard } from "@/components/layout/PanelCard";
+import { RankingClubCrest } from "@/components/homepage/RankingClubCrest";
 import type { RankingEntry, RecordCardData } from "@/components/homepage/homepage-types";
 import { cn } from "@/lib/cn";
 
@@ -52,9 +51,14 @@ export function RankingCard({
                   size="small"
                 />
               ) : (
-                <UserRound aria-hidden className="h-5 w-5 justify-self-center text-muted-foreground" />
+                <RankingClubCrest imageUrl={entry.clubImageUrl} key={entry.clubImageUrl} />
               )}
-              <span className="ml-1 truncate px-1 text-[13px] font-black text-(--homepage-row-name)">{entry.playerName}</span>
+              <div className="ml-1 min-w-0 px-1">
+                <p className="truncate text-[13px] font-black text-(--homepage-row-name)">{entry.playerName}</p>
+                {entry.clubName ? (
+                  <p className="truncate text-[11px] font-bold text-muted-foreground">{entry.clubName}</p>
+                ) : null}
+              </div>
               <span className="text-right text-[13px] font-black text-(--homepage-panel-text-soft)">{entry.score}</span>
             </div>
           ))}

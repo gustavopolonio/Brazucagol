@@ -1,7 +1,7 @@
 "use client";
 
 import { RankingCard } from "@/components/homepage/RankingCard";
-import { getLeaderboardMessage, getPlayerLabel } from "@/lib/realtime-view";
+import { getLeaderboardMessage, getRankingEntries } from "@/lib/realtime-view";
 import { useRealtimeStore, type LeaderboardPeriod } from "@/stores/realtimeStore";
 import { useSocketConnectionStore } from "@/stores/socketConnectionStore";
 
@@ -15,7 +15,8 @@ const rankingTitles: { period: LeaderboardPeriod; title: string }[] = [
 export function RealtimeRankings() {
   const leaderboards = useRealtimeStore((state) => state.leaderboards);
   const updatedTimestamp = useRealtimeStore((state) => state.leaderboardsUpdatedTimestamp);
-  const connection = useSocketConnectionStore();
+  const lastError = useSocketConnectionStore((state) => state.lastError);
+  const status = useSocketConnectionStore((state) => state.status);
 
   return (
     <>
@@ -25,14 +26,10 @@ export function RealtimeRankings() {
 
           return (
             <RankingCard
-              entries={(leaderboard.value ?? []).map(({ goals, playerId }, index) => ({
-                playerName: getPlayerLabel(playerId),
-                position: index + 1,
-                score: goals,
-              }))}
+              entries={getRankingEntries(leaderboard.value)}
               isOutdated={!leaderboard.isCurrent}
               key={period}
-              message={getLeaderboardMessage(period, leaderboard, connection)}
+              message={getLeaderboardMessage(period, leaderboard, { lastError, status })}
               title={title}
             />
           );

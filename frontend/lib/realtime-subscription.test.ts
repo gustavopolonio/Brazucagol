@@ -51,6 +51,9 @@ class FakeSocket {
   }
 }
 
+/** A subscription that is still running would react to the connection of the next test. */
+let stopTestSubscription = () => {};
+
 function startTestSubscription() {
   const socket = new FakeSocket();
   const client = createGameSocketClient({
@@ -59,6 +62,7 @@ function startTestSubscription() {
     setConnection: useSocketConnectionStore.getState().setConnection,
   });
   const stop = startRealtimeSubscription(client);
+  stopTestSubscription = stop;
 
   client.connect();
   socket.acceptConnection();
@@ -82,7 +86,10 @@ beforeEach(() => {
   useRealtimeStore.setState(INITIAL_REALTIME_STATE);
 });
 
-afterEach(() => mock.timers.reset());
+afterEach(() => {
+  stopTestSubscription();
+  mock.timers.reset();
+});
 
 test("saves the online players count, including zero", () => {
   const { server } = startTestSubscription();
@@ -192,4 +199,82 @@ test("stopping removes the listeners and the values, and it can start again", ()
   const stopAgain = startRealtimeSubscription(client);
   assert.deepEqual(getListenerCounts(), [1, 1, 1, 1]);
   stopAgain();
+});
+
+test("values that do not arrive in time are late, each kind after its own wait", () => {
+  const { server, socket } = startTestSubscription();
+  const late = { isCurrent: false, isLate: true, value: null };
+
+  mock.timers.tick(24_999);
+  assert.deepEqual(useRealtimeStore.getState(), INITIAL_REALTIME_STATE);
+
+  mock.timers.tick(1);
+  assert.deepEqual(getLeaderboards(), { hour: late, round: late, season: late });
+  assert.deepEqual(useRealtimeStore.getState().onlinePlayersCount, { isCurrent: false, value: null });
+
+  mock.timers.tick(50_000);
+  assert.deepEqual(useRealtimeStore.getState().onlinePlayersCount, late);
+
+  // It arrives after all.
+  server.emit("leaderboard:hour_snapshot", FIRST_SNAPSHOT);
+  assert.deepEqual(getLeaderboards().hour, { isCurrent: true, value: FIRST_SNAPSHOT });
+
+  // The wait starts again in each connection.
+  socket.loseConnection();
+  assert.deepEqual(getLeaderboards().round, { isCurrent: false, value: null });
+  mock.timers.tick(100_000);
+  assert.deepEqual(getLeaderboards().round, { isCurrent: false, value: null });
+
+  socket.acceptConnection();
+  mock.timers.tick(25_000);
+  assert.deepEqual(getLeaderboards().hour, { isCurrent: false, isLate: true, value: FIRST_SNAPSHOT });
+});
+
+test("values that arrived in time are not late", () => {
+  const { server } = startTestSubscription();
+  server.emit("leaderboard:hour_snapshot", FIRST_SNAPSHOT);
+  server.emit("online_players_count", { count: 3 });
+
+  mock.timers.tick(75_000);
+  assert.deepEqual(getLeaderboards().hour, { isCurrent: true, value: FIRST_SNAPSHOT });
+  assert.deepEqual(useRealtimeStore.getState().onlinePlayersCount, { isCurrent: true, value: 3 });
+});
+
+test("stopping cancels the wait, and starting while connected begins another", () => {
+  const { client, stop } = startTestSubscription();
+  mock.timers.tick(20_000);
+  stop();
+  mock.timers.tick(100_000);
+  assert.deepEqual(useRealtimeStore.getState(), INITIAL_REALTIME_STATE);
+
+  const stopAgain = startRealtimeSubscription(client);
+  mock.timers.tick(25_000);
+  assert.equal(getLeaderboards().hour.isLate, true);
+  stopAgain();
+});
+
+test("malformed leaderboards are ignored, and malformed entries are dropped", () => {
+  const { server } = startTestSubscription();
+
+  for (const malformedSnapshot of [undefined, null, "players", 3, { 0: FIRST_SNAPSHOT[0] }]) {
+    server.emit("leaderboard:hour_snapshot", malformedSnapshot);
+    server.emit("leaderboard:round_snapshot", malformedSnapshot);
+  }
+
+  assert.deepEqual(getLeaderboards().hour, { isCurrent: false, value: null });
+  // It was sent, although unreadable: that is not the end of the round.
+  assert.deepEqual(getLeaderboards().round, { isCurrent: false, value: null });
+  assert.equal(useRealtimeStore.getState().leaderboardsUpdatedTimestamp, null);
+
+  server.emit("leaderboard:hour_snapshot", [
+    null,
+    "player-1",
+    [],
+    { goals: 9 },
+    { goals: 8, playerId: 7 },
+    { goals: "7", playerId: "player-3" },
+    { goals: Number.NaN, playerId: "player-4" },
+    ...FIRST_SNAPSHOT,
+  ]);
+  assert.deepEqual(getLeaderboards().hour, { isCurrent: true, value: FIRST_SNAPSHOT });
 });

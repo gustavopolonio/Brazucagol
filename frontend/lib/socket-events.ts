@@ -35,10 +35,17 @@ export type GoalResult =
   // The attempt failed: invalid payload or unexpected error.
   | { status: "error" };
 
-/** The server does not send the name or the club of the player. */
+/** The optional fields are missing in the snapshots that the server cached before they existed. */
 export type LeaderboardEntry = {
+  /** The club fields are null when the player has no club, or when the player or the club was deleted. */
+  clubId?: string | null;
+  /** Also null when the club has no logo. */
+  clubLogoUrl?: string | null;
+  clubName?: string | null;
   goals: number;
   playerId: string;
+  /** Null when the player was deleted. */
+  playerName?: string | null;
 };
 
 /** The first 10 players, from the most goals to the least. Empty when nobody scored in the period. */
