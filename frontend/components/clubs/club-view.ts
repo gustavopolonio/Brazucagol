@@ -8,7 +8,9 @@ import { getImageUrl } from "../../lib/image-url.ts";
 
 const RECENT_RESULTS_COUNT = 5;
 
-const ROLES_BY_IMPORTANCE: ClubRole[] = ["president", "vice_president", "director", "captain", "player"];
+export const ROLES_BY_IMPORTANCE: ClubRole[] = ["president", "vice_president", "director", "captain", "player"];
+
+const CLUB_LEADER_ROLES: ClubRole[] = ["president", "vice_president"];
 
 /** The roles that the API lets see the items of the club. */
 const CLUB_MANAGEMENT_ROLES: ClubRole[] = ["president", "vice_president", "director"];
@@ -118,6 +120,11 @@ export function toClubMemberRows(members: ClubMember[], levels: Level[]): ClubMe
 
 export function canSeeClubItems(role: string | null): boolean {
   return CLUB_MANAGEMENT_ROLES.some((managementRole) => managementRole === role);
+}
+
+/** The president and the vice-president. */
+export function isClubLeader(role: string | null): boolean {
+  return CLUB_LEADER_ROLES.some((leaderRole) => leaderRole === role);
 }
 
 /** The match in progress, if there is one, and the latest finished ones. */

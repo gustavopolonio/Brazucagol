@@ -18,12 +18,15 @@ const testGlobal = globalThis as unknown as TestGlobal;
 
 // The page is the real one, without the requests: each hook that loads data only writes down that it was used.
 registerComponentLoader({
+  "@/components/clubs/management/ClubManagementTab": `
+    export const ClubManagementTab = ({ resources, viewerRole }) => \`gestão: \${viewerRole}, \${resources.coins} moedas\`;
+  `,
   "@/components/clubs/useClub": `
     const createHook = (name, items) => () => {
       globalThis.testLoadedData.push(name);
       return { list: { items, status: "ready" }, reload: () => {} };
     };
-    export const useClub = () => ({ content: { data: globalThis.testClub, status: "ready" }, reload: () => {} });
+    export const useClub = () => ({ content: { data: globalThis.testClub, status: "ready" }, refresh: async () => {}, reload: () => {} });
     export const useViewerClubRole = () => ({
       list: { items: [globalThis.testViewerRole], status: "ready" },
       reload: () => {},
@@ -54,7 +57,8 @@ const CLUB: ClubSummary = {
   resources: { coins: 1500, vipsCount: 2 },
   stadium: null,
 };
-const TAB_LABELS = ["Elenco", "Temporada", "Copa Brazuca", "Cofre"];
+const VISITOR_TAB_LABELS = ["Elenco", "Temporada", "Copa Brazuca", "Cofre"];
+const MEMBER_TAB_LABELS = [...VISITOR_TAB_LABELS, "Gestão"];
 
 function renderTab(selectedTab: string, viewerRole: string | null) {
   const isMember = viewerRole !== null;
@@ -73,11 +77,11 @@ test("who is not a member sees why the squad and the coffer are closed, and noth
   const squadTab = renderTab("cup-squad", null);
   const resourcesTab = renderTab("resources", null);
 
-  assert.deepEqual(squadTab.tabLabels, TAB_LABELS);
+  assert.deepEqual(squadTab.tabLabels, VISITOR_TAB_LABELS);
   assert.match(squadTab.html, /Só os jogadores do clube podem ver a escalação da copa\./);
   assert.deepEqual(squadTab.loadedData, []);
 
-  assert.deepEqual(resourcesTab.tabLabels, TAB_LABELS);
+  assert.deepEqual(resourcesTab.tabLabels, VISITOR_TAB_LABELS);
   assert.match(resourcesTab.html, /Só os jogadores do clube podem ver o cofre/);
   assert.doesNotMatch(resourcesTab.html, /Moedas/);
   assert.deepEqual(resourcesTab.loadedData, []);
@@ -87,7 +91,7 @@ test("a common player of the club sees the squad and the coins, but the items ar
   const squadTab = renderTab("cup-squad", "player");
   const resourcesTab = renderTab("resources", "player");
 
-  assert.deepEqual(squadTab.tabLabels, TAB_LABELS);
+  assert.deepEqual(squadTab.tabLabels, MEMBER_TAB_LABELS);
   assert.match(squadTab.html, /Craque/);
   assert.deepEqual(squadTab.loadedData, ["squad"]);
 
@@ -102,5 +106,14 @@ test("who leads the club sees its items", () => {
 
     assert.match(html, /VIP 7 dias/);
     assert.deepEqual(loadedData, ["items"]);
+  }
+});
+
+test("every member can open the management, with its own role", () => {
+  for (const viewerRole of ["president", "vice_president", "director", "captain", "player"]) {
+    const { html, tabLabels } = renderTab("management", viewerRole);
+
+    assert.deepEqual(tabLabels, MEMBER_TAB_LABELS);
+    assert.match(html, new RegExp(`gestão: ${viewerRole}, 1500 moedas`));
   }
 });

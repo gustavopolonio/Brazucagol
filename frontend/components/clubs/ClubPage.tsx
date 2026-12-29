@@ -9,20 +9,22 @@ import { ClubMembersTab } from "@/components/clubs/ClubMembersTab";
 import { ClubResourcesTab } from "@/components/clubs/ClubResourcesTab";
 import { ClubSeasonTab } from "@/components/clubs/ClubSeasonTab";
 import { CLUB_PANEL_ID, type ClubSummary } from "@/components/clubs/club-view";
+import { ClubManagementTab } from "@/components/clubs/management/ClubManagementTab";
 import { createSeasonCompetitionsLoader } from "@/components/clubs/season-competitions";
 import { useClub, useViewerClubRole } from "@/components/clubs/useClub";
 import { PanelCard } from "@/components/layout/PanelCard";
 import { SQUAD_CUP_NAME } from "@/components/rounds/rounds-view";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
+import { ServerListContent } from "@/components/ui/ServerListContent";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { competitionsApi } from "@/lib/competitions-api";
 
-type ClubTab = "cup-squad" | "members" | "resources" | "season";
+type ClubTab = "cup-squad" | "management" | "members" | "resources" | "season";
 
 /** Render it with the club as `key`, so that it never shows the data of another club. */
 export function ClubPage({ clubId }: Readonly<{ clubId: string }>) {
-  const { content, reload } = useClub(clubId);
+  const { content, refresh, reload } = useClub(clubId);
 
   return (
     <div className="scroll-mt-4" id={CLUB_PANEL_ID}>
@@ -36,7 +38,9 @@ export function ClubPage({ clubId }: Readonly<{ clubId: string }>) {
       >
         <main className="space-y-5 rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-4 pt-10 pb-4 opacity-95">
           <ServerDataContent content={content} onReload={reload}>
-            {(club) => (club ? <ClubContent club={club} /> : <InfoBox>Clube não encontrado.</InfoBox>)}
+            {(club) =>
+              club ? <ClubContent club={club} refreshClub={refresh} /> : <InfoBox>Clube não encontrado.</InfoBox>
+            }
           </ServerDataContent>
         </main>
       </PanelCard>
@@ -45,7 +49,7 @@ export function ClubPage({ clubId }: Readonly<{ clubId: string }>) {
 }
 
 /** Each tab loads its own data when it is opened. */
-function ClubContent({ club }: Readonly<{ club: ClubSummary }>) {
+function ClubContent({ club, refreshClub }: Readonly<{ club: ClubSummary; refreshClub: () => Promise<void> }>) {
   const viewerRole = useViewerClubRole(club.id);
   const [loadSeasonCompetitions] = useState(() => createSeasonCompetitionsLoader(competitionsApi));
   // The API sends the resources only to the members, who are also the only ones that can see the squad.
@@ -76,6 +80,30 @@ function ClubContent({ club }: Readonly<{ club: ClubSummary }>) {
       value: "resources",
     },
   ];
+
+  if (resources) {
+    tabs.push({
+      content: (
+        <ServerListContent emptyMessage="" list={viewerRole.list} onReload={viewerRole.reload}>
+          {([role]) =>
+            role ? (
+              <ClubManagementTab
+                clubId={club.id}
+                loadSeasonCompetitions={loadSeasonCompetitions}
+                refreshClub={refreshClub}
+                resources={resources}
+                viewerRole={role}
+              />
+            ) : (
+              <InfoBox>Só os jogadores do clube podem ver a gestão.</InfoBox>
+            )
+          }
+        </ServerListContent>
+      ),
+      label: "Gestão",
+      value: "management",
+    });
+  }
 
   return (
     <>
