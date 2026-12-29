@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
-import ts from "typescript";
+import typescript from "typescript";
 
 type ResolveContext = { parentURL?: string };
 type ResolvedModule = { shortCircuit?: boolean; url: string };
@@ -51,8 +51,8 @@ export function registerComponentLoader(fakeModules: Record<string, string>): vo
         return nextLoad(url, context);
       }
 
-      const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
-        compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
+      const { outputText } = typescript.transpileModule(readFileSync(new URL(url), "utf8"), {
+        compilerOptions: { jsx: typescript.JsxEmit.ReactJSX, module: typescript.ModuleKind.ESNext, target: typescript.ScriptTarget.ESNext },
       });
 
       return { format: "module", shortCircuit: true, source: outputText };
