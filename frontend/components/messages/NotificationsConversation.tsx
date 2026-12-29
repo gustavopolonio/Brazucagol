@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo } from "react";
 
 import { ConversationNotice } from "@/components/messages/ConversationNotice";
@@ -12,15 +13,33 @@ import { Button } from "@/components/ui/Button";
 import { getMessagesClients } from "@/lib/messages";
 import { useNotificationsStore } from "@/stores/notificationsStore";
 
-function renderMarkAsReadButton({ id, isUnread }: MessageItemView) {
-  return isUnread ? (
-    <Button
-      className="w-fit rounded-full bg-[var(--homepage-panel-surface-subtle)] px-3 py-1.5 text-xs font-black text-[var(--homepage-panel-text-strong)] hover:underline"
-      onClick={() => getMessagesClients()?.notificationsClient.markAsRead(id)}
-    >
-      Marcar como lido
-    </Button>
-  ) : null;
+function markAsRead(notificationId: string) {
+  getMessagesClients()?.notificationsClient.markAsRead(notificationId);
+}
+
+function renderNotificationActions({ id, isUnread, link }: MessageItemView) {
+  return (
+    <>
+      {link ? (
+        // Its `after` covers the whole bubble, so a click anywhere in it opens the link. The button stays above.
+        <Link
+          className="static! w-fit text-sm font-black text-[var(--homepage-highlight-label)] underline after:absolute after:inset-0 after:z-10"
+          href={link.href}
+          onClick={isUnread ? () => markAsRead(id) : undefined}
+        >
+          {link.label}
+        </Link>
+      ) : null}
+      {isUnread ? (
+        <Button
+          className="w-fit rounded-full bg-[var(--homepage-panel-surface-subtle)] px-3 py-1.5 text-xs font-black text-[var(--homepage-panel-text-strong)] hover:underline"
+          onClick={() => markAsRead(id)}
+        >
+          Marcar como lido
+        </Button>
+      ) : null}
+    </>
+  );
 }
 
 export function NotificationsConversation({
@@ -76,7 +95,7 @@ export function NotificationsConversation({
       }
       onDraftChange={() => {}}
       onSubmit={(event) => event.preventDefault()}
-      renderMessageAction={renderMarkAsReadButton}
+      renderMessageAction={renderNotificationActions}
       showChatBackground={showChatBackground}
       thread={NOTIFICATIONS_THREAD}
     />
