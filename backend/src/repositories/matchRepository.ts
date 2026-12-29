@@ -154,6 +154,7 @@ export async function lockMatchesByDate({
   roundDate,
 }: LockMatchesByDateProps): Promise<LockedRoundMatch[]> {
   // Lock every match of the round so multiple workers cannot split the round.
+  // Ordered by id, like every other multi-match lock, so concurrent transactions cannot deadlock.
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -164,6 +165,7 @@ export async function lockMatchesByDate({
       ${matches.clubAwayId} as "clubAwayId"
     from ${matches}
     where ${matches.date} = ${roundDate}
+    order by ${matches.id}
     for update
   `);
 
