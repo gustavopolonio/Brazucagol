@@ -120,8 +120,8 @@ def remove_still_tracks(path):
 
     # forget the accessors and buffer views nobody uses any more
     holders = [(sampler, key) for animation in document["animations"] for sampler in animation["samplers"] for key in ("input", "output")]
-    holders += [(skin, "inverseBindMatrices") for skin in document["skins"]]
-    for mesh in document["meshes"]:
+    holders += [(skin, "inverseBindMatrices") for skin in document.get("skins", ())]
+    for mesh in document.get("meshes", ()):
         for primitive in mesh["primitives"]:
             holders.append((primitive, "indices"))
             holders += [(attributes, key) for attributes in (primitive["attributes"], *primitive.get("targets", [])) for key in attributes]
@@ -786,17 +786,17 @@ def breath_amount(seconds):
 STANDING_FEET = (("left", -7.0, 4), ("right", 9.0, -20))
 
 
-def standing_proud(build, seconds):
+def standing_proud(build, seconds, look=look_side):
     """Relaxed contrapposto: the weight rests on one leg, that foot opens and the head tilts back a little."""
     breath = breath_amount(seconds)
     # the eyes start to turn first, then the head, and the chest follows
-    chest_look, head_look, eye_look = look_side(seconds - 0.30), look_side(seconds), look_side(seconds + 0.18)
+    chest_look, head_look, eye_look = look(seconds - 0.30), look(seconds), look(seconds + 0.18)
     # the breath opens the hanging arms a little and they turn along with the chest; the lower a part is, the later it follows
     swings = {}
     for part, delay, away, forwards in (("arm", 0.12, 1.2, 0.0), ("forearm", 0.30, 1.2, 0.7), ("hand", 0.50, 1.6, 1.4)):
         late_breath = breath_amount(seconds - delay)
         swings[part] = (away * late_breath, forwards * late_breath)
-    pose = hanging_arms(build, swings, body_turn=3.0 + CHEST_LOOK * look_side(seconds - 0.60))
+    pose = hanging_arms(build, swings, body_turn=3.0 + CHEST_LOOK * look(seconds - 0.60))
     # breathing out, the body sinks into the knees; both feet stay where they are
     drop = 0.0003 + 0.0016 * (1 - breath)
     knee_offset = math.sqrt(2 * drop / (1 / THIGH_LENGTH + 1 / SHIN_LENGTH))
