@@ -10,6 +10,8 @@ import { formatCooldown, getRemainingSeconds, startCountdown } from "@/lib/coold
 
 type ActionButtonProps = {
   actionButton: ActionButtonData;
+  // Only for development: ignores the cooldown.
+  isForcedReady?: boolean;
   // It only shows the state of something automatic: never clickable.
   isInformational?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
@@ -26,9 +28,10 @@ function useRemainingSeconds(deadline: number | null): number {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-export function ActionButton({ actionButton, isInformational = false, onClick, state }: Readonly<ActionButtonProps>) {
+export function ActionButton({ actionButton, isForcedReady = false, isInformational = false, onClick, state }: Readonly<ActionButtonProps>) {
   const { appearance, cooldownDeadline, cooldownTotalSeconds, isBlocked } = state;
-  const remainingSeconds = useRemainingSeconds(cooldownDeadline);
+  const countdownSeconds = useRemainingSeconds(cooldownDeadline);
+  const remainingSeconds = isForcedReady ? 0 : countdownSeconds;
   const progressPercent = Math.min(
     100,
     Math.max(0, ((cooldownTotalSeconds - remainingSeconds) / cooldownTotalSeconds) * 100),
