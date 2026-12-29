@@ -179,68 +179,166 @@ test("HTML is shown as text", () => {
   }
 });
 
+const MAX_BODY_LENGTH = 20_000;
+const CLUBS = ["Flamengo", "Palmeiras", "Corinthians", "São Paulo", "Grêmio", "Bahia", "Sport", "Ceará", "Vitória", "Goiás"];
+
+/** A post with as many lines as the API accepts. */
+function buildLongestPost(buildLine: (index: number) => string, lineBreak = "\n"): string {
+  let post = buildLine(0);
+
+  for (let index = 1; ; index += 1) {
+    const nextPost = post + lineBreak + buildLine(index);
+
+    if (nextPost.length > MAX_BODY_LENGTH) {
+      return post;
+    }
+
+    post = nextPost;
+  }
+}
+
+function getClub(index: number): string {
+  return CLUBS[index % CLUBS.length];
+}
+
+function assertIsMarkdown(posts: Record<string, string>): void {
+  for (const [name, post] of Object.entries(posts)) {
+    assert.ok(post.length > MAX_BODY_LENGTH - 500 && post.length <= MAX_BODY_LENGTH, `${name}: ${post.length}`);
+    assert.equal(canRenderMarkdown(post), true, name);
+    assert.notEqual(renderBody(post), "", name);
+  }
+}
+
+function assertIsPlainText(bodies: string[]): void {
+  for (const body of bodies) {
+    assert.equal(canRenderMarkdown(body.slice(0, MAX_BODY_LENGTH)), false, JSON.stringify(body.slice(0, 40)));
+  }
+}
+
+test("the longest posts of the game are markdown", () => {
+  assertIsMarkdown({
+    "results of many rounds": buildLongestPost((index) =>
+      (index % 10 === 0 ? `\n### Série ${"ABCD"[(index / 10) % 4]} - rodada ${Math.floor(index / 40) + 1}\n\n` : "") +
+      `- **${getClub(index)}** ${index % 4} x ${index % 3} **${getClub(index + 3)}**`),
+    "results without a list": buildLongestPost((index) => `**${getClub(index)}** ${index % 4} x ${index % 3} **${getClub(index + 3)}**`),
+    "results without spaces": buildLongestPost((index) => `- **${getClub(index)}**${index % 4}x${index % 3}**${getClub(index + 3)}**`),
+    "standings": buildLongestPost((index) =>
+      (index % 20 === 0 ? `\n## Divisão ${index / 20 + 1}\n\n` : "") + `${(index % 20) + 1}. **${getClub(index)}** - ${60 - (index % 20)} pontos`),
+    "scorers": buildLongestPost((index) => `${index + 1}. **Jogador ${index + 1}** (${getClub(index)}) - ${900 - index} gols`),
+    "scorers with links": buildLongestPost((index) => `${index + 1}. **[joao_silva_${index}](/perfil?id=${index})** - *${getClub(index)}*`),
+    "scorers with an asterisk": buildLongestPost((index) => `${index + 1}. Jogador ${index + 1}* - ${index} gols`),
+    "scorers in one paragraph": buildLongestPost((index) => `**Jogador ${index + 1}** (${900 - index})`, ", "),
+    "quoted lines": buildLongestPost((index) => `> **Técnico ${index + 1}:** vamos em busca do título.`),
+    "quotes": buildLongestPost((index) => `> "Jogamos bem", disse o *técnico ${index + 1}*.`, "\n\n"),
+    "short paragraphs": buildLongestPost((index) => `Linha ${index + 1} do comunicado.`, "\n\n"),
+    "short bullets": buildLongestPost((index) => `- Ajuste ${index + 1}`),
+    "bullets with an emoji": buildLongestPost((index) => `- 🏆**${getClub(index)}**🏆 marcou ${index % 9} gols!`),
+    "nested lists": buildLongestPost((index) => `${"    ".repeat(index % 5)}- **${getClub(index)}**: ${index % 9} gols`),
+    "nested lists with tabs": buildLongestPost((index) => `${"\t".repeat(index % 5)}- ${getClub(index)}: ${index % 9} gols`),
+    "wrapped lines": buildLongestPost((index) => `A equipe do **${getClub(index)}\nFutebol Clube** venceu mais uma vez nesta semana.`),
+    "separators": buildLongestPost((index) => `**${getClub(index)}** venceu por ${index % 4} a 1 e subiu na tabela.\n\n---`, "\n\n"),
+    "images": buildLongestPost((index) => `[![${getClub(index)}](https://images.test/${index}.png "Escudo")](/ranking)`, "\r\n\r\n"),
+    "all together": buildLongestPost(
+      (index) => [
+        `## Rodada ${index + 1}`,
+        "Texto com **negrito**, *itálico*, _**os dois**_, `código`, 5 * 3, <3, \\o/ e [um link](/mercado).".repeat(3),
+        "- Um\n  - Dois\n    - Três\n\n      > Citação",
+        "1. **Clube** - 10 gols\n2. **Clube** - 9 gols",
+        "![Escudo](https://images.test/crest.png)",
+      ].join("\r\n\r\n"),
+      "\r\n\r\n",
+    ),
+  });
+});
+
 test("a body with too much nesting is not markdown", () => {
-  for (const body of [
+  const tabListLines = Array.from({ length: 75 }, (_, level) => `${"\t".repeat(level / 2)}${"  ".repeat(level % 2)}- x`);
+
+  assertIsPlainText([
     `${">".repeat(1566)} x`,
     "1. ".repeat(782),
     "> - ".repeat(523),
     `${"- ".repeat(1000)}x`,
     "- ".repeat(9999),
     `${"* ".repeat(21)}x`,
-    `${"+\t".repeat(21)}x`,
+    `${"+\t".repeat(9)}x`,
     `${"1) ".repeat(14)}x`,
     `${" > ".repeat(14)}x`,
-    `${"\t".repeat(41)}- x`,
+    `${"\t".repeat(10)}- x`,
     `Texto normal\n\n${">".repeat(41)} x\n\nTexto normal`,
     `Texto normal\r${">".repeat(41)} x`,
-  ]) {
-    assert.equal(canRenderMarkdown(body), false, body.slice(0, 40));
-  }
+    // The parser ignores the first character.
+    `\uFEFF${"- ".repeat(700)}x`,
+    `\uFEFF${"- ".repeat(1000)}x`,
+    `\uFEFF${">".repeat(999)} x`,
+    `\u200B\uFEFF${"1. ".repeat(782)}x`,
+    tabListLines.join("\n"),
+    `${tabListLines.join("\n")}\n${`${"\t".repeat(37)}  # y\n`.repeat(450)}`,
+  ]);
 });
 
-test("a body with too many marks is not markdown", () => {
-  for (const body of [
-    `${"*".repeat(9990)}a${"*".repeat(9990)}`,
-    "**a ".repeat(2500) + " a**".repeat(2500),
-    "*a ".repeat(3000) + "b* ".repeat(3000),
-    "_a ".repeat(3000) + "b* ".repeat(3000),
-    "![".repeat(2500) + "a" + "](b)".repeat(2500),
-    "[".repeat(3000) + "]".repeat(3000),
-    "\\``".repeat(5000),
-    "aa=<!--".repeat(2500),
-    "a\n=\n".repeat(5000),
-    "a\r".repeat(5000),
+test("a body with too many quotes, lists or underlined headings is not markdown", () => {
+  assertIsPlainText([
+    "> a\n\n".repeat(4000),
+    "- a\n".repeat(5000),
     `${"- ".repeat(20)}x\n`.repeat(400),
     `${"1. ".repeat(10)}x\n`.repeat(400),
-  ]) {
-    assert.equal(canRenderMarkdown(body), false, body.slice(0, 40));
-  }
+    "a\n=\n".repeat(5000),
+    "> a\r> ---\r".repeat(1000),
+  ]);
 });
 
-test("a long post is markdown", () => {
-  const section = [
-    "## Rodada 1",
-    "Texto com **negrito**, *itálico*, `código` e [um link](/mercado).".repeat(5),
-    "- Um\n  - Dois\n    - Três\n\n      > Citação",
-    "1. **Clube** - 10 gols\n2. **Clube** - 9 gols",
-    "--------------------------------------------------",
-    "![Escudo](https://images.test/crest.png)",
-  ].join("\r\n\r\n");
+test("a body with too many marks that are not closed is not markdown", () => {
+  assertIsPlainText([
+    `${"*".repeat(9990)}a${"*".repeat(9990)}`,
+    `a${"*".repeat(9000)}b${"*".repeat(9000)}c`,
+    "**a ".repeat(2500) + " a**".repeat(2500),
+    "*a _b ".repeat(1600) + "b_ a* ".repeat(1600),
+    "*a ".repeat(3000) + "b* ".repeat(3000),
+    "_a ".repeat(3000) + "b* ".repeat(3000),
+    "a* ".repeat(6000),
+    "(*".repeat(9000),
+    "![".repeat(2500) + "a" + "](b)".repeat(2500),
+    "[".repeat(3000) + "]".repeat(3000),
+    "[".repeat(990) + "a" + "](x (y".repeat(3000),
+    "\\``".repeat(5000),
+    "aa=<!--".repeat(2500),
+    ...[600, 800, 990].map((count) => `a${"<?".repeat(count)}${"\nxxxxxxxxx".repeat(1500)}`),
+  ]);
+});
 
-  assert.equal(canRenderMarkdown(""), true);
-  assert.equal(canRenderMarkdown(`${section}\n\n`.repeat(12)), true);
-  assert.equal(canRenderMarkdown("palavra ".repeat(2500)), true);
+test("a mark that only looks closed counts as not closed", () => {
+  assertIsPlainText(
+    [
+      "*a `b*` ",
+      "*a [x](a \"b*\") ",
+      "*a [x](a(b)b*) ",
+      "*a <a b=\"c*\"> ",
+      "*a <https://a.test/b*> ",
+      "*a b\\* ",
+      "*a (*b ",
+      "*a\"*🏆 ",
+      "\\__a ",
+      "[a\\] ",
+      "*a\n2. *b\n",
+    ].map((unit) => unit.repeat(1000)),
+  );
 });
 
 test("the heaviest bodies that are markdown can be rendered", () => {
   for (const body of [
+    "",
     `${">".repeat(40)}x`,
-    `${"- ".repeat(20)}x\n`.repeat(47),
-    `${"*".repeat(500)}a${"*".repeat(500)}`,
-    "![".repeat(500) + "a" + "](https://images.test/crest.png)".repeat(500),
+    `${"- ".repeat(20)}x\n`.repeat(100),
+    `${"*".repeat(30)}a${"*".repeat(30)}`,
+    `${"*a ".repeat(60)}${"**b** ".repeat(2000)}${"a* ".repeat(60)}`,
+    `${"[".repeat(60)}a${"](x (y".repeat(3000)}`,
+    `a${"<?".repeat(60)}${"x".repeat(19_000)}`,
+    "a* ".repeat(1000),
     "a\n=\n".repeat(500),
+    "a\n".repeat(10_000),
   ]) {
     assert.equal(canRenderMarkdown(body), true, body.slice(0, 40));
-    assert.notEqual(renderBody(body), "");
+    assert.doesNotThrow(() => renderBody(body));
   }
 });

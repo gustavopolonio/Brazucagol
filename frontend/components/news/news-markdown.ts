@@ -15,23 +15,108 @@ function getNewsAddress(address: string, attributeName: string): string | undefi
   return attributeName === "href" && IN_APP_ADDRESS_PATTERN.test(address) ? address : getImageUrl(address);
 }
 
+/** Invisible characters at the start of the body. The parser ignores the first one of them, U+FEFF. */
+const INVISIBLE_START_PATTERN = /^[\u200B-\u200D\u2060\uFEFF]+/;
+
 /** The spaces and the marks of quotes and lists before the text of a line. Each level of nesting needs one of them. */
 const LINE_START_PATTERN = /^(?:[ \t>]|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))+/gm;
-const MAX_LINE_START_LENGTH = 40;
+const MAX_LINE_START_COLUMNS = 40;
 
-/** Line breaks, and the marks of quotes, lists, emphasis, links, images, code and HTML: many take too long to read. */
-const COSTLY_MARK_PATTERN = /\r\n?|[\n>*_![`<]|[+-](?=[ \t])|\d[.)](?=[ \t])/g;
-const MAX_COSTLY_MARKS = 1000;
+/** Each one can start a quote or a list, which cost more than their text. */
+const CONTAINER_MARK_PATTERN = /[>*+-]|\d[.)]/g;
+const MAX_CONTAINER_MARKS = 2000;
+
+/** The lines that turn the text above them into a heading. */
+const UNDERLINE_PATTERN = /^[ \t>]*(?:=+|-+)[ \t]*$/gm;
+const MAX_UNDERLINES = 500;
+
+/** The parser compares each one with the ones before it, even when they are all closed. */
+const EMPHASIS_PATTERN = /[*_]+/g;
+const MAX_EMPHASIS = 4500;
+
+/** What the parser takes as the letter of a word: anything but spaces, punctuation and symbols. */
+const WORD = String.raw`[^\s\p{P}\p{S}]`;
+/** Any text without a mark that could change what the text around it means. */
+const PLAIN = "[^*_`[<\\\\]";
 
 /**
- * Whether the body is safe to give to `react-markdown`, which overflows the stack with some hundreds of levels of
- * nesting, and stops the page for many seconds with thousands of marks. A normal post is far below these limits. The
- * other ones are shown as plain text.
+ * The marks that are cheap at any amount, because they have no effect or are closed, and what replaces them: a dot or a
+ * letter, the same that the parser sees there. A mark that does not fit here is a loose one.
+ */
+const CHEAP_MARKS: [pattern: RegExp, replacement: string][] = [
+  // "\*"
+  [/\\[\\*_[\]]/g, "."],
+  // "5 * 3"
+  [/(?<!\S)[*_]+(?!\S)/g, "."],
+  // "joao_silva"
+  [new RegExp(`(?<=${WORD})_+(?=${WORD})`, "gu"), "x"],
+  // "<3"
+  [/<(?![a-z/!?])/gi, "."],
+  // "<https://example.com>"
+  [/<https?:[^\s*_`[<\\>]*>/g, "."],
+  // "`code`"
+  [/(?<![`\\])(`+)[^*_`[<\\\n]+\1(?!`)/g, "."],
+  // "[VIP]", "[text](/mercado)" and "![text](https://example.com/a.png "title")"
+  [/!?\[[^*_`[<\\\]\n]*\](?:\([^*_`[<\\()\s]*(?: "[^*_`[<\\()"\n]*")?\)|(?!\())/g, "."],
+  // "_text_"
+  [new RegExp(`(?<!${WORD}|[_\\\\])(_{1,3})(?![\\s_])${PLAIN}*(?<!\\s)\\1(?!${WORD}|_)`, "gu"), "."],
+  // "**text**", also between words, such as "**Bahia**2x1**Vasco**"
+  [
+    new RegExp(
+      `(?<![*\\\\])(?:(?<=${WORD})(\\*{1,3})(?=${WORD})|(?<!${WORD})(\\*{1,3})(?![\\s*]))${PLAIN}*` +
+        `(?:(?<=${WORD})\\1\\2|(?<!${WORD}|\\s)\\1\\2(?!${WORD}))(?!\\*)`,
+      "gu",
+    ),
+    ".",
+  ],
+];
+/** Bold inside italics inside a link, for example. */
+const MAX_CHEAP_NESTING = 3;
+
+/** The asterisk of "João*" or of "5*3", for example. The parser looks for its start in all the text before it. */
+const LOOSE_END_PATTERN = new RegExp(`(?<=[^\\s*_])[*_]{1,3}(?!\\S)|(?<=${WORD})[*_]{1,3}(?=[^\\s*_])`, "gu");
+const MAX_LOOSE_ENDS = 1000;
+
+/** What was opened and not closed, or has many levels. The parser reads the rest of the text again for each one. */
+const LOOSE_START_PATTERN = /[*_`[<]/g;
+const MAX_LOOSE_STARTS = 60;
+
+function countMatches(text: string, pattern: RegExp): number {
+  return text.match(pattern)?.length ?? 0;
+}
+
+/**
+ * Whether the body is safe to give to `react-markdown`. Some hundreds of levels of nesting overflow the stack, and
+ * thousands of marks that are not closed stop the page for many seconds: these bodies are shown as plain text. The
+ * common marks are cheap, so a post with only results, standings or scorers is markdown up to the 20,000 characters of
+ * the API. The limits keep the worst body near half a second, instead of some milliseconds.
  */
 export function canRenderMarkdown(body: string): boolean {
-  const hasDeepLine = body.match(LINE_START_PATTERN)?.some((lineStart) => lineStart.length > MAX_LINE_START_LENGTH);
+  // The parser reads an emoji of two code units as two letters.
+  const text = body.replace(INVISIBLE_START_PATTERN, "").replace(/[\u{10000}-\u{10FFFF}]/gu, "x");
+  const lineStarts = text.match(LINE_START_PATTERN) ?? [];
 
-  return !hasDeepLine && (body.match(COSTLY_MARK_PATTERN)?.length ?? 0) <= MAX_COSTLY_MARKS;
+  if (
+    lineStarts.some((lineStart) => lineStart.replaceAll("\t", "    ").length > MAX_LINE_START_COLUMNS) ||
+    countMatches(lineStarts.join("\n"), CONTAINER_MARK_PATTERN) > MAX_CONTAINER_MARKS ||
+    countMatches(text, UNDERLINE_PATTERN) > MAX_UNDERLINES ||
+    countMatches(text, EMPHASIS_PATTERN) > MAX_EMPHASIS
+  ) {
+    return false;
+  }
+
+  let costlyText = text;
+
+  for (let level = 0; level < MAX_CHEAP_NESTING; level += 1) {
+    for (const [pattern, replacement] of CHEAP_MARKS) {
+      costlyText = costlyText.replace(pattern, replacement);
+    }
+  }
+
+  return (
+    countMatches(costlyText, LOOSE_END_PATTERN) <= MAX_LOOSE_ENDS &&
+    countMatches(costlyText.replace(LOOSE_END_PATTERN, ""), LOOSE_START_PATTERN) <= MAX_LOOSE_STARTS
+  );
 }
 
 /**
