@@ -8,7 +8,7 @@ import { createGameplayClient, GOAL_RESULT_TIMEOUT_MILLISECONDS, type GameplayCl
 import type { GoalActionType, GoalResult, ManualGoalActionType } from "../../lib/socket-events.ts";
 import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayStore.ts";
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
-import { getKickCooldownText } from "./kickCooldown.ts";
+import { getKickChoice, getKickCooldownDeadline } from "./kickChoice.ts";
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt.ts";
 import { createServerPenaltyResultSource, getPenaltyResult, type PenaltyResultSource } from "./penaltyResult.ts";
 import type { KickActionId } from "./penaltyKickTypes.ts";
@@ -105,13 +105,11 @@ function getBarMessage() {
   return getActionBarMessage(useGameplayStore.getState(), useSocketConnectionStore.getState())?.text ?? null;
 }
 
-/** What the scene shows in place of the question while its buttons are disabled. */
-function getCooldownText(actionId: KickActionId) {
-  const { cooldownDeadlines, usedActionTypes } = useGameplayStore.getState();
-  return getKickCooldownText(actionId, {
-    isJustUsed: usedActionTypes.includes(actionId),
-    remainingSeconds: getRemainingSeconds(cooldownDeadlines?.[actionId] ?? 0),
-  });
+/** Whether the player can choose now, by the same functions as the scene. */
+function getSceneChoice(actionId: KickActionId, { kickTypeId }: PenaltySequence) {
+  const gameplay = useGameplayStore.getState();
+  const remainingSeconds = getRemainingSeconds(getKickCooldownDeadline(actionId, gameplay) ?? 0);
+  return getKickChoice(actionId, gameplay, { hasChosen: kickTypeId !== null, remainingSeconds });
 }
 
 beforeEach(() => {
@@ -294,34 +292,52 @@ for (const actionId of KICK_ACTION_IDS) {
 }
 
 for (const actionId of KICK_ACTION_IDS) {
-  test(`other tabs, ${actionId}: an action used before the choice shows its cooldown until it ends, and nothing is sent`, async () => {
+  test(`other tabs, ${actionId}: an action used before the choice locks it until its cooldown ends, and nothing is sent`, async () => {
     const { attempts, scene, sendResult, server } = await openSceneWithServer(actionId);
-    assert.equal(getCooldownText(actionId), null);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
 
     server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
     const resultIsHandled = sendResult(createGoalResult("scored", actionId));
     // The new cooldown is still loading.
-    assert.equal(getCooldownText(actionId), "Aguarde para tentar de novo.");
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde para tentar de novo.", isLocked: true });
     await resultIsHandled;
-    assert.equal(getCooldownText(actionId), "Aguarde 10:00 para tentar de novo.");
-    await advance(5_000);
-    assert.equal(getCooldownText(actionId), "Aguarde 9:55 para tentar de novo.");
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde 10:00 para tentar de novo.", isLocked: true });
+    await advance(COOLDOWN_MILLISECONDS - 1);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: "Aguarde 0:01 para tentar de novo.", isLocked: true });
     assert.deepEqual([scene.sequence.phase, canClosePenalty(scene.sequence), attempts.length], ["choosing", true, 0]);
-    assert.equal(useGameplayStore.getState().cooldownDeadlines?.[actionId], Date.now() + COOLDOWN_MILLISECONDS - 5_000);
+    // The bar counts down to the same deadline.
+    assert.equal(useGameplayStore.getState().cooldownDeadlines?.[actionId], Date.now() + 1);
 
-    await advance(COOLDOWN_MILLISECONDS - 5_000);
-    assert.equal(getCooldownText(actionId), null);
+    await advance(1);
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
     void scene.attempt.chooseKick("left");
     assert.deepEqual(attempts, [{ actionType: actionId, matchId: "match-1" }]);
   });
 
-  test(`other tabs, ${actionId}: another action used before the choice does not stop this one`, async () => {
+  test(`other tabs, ${actionId}: another action used before the choice does not lock this one`, async () => {
     const otherActionId = actionId === "penalty" ? "free_kick" : "penalty";
-    const { sendResult, server } = await openSceneWithServer(actionId);
+    const { scene, sendResult, server } = await openSceneWithServer(actionId);
     server.remainingMilliseconds = { ...server.remainingMilliseconds, [otherActionId]: COOLDOWN_MILLISECONDS };
-    await sendResult(createGoalResult("missed", otherActionId));
-    assert.equal(getCooldownText(actionId), null);
-    assert.notEqual(getCooldownText(otherActionId), null);
+    const resultIsHandled = sendResult(createGoalResult("missed", otherActionId));
+    assert.equal(getSceneChoice(actionId, scene.sequence).isLocked, false);
+    await resultIsHandled;
+    assert.equal(getSceneChoice(actionId, scene.sequence).isLocked, false);
+    assert.equal(getSceneChoice(otherActionId, scene.sequence).isLocked, true);
+  });
+
+  test(`other tabs, ${actionId}: a cooldown after the choice does not change it`, async () => {
+    const { scene, sendResult, server } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("left");
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    await sendResult(createGoalResult("scored", actionId));
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: true });
+    assert.deepEqual([scene.sequence.phase, scene.sequence.kickTypeId], ["kick", "left"]);
+  });
+
+  test(`other tabs, ${actionId}: a lost connection without a cooldown does not lock the choice`, async () => {
+    const { scene, setConnection } = await openSceneWithServer(actionId);
+    setConnection("connecting", "connection_lost");
+    assert.deepEqual(getSceneChoice(actionId, scene.sequence), { cooldownText: null, isLocked: false });
   });
 }
 

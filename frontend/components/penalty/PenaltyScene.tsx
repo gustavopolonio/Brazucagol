@@ -15,7 +15,7 @@ import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
 import { KICK_ACTIONS, type KickActionId } from "./penaltyKickTypes";
 import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
-import { useKickCooldownText } from "./useKickCooldownText";
+import { useKickChoice } from "./useKickChoice";
 import { usePenaltyResult } from "./usePenaltyResult";
 import { usePenaltySequence } from "./usePenaltySequence";
 
@@ -81,10 +81,7 @@ export function PenaltyScene({
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome, failureText } = sequence;
   const hasChosen = kickTypeId !== null;
-  // After the choice, the answer of this attempt says everything.
-  const currentCooldownText = useKickCooldownText(actionId);
-  const cooldownText = hasChosen ? null : currentCooldownText;
-  const isChoiceLocked = hasChosen || cooldownText !== null;
+  const { cooldownText, isLocked: isChoiceLocked } = useKickChoice(actionId, hasChosen);
   const texts = ACTION_TEXTS[actionId];
 
   useEffect(() => {
@@ -162,9 +159,10 @@ export function PenaltyScene({
           <div className="flex w-full flex-col items-center gap-3">
             <p
               className={cn(
-                "rounded-full bg-black/45 px-4 py-2 text-center text-base font-black text-white",
+                "rounded-3xl bg-black/45 px-4 py-2 text-center text-base font-black text-balance text-white",
                 cooldownText === null && "[@media(max-height:480px)]:hidden",
               )}
+              role="status"
             >
               {cooldownText ?? "Escolha o canto"}
             </p>
