@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, sql } from "drizzle-orm";
 import { competitions, matches, type Match } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { ROUND_TIME_ZONE } from "@/utils";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -25,6 +26,11 @@ export type MatchCompetitionContext = {
 export type InProgressLeagueRound = {
   competitionId: string;
   leagueRound: number;
+};
+
+export type InProgressCupRound = {
+  competitionId: string;
+  cupRoundId: string;
 };
 
 export type RoundSeasonContext = {
@@ -103,6 +109,27 @@ export async function listFinishedRoundDates({
     .orderBy(asc(matches.date));
 
   return rows.map((row) => row.roundDate);
+}
+
+interface CountFinishedRoundDaysSinceProps {
+  db: Transaction | DbClient;
+  sinceDate: Date;
+}
+
+// Counts the distinct days whose round started after sinceDate and is already finished.
+// Days without rounds (season pauses, off-season) have no matches, so they never count.
+export async function countFinishedRoundDaysSince({
+  db,
+  sinceDate,
+}: CountFinishedRoundDaysSinceProps): Promise<number> {
+  const rows = await db
+    .select({
+      count: sql<number>`count(distinct (${matches.date} at time zone ${ROUND_TIME_ZONE})::date)::int`,
+    })
+    .from(matches)
+    .where(and(eq(matches.status, "finished"), gt(matches.date, sinceDate)));
+
+  return rows[0]?.count ?? 0;
 }
 
 interface LockMatchesByDateProps {
@@ -297,24 +324,31 @@ export async function getInProgressLeagueRound({
   return leagueRoundRows[0] ?? null;
 }
 
-interface GetInProgressCupRoundIdProps {
+interface GetInProgressCupRoundProps {
   db: Transaction | DbClient;
 }
 
-export async function getInProgressCupRoundId({
+export async function getInProgressCupRound({
   db,
-}: GetInProgressCupRoundIdProps): Promise<string | null> {
+}: GetInProgressCupRoundProps): Promise<InProgressCupRound | null> {
   const cupRoundRows = await db
     .select({
+      competitionId: matches.competitionId,
       cupRoundId: matches.cupRoundId,
     })
     .from(matches)
     .where(
-      and(eq(matches.status, "in_progress"), eq(matches.type, "cup"), isNotNull(matches.cupRoundId))
+      and(
+        eq(matches.status, "in_progress"),
+        eq(matches.type, "cup"),
+        isNotNull(matches.competitionId),
+        isNotNull(matches.cupRoundId)
+      )
     )
-    .groupBy(matches.cupRoundId);
+    .groupBy(matches.competitionId, matches.cupRoundId)
+    .limit(1);
 
-  return cupRoundRows[0]?.cupRoundId ?? null;
+  return cupRoundRows[0] ?? null;
 }
 
 interface GetInProgressSeasonIdProps {

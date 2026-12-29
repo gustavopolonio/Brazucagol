@@ -5,6 +5,7 @@ import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepo
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildRoundLeaderboardKey } from "@/redis/keys/leaderboard";
+import { evaluateRankAchievements } from "@/services/achievements";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type RoundLeaderboardReward = {
@@ -61,7 +62,7 @@ const ROUND_LEADERBOARD_REWARDS: Record<number, RoundLeaderboardReward> = {
   },
 };
 
-const ROUND_LEADERBOARD_REWARD_REASON = "round_leaderboard_reward";
+export const ROUND_LEADERBOARD_REWARD_REASON = "round_leaderboard_reward";
 const MAX_REWARDED_ROUND_PLACEMENT = 10;
 
 function buildLeaderboardEntriesFromZset(
@@ -128,10 +129,9 @@ function resolveRoundLeaderboardWinners(
 }
 
 export interface ProcessRoundLeaderboardRewardsParams {
+  // Includes the competition id, so it identifies the round across all seasons and is also the
+  // reward payout period key.
   roundId: string;
-  // Identifies the round across all seasons. Not the same as roundId for cups: cup rounds are
-  // shared by every cup competition, so a cup round id alone would block future cups.
-  periodKey: string;
 }
 
 export interface ProcessRoundLeaderboardRewardsResult {
@@ -141,7 +141,6 @@ export interface ProcessRoundLeaderboardRewardsResult {
 
 export async function processRoundLeaderboardRewards({
   roundId,
-  periodKey,
 }: ProcessRoundLeaderboardRewardsParams): Promise<ProcessRoundLeaderboardRewardsResult> {
   const leaderboardKey = buildRoundLeaderboardKey(roundId);
   const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, -1, "WITHSCORES");
@@ -159,11 +158,11 @@ export async function processRoundLeaderboardRewards({
     const isPayoutCreated = await tryCreateRewardPayout({
       db: transaction,
       type: "round",
-      periodKey,
+      periodKey: roundId,
     });
 
     if (!isPayoutCreated) {
-      console.log(`[leaderboard_reward] already paid periodKey=${periodKey}`);
+      console.log(`[leaderboard_reward] already paid roundId=${roundId}`);
       return [];
     }
 
@@ -203,7 +202,7 @@ export async function processRoundLeaderboardRewards({
       // The player was deleted. The others keep their placement and are still paid.
       if (!updatedPlayerCoins) {
         console.warn(
-          `[leaderboard_reward] skipped deleted player periodKey=${periodKey} playerId=${winner.playerId} placement=${winner.placement}`
+          `[leaderboard_reward] skipped deleted player roundId=${roundId} playerId=${winner.playerId} placement=${winner.placement}`
         );
         continue;
       }
@@ -260,6 +259,8 @@ export async function processRoundLeaderboardRewards({
       },
     ])
   );
+
+  await evaluateRankAchievements({ ruleType: "round_rank", rankedPlayers: rewardedPlayers });
 
   console.log(
     `[leaderboard_reward] processed roundId=${roundId} rewardedPlayersCount=${rewardedPlayers.length}`

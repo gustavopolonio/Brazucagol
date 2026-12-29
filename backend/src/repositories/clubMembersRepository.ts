@@ -6,6 +6,10 @@ import { removePlayerFromClubCupSquads } from "@/repositories/cupSquadRepository
 export type PlayerClubMembershipRow = Pick<ClubMember, "clubId">;
 export type ClubMemberRoleRow = Pick<ClubMember, "clubId" | "playerId" | "role" | "leftAt">;
 export type ActivePresidentRow = Pick<ClubMember, "clubId" | "playerId">;
+export type ActivePresidentTenureRow = ActivePresidentRow & {
+  appointedAt: Date;
+  playerCreatedAt: Date;
+};
 export type ClubRoleValue = ClubMember["role"];
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
@@ -162,14 +166,26 @@ interface ListActivePresidentsProps {
 
 export async function listActivePresidents({
   db,
-}: ListActivePresidentsProps): Promise<ActivePresidentRow[]> {
-  return db
+}: ListActivePresidentsProps): Promise<ActivePresidentTenureRow[]> {
+  const activePresidents = await db
     .select({
       clubId: clubMembers.clubId,
       playerId: clubMembers.playerId,
+      presidentAppointedAt: clubMembers.presidentAppointedAt,
+      joinedAt: clubMembers.joinedAt,
+      playerCreatedAt: players.createdAt,
     })
     .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
     .where(and(eq(clubMembers.role, "president"), isNull(clubMembers.leftAt)));
+
+  return activePresidents.map((activePresident) => ({
+    clubId: activePresident.clubId,
+    playerId: activePresident.playerId,
+    // Presidents appointed before this column existed: they cannot have been appointed before joining.
+    appointedAt: activePresident.presidentAppointedAt ?? activePresident.joinedAt,
+    playerCreatedAt: activePresident.playerCreatedAt,
+  }));
 }
 
 interface ListActiveClubMembersByRolesProps {
@@ -241,7 +257,7 @@ export async function assignClubMemberRole({
 }: AssignClubMemberRoleProps): Promise<ClubMemberRoleRow | null> {
   const rows = await db
     .update(clubMembers)
-    .set({ role })
+    .set(role === "president" ? { role, presidentAppointedAt: new Date() } : { role })
     .where(
       and(
         eq(clubMembers.playerId, playerId),
