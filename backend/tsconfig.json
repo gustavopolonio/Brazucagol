@@ -32,6 +32,11 @@
     "isolatedModules": true
   },
 
+  // Emit full paths with extensions in dist, required by Node.js ESM (used by tsc-alias only)
+  "tsc-alias": {
+    "resolveFullPaths": true
+  },
+
   "include": ["src/**/*.ts", "src/**/*.d.ts", "@types/**/*.d.ts"],
   "exclude": ["dist"]
 }
