@@ -396,6 +396,7 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
 
         if (
           error.message === "Target player does not belong to this club." ||
+          error.message === "Target player already has a scheduled transfer." ||
           error.message === "Cannot assign or replace the president role." ||
           error.message === "Target player already has this role." ||
           error.message === "Role limit reached for vice_president." ||
@@ -523,6 +524,7 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
 
         if (
           error.message === "Player does not belong to this club." ||
+          error.message === "Player already has a scheduled transfer." ||
           error.message === "Player needs an active VIP to claim presidency." ||
           error.message === "Club already has a president." ||
           error.message ===

@@ -52,6 +52,11 @@ export async function claimPresidency(
       throw new Error("Player does not belong to this club.");
     }
 
+    // A player who is leaving cannot hold a role in the old club while waiting for the round to end.
+    if (clubMembership.nextClubId) {
+      throw new Error("Player already has a scheduled transfer.");
+    }
+
     const player = await getPlayerById({ db: transaction, playerId });
     if (!player) {
       throw new Error("Player not found.");

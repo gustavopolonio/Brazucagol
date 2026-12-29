@@ -19,6 +19,7 @@ import {
   checkRoundSeasonRecordForRoundId,
   listCompletedHourKeys,
 } from "@/services/leaderboardService";
+import { applyScheduledClubTransfers } from "@/services/clubMembershipTransfer";
 import { notifyClubLeadersOfPrizes, type PaidClubPrize } from "@/services/clubPrizesService";
 import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
@@ -256,6 +257,9 @@ export async function runMatchLifecycleWorkerOnce() {
     await notifyClubLeadersOfPrizes(finishedRound.paidBonuses);
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
+
+  // Between rounds: players transferred mid-round join the new club before the next round starts.
+  await applyScheduledClubTransfers();
 
   await startDueRound();
   await retryRoundLeaderboardRewards();

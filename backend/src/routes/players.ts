@@ -427,8 +427,10 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           error.message === "Player already belongs to destination club." ||
           error.message === "Player does not have enough transfer pass items." ||
           error.message === "Unable to consume transfer pass item." ||
+          error.message === "Player already has a scheduled transfer." ||
           error.message === "Unable to leave current club." ||
-          error.message === "Unable to resolve competing transfer proposal as denied."
+          error.message === "Unable to schedule club transfer." ||
+          error.message === "Transfer proposal is already resolved."
         ) {
           return reply.status(400).send({ error: error.message });
         }
