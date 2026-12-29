@@ -5,6 +5,7 @@ import { env } from "@/env";
 import { schema } from "@/db/schema";
 
 export const auth = betterAuth({
+  baseURL: env.BETTER_AUTH_URL,
   user: {
     additionalFields: {
       hasPlayer: {

@@ -6,6 +6,7 @@ import {
   handleSocketConnected,
   handleSocketDisconnected,
 } from "@/sockets/handlers/connection";
+import { allowSocketRequest } from "@/sockets/allowSocketRequest";
 import { registerGameplayHandlers } from "@/sockets/handlers/gameplay";
 import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
@@ -15,6 +16,7 @@ import { startNewsPublishedSubscriber } from "@/sockets/newsPublishedSubscriber"
 
 export function startSocketServer(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
+    allowRequest: allowSocketRequest,
     cors: {
       origin: env.CLIENT_URL,
       methods: ["GET", "POST"],

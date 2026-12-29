@@ -30,6 +30,10 @@ export function emitToAuthenticatedPlayers(event: string, payload: unknown) {
   }
 }
 
+export function disconnectPlayerSockets(playerId: string) {
+  getSocketServer().in(`player:${playerId}`).disconnectSockets(true);
+}
+
 export function emitToAll(event: string, payload: unknown) {
   try {
     const io = getSocketServer();
