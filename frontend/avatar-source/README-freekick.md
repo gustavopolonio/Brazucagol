@@ -50,7 +50,7 @@ In `userData` of `freekick_places`, for a right-footed kicker:
 | `portraitCamera` | (-0.2, 5.2, 22) | (-0.05, 0, 3.2) | 33 |
 | `landscapeCamera` | (1.4, 5.4, 24) | (0, 0, 3) | 25 |
 
-They are presets for the rule of `getPenaltyFraming`, which stays the same. The penalty presets are hard-coded inside `frontend/components/penalty/penaltyFraming.ts`, so the frontend has to make that function take the preset table (or copy the rule) to use these. The rule: mix them by `aspect` (0.6 to 1.5), change the sign of every `x` for a left-footed kicker, and open the view when the goal does not fit in the width. They are higher and farther away than the ones of the penalty, with a longer lens, so the goalkeeper is seen over the wall and the goal does not get tiny behind it. `near: 0.5` and `far: 60` of `PenaltyCanvas` are still right.
+They are presets for the rule of `getPenaltyFraming` (`frontend/components/penalty/penaltyFraming.ts`), which takes the preset table and uses the one of the penalty when it gets none. The rule: mix them by `aspect` (0.6 to 1.5), change the sign of every `x` for a left-footed kicker, and open the view when the goal does not fit in the width. They are higher and farther away than the ones of the penalty, with a longer lens, so the goalkeeper is seen over the wall and the goal does not get tiny behind it. `near: 0.5` and `far: 60` of `PenaltyCanvas` are still right.
 
 The table "Cameras" of the results says where everything is on five screens. The lowest fifth of the screen only has grass: the buttons fit there.
 
