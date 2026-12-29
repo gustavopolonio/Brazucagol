@@ -66,7 +66,7 @@ function isSquadPlayer(value: unknown): value is ClubCupSquad["players"][number]
   return typeof player?.id === "string" && typeof player.name === "string";
 }
 
-function getClubPath(clubId: string): `/${string}` {
+export function getClubPath(clubId: string): `/${string}` {
   return `/clubs/${encodeURIComponent(clubId)}`;
 }
 

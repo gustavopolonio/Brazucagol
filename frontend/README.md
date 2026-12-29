@@ -115,6 +115,21 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - `/clubes/[clubId]` shows the coins and the number of VIPs only to the members of the club, and the items only to the
   president, the vice-president and the directors, because the API answers only to them. The coins come with
   `GET /clubs/:id`, so `GET /clubs/:id/coins` is not used.
+- "Gestão" in `/clubes/[clubId]` is for the members of the club. The tabs inside it follow the role: every member can
+  claim the presidency, leave its role and see the movements; the directors also give and buy items, but not VIPs; the
+  president and the vice-president also give roles, choose the squad and see the proposals sent. The roles, their limits
+  and the days without a penalty that end a presidency are copies of `backend/src/services/clubRole.ts` and
+  `presidentActivity.ts`: change `components/clubs/management/management-view.ts` and `lib/club-management-messages.ts`
+  with them.
+- "Comprar para o clube" sells only what `GET /store/items` has with a price in coins, which today is the transfer pass.
+  The VIPs only have a price in real money (#34), and the API has no purchase in real money for a club.
+- "Movimentações" shows the items that the club gave (`/item-transfers`) and bought (`/purchases`). No endpoint has what
+  the club receives (prizes) or who gave or bought each item. Both endpoints have no pages: the page gets everything and
+  shows 20 at a time.
+- The API does not say if a player can claim the presidency. The screen shows the conditions, and knows only the VIP, the
+  scheduled transfer and the current president: the server refuses who passed too many days without a penalty.
+- The screen locks the squad when the bracket of the cup has a match of the club in progress. It does not change by
+  itself when the match starts or ends, but the server refuses a late change.
 - The leaderboards of the home and the crest of the header do not open the page of the club. The members of a club
   have no link, because only the own profile exists.
 - No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in

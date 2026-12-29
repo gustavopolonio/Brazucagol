@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   getMockClub,
@@ -26,6 +26,7 @@ import { useServerList } from "@/components/session/useServerList";
 import { clubsApi, type ClubCupSquad, type ClubDetails, type ClubItem } from "@/lib/clubs-api";
 import { competitionsApi } from "@/lib/competitions-api";
 import { gameDataApi } from "@/lib/game-data-api";
+import { keepLastData } from "@/lib/keep-last-data";
 import type { ServerData, ServerList } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 
@@ -37,6 +38,8 @@ type LoadedList<Item> = {
 type LoadedClub = {
   /** `null` when the club does not exist. */
   content: ServerData<ClubSummary | null>;
+  /** Loads it again and keeps the current one on the screen, after a failure too. */
+  refresh: () => Promise<void>;
   reload: () => void;
 };
 
@@ -45,21 +48,31 @@ function toMockList<Item>(items: Item[]): LoadedList<Item> {
 }
 
 function useServerClub(clubId: string): LoadedClub {
-  const loadClub = useCallback(
-    async (signal: AbortSignal): Promise<ClubSummary | null> => {
-      const club: ClubDetails | null = await clubsApi.getClub(clubId, signal);
+  const loadClub = useMemo(
+    () =>
+      keepLastData(async (signal): Promise<ClubSummary | null> => {
+        const club: ClubDetails | null = await clubsApi.getClub(clubId, signal);
 
-      return club && toClubSummary(club);
-    },
+        return club && toClubSummary(club);
+      }),
     [clubId],
   );
+  const { content, refresh, reload } = useServerData(loadClub, "Não foi possível carregar o clube.");
 
-  return useServerData(loadClub, "Não foi possível carregar o clube.");
+  return {
+    content: content.status === "ready" ? { data: content.data.data, status: "ready" } : content,
+    refresh,
+    reload,
+  };
 }
 
 export const useClub: (clubId: string) => LoadedClub = SERVER_URL
   ? useServerClub
-  : (clubId) => ({ content: { data: getMockClub(clubId), status: "ready" }, reload: () => {} });
+  : (clubId) => ({
+    content: { data: getMockClub(clubId), status: "ready" },
+    refresh: async () => {},
+    reload: () => {},
+  });
 
 /** One item: the role of the logged in player in this club, or `null` when it is not a member. */
 export const useViewerClubRole: (clubId: string) => LoadedList<string | null> = SERVER_URL

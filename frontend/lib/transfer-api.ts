@@ -87,7 +87,7 @@ function isListedClub(value: unknown): value is ListedClub {
   return isClub(value) && (region === null || typeof region === "string");
 }
 
-function isClubRole(value: unknown): value is ClubRole {
+export function isClubRole(value: unknown): value is ClubRole {
   return CLUB_ROLES.some((clubRole) => clubRole === value);
 }
 
