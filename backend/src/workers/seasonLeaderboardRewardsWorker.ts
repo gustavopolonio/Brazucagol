@@ -5,7 +5,7 @@ import {
   buildSeasonLeaderboardRewardProcessedKey,
   buildSeasonRecordRewardProcessedKey,
 } from "@/redis/keys/leaderboard";
-import { listEndedSeasons } from "@/repositories/seasonRepository";
+import { listEndedSeasonsWithAllMatchesFinished } from "@/repositories/seasonRepository";
 import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { processSeasonLeaderboardRewards } from "@/services/seasonLeaderboardRewardsService";
 import { processSeasonRecordRewards } from "@/services/seasonRecordRewardsService";
@@ -16,7 +16,7 @@ const SEASON_RECORD_TYPES: SeasonRecordType[] = ["hour_goals", "round_goals"];
 export async function runSeasonLeaderboardRewardsWorkerOnce(
   currentDate: Date = new Date()
 ): Promise<void> {
-  const endedSeasons = await listEndedSeasons({
+  const endedSeasons = await listEndedSeasonsWithAllMatchesFinished({
     db,
     now: currentDate,
   });
@@ -26,6 +26,7 @@ export async function runSeasonLeaderboardRewardsWorkerOnce(
       processedKey: buildSeasonLeaderboardRewardProcessedKey(endedSeason.id),
       processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
       processRewards: () => processSeasonLeaderboardRewards(endedSeason.id),
+      isBatchPaid: (result) => result.isPaid,
     });
 
     for (const seasonRecordType of SEASON_RECORD_TYPES) {
@@ -37,6 +38,7 @@ export async function runSeasonLeaderboardRewardsWorkerOnce(
             seasonId: endedSeason.id,
             type: seasonRecordType,
           }),
+        isBatchPaid: (result) => result.isPaid,
       });
     }
   }

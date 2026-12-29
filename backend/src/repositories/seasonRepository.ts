@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, lte, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, lte, lt, ne, notExists, or, sql } from "drizzle-orm";
 import {
   competitions,
   cupRounds,
@@ -36,18 +36,31 @@ export async function getSeasonById({
   return rows[0] ?? null;
 }
 
-interface ListEndedSeasonsProps {
+interface ListEndedSeasonsWithAllMatchesFinishedProps {
   db: Transaction | DbClient;
   now: Date;
 }
 
-export async function listEndedSeasons({ db, now }: ListEndedSeasonsProps): Promise<SeasonIdRow[]> {
+// The last round finishes at the same moment the season ends, so endsAt alone is not enough: the
+// round may still be in progress. A season without matches is returned.
+export async function listEndedSeasonsWithAllMatchesFinished({
+  db,
+  now,
+}: ListEndedSeasonsWithAllMatchesFinishedProps): Promise<SeasonIdRow[]> {
+  const unfinishedSeasonMatches = db
+    .select({ id: matches.id })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(and(eq(competitions.seasonId, seasons.id), ne(matches.status, "finished")));
+
   return db
     .select({
       id: seasons.id,
     })
     .from(seasons)
-    .where(and(isNotNull(seasons.endsAt), lte(seasons.endsAt, now)))
+    .where(
+      and(isNotNull(seasons.endsAt), lte(seasons.endsAt, now), notExists(unfinishedSeasonMatches))
+    )
     .orderBy(asc(seasons.endsAt));
 }
 

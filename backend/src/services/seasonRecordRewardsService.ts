@@ -41,6 +41,8 @@ export interface ProcessSeasonRecordRewardsResult {
   seasonId: string;
   type: SeasonRecordType;
   rewardedPlayersCount: number;
+  // False when there was nobody to reward, so no reward_payouts row exists.
+  isPaid: boolean;
 }
 
 export async function processSeasonRecordRewards({
@@ -58,6 +60,7 @@ export async function processSeasonRecordRewards({
       seasonId,
       type,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
@@ -71,6 +74,7 @@ export async function processSeasonRecordRewards({
       seasonId,
       type,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
@@ -163,5 +167,6 @@ export async function processSeasonRecordRewards({
     seasonId,
     type,
     rewardedPlayersCount: rewardedPlayers.length,
+    isPaid: true,
   };
 }
