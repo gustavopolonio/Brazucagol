@@ -48,6 +48,9 @@ export type GoalActionResult =
     }
   | {
       status: "match_not_in_progress";
+    }
+  | {
+      status: "offline";
     };
 
 interface AttemptGoalActionProps {
@@ -114,7 +117,7 @@ export async function attemptGoalAction({
 
     if (isOffline) {
       await clearGameplayPresence(playerId);
-      return;
+      return { status: "offline" };
     }
 
     const goalAttemptResult: GoalActionResult = await db.transaction(async (transaction) => {
