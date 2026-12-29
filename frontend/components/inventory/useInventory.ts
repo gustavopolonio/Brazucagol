@@ -13,6 +13,7 @@ import {
 } from "@/components/inventory/inventory-view";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { inventoryApi } from "@/lib/inventory-api";
+import { getPlayerProfileClient } from "@/lib/player-profile";
 import { SERVER_URL } from "@/lib/server-url";
 
 type InventoryContent =
@@ -86,6 +87,8 @@ function useServerInventory(): Inventory {
     setFeedback(await inventoryApi.consumeVip(itemId, quantity).then(getVipUsedFeedback, getVipUseErrorFeedback));
     // After an error too: the VIP may have been used, or the items on the screen may be old.
     await loadItems();
+    // "Minha conta" shows when the VIP ends.
+    getPlayerProfileClient()?.refresh();
 
     isUsingItemRef.current = false;
     setItemIdInUse(null);

@@ -30,7 +30,7 @@ type AllTimeRankingResponse = {
 };
 
 /** What was read from the API. Nothing is known about its fields until they are checked. */
-type Unverified<Value> = { [Key in keyof Value]?: unknown } | null | undefined;
+export type Unverified<Value> = { [Key in keyof Value]?: unknown } | null | undefined;
 
 function isLevel(value: unknown): value is Level {
   const level = value as Unverified<Level>;
