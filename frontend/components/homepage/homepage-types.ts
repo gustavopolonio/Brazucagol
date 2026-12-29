@@ -10,7 +10,10 @@ export type {
 export type RankingEntry = {
   position: number;
   playerName: string;
-  clubShortName: string;
+  /** Only in the mock data: the server does not have it. */
+  clubShortName?: string;
+  /** Missing when the player has no club, or when it is not known. */
+  clubName?: string;
   clubImageUrl?: string;
   score: number;
 };

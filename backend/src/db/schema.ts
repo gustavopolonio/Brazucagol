@@ -27,6 +27,12 @@ export const clubRoleEnum = pgEnum("club_role", [
 export const competitionTypeEnum = pgEnum("competition_type", ["league", "cup"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const seasonRecordTypeEnum = pgEnum("season_record_type", ["hour_goals", "round_goals"]);
+export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
+  "hour",
+  "round",
+  "season_leaderboard",
+  "season_record",
+]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
 export const itemPricingTypeEnum = pgEnum("item_pricing_type", [
   "coins_only",
@@ -235,6 +241,22 @@ export const seasonRecordHolders = pgTable(
       table.playerId
     ),
   ]
+);
+
+// One row per paid reward batch, inserted in the same transaction as the coins/VIP grants.
+export const rewardPayouts = pgTable(
+  "reward_payouts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    type: rewardPayoutTypeEnum("type").notNull(),
+    // hour -> hour key
+    // round -> competition id + league round (or cup round id)
+    // season_leaderboard -> season id
+    // season_record -> season id + record type
+    periodKey: varchar("period_key", { length: 255 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("reward_payouts_type_period_unique").on(table.type, table.periodKey)]
 );
 
 export const competitions = pgTable("competitions", {
@@ -776,6 +798,7 @@ export type NewSeasonPause = typeof seasonPauses.$inferInsert;
 export type SeasonRecord = typeof seasonRecords.$inferSelect;
 export type NewSeasonRecord = typeof seasonRecords.$inferInsert;
 export type SeasonRecordType = (typeof seasonRecordTypeEnum.enumValues)[number];
+export type RewardPayoutType = (typeof rewardPayoutTypeEnum.enumValues)[number];
 export type ItemType = (typeof itemTypeEnum.enumValues)[number];
 export type ItemPricingType = (typeof itemPricingTypeEnum.enumValues)[number];
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
