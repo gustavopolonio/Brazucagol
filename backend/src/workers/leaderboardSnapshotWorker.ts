@@ -101,11 +101,16 @@ export async function runLeaderboardSnapshotWorkerOnce() {
   await refreshActiveRoundSnapshots();
 
   if (previousHourKey !== currentHourKey) {
-    await processRewardBatchIfPending({
-      processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
-      processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
-      processRewards: () => processHourLeaderboardRewards(previousHourKey),
-    });
+    // A failing payout must not block the season steps below: it is retried on the next tick.
+    try {
+      await processRewardBatchIfPending({
+        processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
+        processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
+        processRewards: () => processHourLeaderboardRewards(previousHourKey),
+      });
+    } catch {
+      console.error(`Hour leaderboard rewards failed hourKey=${previousHourKey}`);
+    }
   }
 
   const seasonId = await getInProgressSeasonId({ db });

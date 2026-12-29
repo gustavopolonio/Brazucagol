@@ -16,6 +16,25 @@ import { processSeasonRecordRewards } from "@/services/seasonRecordRewardsServic
 const SEASON_REWARD_PROCESSED_TTL_SECONDS = 365 * 24 * 60 * 60; // 1 year
 const SEASON_RECORD_TYPES: SeasonRecordType[] = ["hour_goals", "round_goals"];
 
+async function processSeasonRewardsIfPending(seasonId: string): Promise<void> {
+  await processRewardBatchIfPending({
+    processedKey: buildSeasonLeaderboardRewardProcessedKey(seasonId),
+    processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
+    processRewards: () => processSeasonLeaderboardRewards(seasonId),
+    isBatchPaid: (result) => result.isPaid,
+  });
+
+  for (const seasonRecordType of SEASON_RECORD_TYPES) {
+    await processRewardBatchIfPending({
+      processedKey: buildSeasonRecordRewardProcessedKey(seasonId, seasonRecordType),
+      processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
+      processRewards: () => processSeasonRecordRewards({ seasonId, type: seasonRecordType }),
+      isBatchPaid: (result) => result.isPaid,
+    });
+  }
+}
+
+// One failing season must not block the others: it is retried on the next tick.
 export async function runSeasonLeaderboardRewardsWorkerOnce(
   currentDate: Date = new Date()
 ): Promise<void> {
@@ -25,24 +44,10 @@ export async function runSeasonLeaderboardRewardsWorkerOnce(
   });
 
   for (const endedSeason of endedSeasons) {
-    await processRewardBatchIfPending({
-      processedKey: buildSeasonLeaderboardRewardProcessedKey(endedSeason.id),
-      processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
-      processRewards: () => processSeasonLeaderboardRewards(endedSeason.id),
-      isBatchPaid: (result) => result.isPaid,
-    });
-
-    for (const seasonRecordType of SEASON_RECORD_TYPES) {
-      await processRewardBatchIfPending({
-        processedKey: buildSeasonRecordRewardProcessedKey(endedSeason.id, seasonRecordType),
-        processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
-        processRewards: () =>
-          processSeasonRecordRewards({
-            seasonId: endedSeason.id,
-            type: seasonRecordType,
-          }),
-        isBatchPaid: (result) => result.isPaid,
-      });
+    try {
+      await processSeasonRewardsIfPending(endedSeason.id);
+    } catch {
+      console.error(`Season leaderboard rewards failed seasonId=${endedSeason.id}`);
     }
   }
 }
