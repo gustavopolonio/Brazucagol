@@ -27,3 +27,12 @@ test("the last known session is kept while it is loaded again and when that fail
   assert.equal(unavailable.status, "unavailable");
   assert.equal(resolvePlayerSession(unavailable, pending).status, "loading");
 });
+
+test("an answer that is not a session is a failure, and does not log anybody out", () => {
+  for (const data of ["<html>", {}, { user: null }, { user: {} }, { user: { hasPlayer: true, id: 1 } }]) {
+    const unreadable = { ...NOTHING_LOADED, data };
+
+    assert.equal(resolvePlayerSession(LOADING_PLAYER_SESSION, unreadable).status, "unavailable");
+    assert.equal(resolvePlayerSession(READY_SESSION, unreadable), READY_SESSION);
+  }
+});
