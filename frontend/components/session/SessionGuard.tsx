@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { CreatePlayerScreen } from "@/components/create-player/CreatePlayerScreen";
 import { LoginPrompt } from "@/components/session/LoginPrompt";
+import { LogoutButton } from "@/components/session/LogoutButton";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { SessionPanel } from "@/components/session/SessionPanel";
 import { Button } from "@/components/ui/Button";
