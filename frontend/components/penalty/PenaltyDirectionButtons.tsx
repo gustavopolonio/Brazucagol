@@ -8,12 +8,13 @@ import type { KickType } from "./penaltyKickTypes";
 const DIRECTION_ICONS: Record<KickType["direction"], LucideIcon> = { left: ArrowUpLeft, center: ArrowUp, right: ArrowUpRight };
 
 type PenaltyDirectionButtonsProps = {
+  isDisabled: boolean;
   kickTypes: readonly KickType[];
   selectedKickTypeId: string | null;
   onChoose: (kickTypeId: string) => void;
 };
 
-export function PenaltyDirectionButtons({ kickTypes, selectedKickTypeId, onChoose }: Readonly<PenaltyDirectionButtonsProps>) {
+export function PenaltyDirectionButtons({ isDisabled, kickTypes, selectedKickTypeId, onChoose }: Readonly<PenaltyDirectionButtonsProps>) {
   return (
     <div className="pointer-events-auto grid w-full max-w-xl grid-cols-3 gap-3">
       {kickTypes.map((kickType) => {
@@ -28,7 +29,7 @@ export function PenaltyDirectionButtons({ kickTypes, selectedKickTypeId, onChoos
               "[@media(max-height:480px)]:min-h-12 [@media(max-height:480px)]:flex-row",
               isSelected && "border-white disabled:opacity-100",
             )}
-            disabled={selectedKickTypeId !== null}
+            disabled={isDisabled}
             key={kickType.id}
             onClick={() => onChoose(kickType.id)}
             radius="xl"

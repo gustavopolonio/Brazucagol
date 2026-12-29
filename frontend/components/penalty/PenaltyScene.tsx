@@ -12,10 +12,11 @@ import { keepFocusInside } from "@/lib/keep-focus-inside";
 import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 import { DEFAULT_GOALKEEPER_KIT, DEFAULT_WALL_KIT, type GoalkeeperKit, type WallKit } from "./goalkeeperKit";
-import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
+import { KickChoicePanel } from "./KickChoicePanel";
 import { KICK_ACTIONS, type KickActionId } from "./penaltyKickTypes";
 import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
+import { useKickChoice } from "./useKickChoice";
 import { usePenaltyResult } from "./usePenaltyResult";
 import { usePenaltySequence } from "./usePenaltySequence";
 
@@ -70,6 +71,7 @@ export function PenaltyScene({
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome, failureText } = sequence;
   const hasChosen = kickTypeId !== null;
+  const { cooldownText, isLocked: isChoiceLocked } = useKickChoice(actionId, hasChosen);
   const texts = ACTION_TEXTS[actionId];
 
   useEffect(() => {
@@ -83,10 +85,10 @@ export function PenaltyScene({
     };
   }, []);
 
-  // The chosen button is disabled and would lose the focus.
+  // A disabled button would lose the focus.
   useEffect(() => {
-    if (hasChosen) dialogRef.current?.focus();
-  }, [hasChosen]);
+    if (isChoiceLocked && !dialogRef.current?.querySelector("button:enabled:focus")) dialogRef.current?.focus();
+  }, [isChoiceLocked]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -144,10 +146,13 @@ export function PenaltyScene({
         ) : null}
 
         {phase === "choosing" ? (
-          <div className="flex w-full flex-col items-center gap-3">
-            <p className="rounded-full bg-black/45 px-4 py-2 text-base font-black text-white [@media(max-height:480px)]:hidden">Escolha o canto</p>
-            <PenaltyDirectionButtons kickTypes={KICK_ACTIONS[actionId].kickTypes} onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
-          </div>
+          <KickChoicePanel
+            cooldownText={cooldownText}
+            isLocked={isChoiceLocked}
+            kickTypes={KICK_ACTIONS[actionId].kickTypes}
+            onChoose={chooseKick}
+            selectedKickTypeId={kickTypeId}
+          />
         ) : null}
       </div>
 
