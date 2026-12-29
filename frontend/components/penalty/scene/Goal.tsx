@@ -6,8 +6,7 @@ import * as THREE from "three";
 
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
-import { getBallState, getNetHit } from "../ballMotion";
-import type { FieldPoint } from "../penaltyField";
+import { getBallState, getNetHit, type BallStage } from "../ballMotion";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { usePenaltyPart } from "./penaltyModel";
@@ -21,11 +20,11 @@ function moveNet({ morphTargetDictionary, morphTargetInfluences }: THREE.Mesh, h
 
 type GoalProps = {
   sequenceRef: RefObject<PenaltySequence>;
-  ballSpot: FieldPoint;
+  stage: BallStage;
   quality: Avatar3dQuality;
 };
 
-export function Goal({ sequenceRef, ballSpot, quality }: Readonly<GoalProps>) {
+export function Goal({ sequenceRef, stage, quality }: Readonly<GoalProps>) {
   const goal = usePenaltyPart("goal", quality);
   const netRef = useRef<THREE.Mesh | null>(null);
 
@@ -35,7 +34,7 @@ export function Goal({ sequenceRef, ballSpot, quality }: Readonly<GoalProps>) {
   }, [goal]);
 
   useFrame(() => {
-    if (netRef.current) moveNet(netRef.current, getNetHit(getBallState(sequenceRef.current, ballSpot)));
+    if (netRef.current) moveNet(netRef.current, getNetHit(getBallState(sequenceRef.current, stage)));
   });
 
   return <primitive object={goal} />;

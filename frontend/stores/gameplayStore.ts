@@ -55,5 +55,8 @@ export const INITIAL_GAMEPLAY_STATE: GameplayState = {
   usedActionTypes: [],
 };
 
-/** Only the gameplay client writes here, always with values that came from the server. */
+/**
+ * Always values that came from the server. Only the gameplay client writes here, except for the level and the
+ * goals, that the player profile client also writes: they are the last ones that the server sent, in any way.
+ */
 export const useGameplayStore = create<GameplayState>(() => INITIAL_GAMEPLAY_STATE);
