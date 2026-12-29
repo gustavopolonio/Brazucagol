@@ -4,6 +4,8 @@ export type PenaltyOutcome = "goal" | "saved" | "missed";
 
 // "idle" lasts until the scene is loaded, "choosing" until the player chose and the result arrived, and "failed" (there was
 // no scene or no result) until the player closes it.
+// The run-up only starts with the result. Until then the kicker waits with the chosen button lit: an answer without a kick
+// (cooldown, offline...) never stops him in the middle of the run, and a fast one adds almost nothing to the five seconds.
 export type PenaltyPhase = "idle" | "choosing" | "failed" | "kick" | "flight" | "reaction" | "result" | "closing";
 export type TimedPenaltyPhase = Exclude<PenaltyPhase, "idle" | "choosing" | "failed">;
 
@@ -39,6 +41,8 @@ export type PenaltySequence = {
   // Set once: choosing locks the input.
   kickTypeId: string | null;
   outcome: PenaltyOutcome | null;
+  // Why there is no kick, when "failed" has a better text than the neutral one.
+  failureText: string | null;
   // By the id of the kick type.
   kickMoments: Record<string, KickMoments>;
   isFinished: boolean;
@@ -52,7 +56,7 @@ export type PenaltySequenceEvent =
   | { type: "resultReceived"; outcome: PenaltyOutcome }
   | { type: "timePassed"; seconds: number }
   // There is no result: the request failed, or it took too long (see penaltyResultDeadline.ts).
-  | { type: "resultFailed" }
+  | { type: "resultFailed"; failureText?: string | null }
   | { type: "resultTimedOut" }
   // Only before the choice, which commits the kick, or after a failure.
   | { type: "closeRequested" };
@@ -62,6 +66,7 @@ export const INITIAL_PENALTY_SEQUENCE: PenaltySequence = {
   phaseSeconds: 0,
   kickTypeId: null,
   outcome: null,
+  failureText: null,
   kickMoments: {},
   isFinished: false,
 };
@@ -119,6 +124,7 @@ export function advancePenaltySequence(sequence: PenaltySequence, event: Penalty
   case "timePassed":
     return sequence.isFinished ? sequence : passTime(sequence, event.seconds);
   case "resultFailed":
+    return isResultPending(sequence) ? { ...startPhase(sequence, "failed"), failureText: event.failureText ?? null } : sequence;
   case "resultTimedOut":
     return isResultPending(sequence) ? startPhase(sequence, "failed") : sequence;
   case "closeRequested":
