@@ -42,6 +42,9 @@ again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then thi
 ### Known gaps
 
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
+- The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
+  changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
+  has no list of clubs yet (#38).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 

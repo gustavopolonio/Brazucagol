@@ -1,0 +1,114 @@
+"use client";
+
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+
+import { loggedInPlayerInventoryItems, type InventoryItem } from "@/components/inventory/inventory-data";
+import {
+  getInventoryLoadFailure,
+  getVipUsedFeedback,
+  getVipUseErrorFeedback,
+  toInventoryItems,
+  type InventoryFeedback,
+  type InventoryLoadFailure,
+} from "@/components/inventory/inventory-view";
+import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
+import { inventoryApi } from "@/lib/inventory-api";
+import { SERVER_URL } from "@/lib/server-url";
+
+type InventoryContent =
+  | { failure: InventoryLoadFailure; status: "failed" }
+  | { items: InventoryItem[]; status: "ready" }
+  | { status: "loading" };
+
+type Inventory = {
+  consumeVip: (itemId: string, quantity: number) => void;
+  content: InventoryContent;
+  feedback: InventoryFeedback | null;
+  /** Nothing else can be used until the server answered and the items were loaded again. */
+  itemIdInUse: string | null;
+  reload: () => void;
+};
+
+async function fetchContent(signal: AbortSignal): Promise<InventoryContent> {
+  try {
+    return { items: toInventoryItems(await inventoryApi.getPlayerItems(signal)), status: "ready" };
+  } catch (error) {
+    return { failure: getInventoryLoadFailure(error), status: "failed" };
+  }
+}
+
+function useServerInventory(): Inventory {
+  const { reloadSession } = usePlayerSession();
+  const [content, setContent] = useState<InventoryContent>({ status: "loading" });
+  const [feedback, setFeedback] = useState<InventoryFeedback | null>(null);
+  const [itemIdInUse, setItemIdInUse] = useState<string | null>(null);
+  const loadAbortControllerRef = useRef<AbortController | null>(null);
+  // The state changes only in the next render, too late for the second click of a double click.
+  const isUsingItemRef = useRef(false);
+
+  const loadItems = useCallback((): Promise<void> => {
+    loadAbortControllerRef.current?.abort();
+    const abortController = new AbortController();
+    loadAbortControllerRef.current = abortController;
+
+    return fetchContent(abortController.signal).then((loadedContent) => {
+      if (!abortController.signal.aborted) {
+        setContent(loadedContent);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    void loadItems();
+
+    return () => loadAbortControllerRef.current?.abort();
+  }, [loadItems]);
+
+  const isSessionExpired = content.status === "failed" && content.failure.reason === "sessionExpired";
+  // `SessionGuard` asks for the login when the session is loaded again.
+  const handleExpiredSession = useEffectEvent(reloadSession);
+
+  useEffect(() => {
+    if (isSessionExpired) {
+      handleExpiredSession();
+    }
+  }, [isSessionExpired]);
+
+  async function consumeVipAndReload(itemId: string, quantity: number) {
+    if (isUsingItemRef.current) {
+      return;
+    }
+
+    isUsingItemRef.current = true;
+    setItemIdInUse(itemId);
+    setFeedback(null);
+
+    setFeedback(await inventoryApi.consumeVip(itemId, quantity).then(getVipUsedFeedback, getVipUseErrorFeedback));
+    // After an error too: the VIP may have been used, or the items on the screen may be old.
+    await loadItems();
+
+    isUsingItemRef.current = false;
+    setItemIdInUse(null);
+  }
+
+  return {
+    consumeVip: (itemId, quantity) => void consumeVipAndReload(itemId, quantity),
+    content,
+    feedback,
+    itemIdInUse,
+    reload: () => {
+      setContent({ status: "loading" });
+      void loadItems();
+    },
+  };
+}
+
+const MOCK_INVENTORY: Inventory = {
+  consumeVip: () => {},
+  content: { items: loggedInPlayerInventoryItems, status: "ready" },
+  feedback: null,
+  itemIdInUse: null,
+  reload: () => {},
+};
+
+export const useInventory = SERVER_URL ? useServerInventory : () => MOCK_INVENTORY;
