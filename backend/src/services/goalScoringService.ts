@@ -1,7 +1,11 @@
 import { db } from "@/lib/drizzle";
 import { env } from "@/env";
 import { releaseCooldownIfTokenMatches, tryAcquireCooldown } from "@/services/cooldown";
-import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
+import {
+  capCooldownsIfVipWasActivated,
+  clearGameplayPresence,
+  isPlayerOffline,
+} from "@/services/gameplayPresenceStore";
 import { resolveCooldownTtlInSeconds } from "@/utils/gameplay";
 import { getPlayerClubMembership } from "@/repositories/clubMembersRepository";
 import { getLevelForTotalGoals } from "@/repositories/levelsRepository";
@@ -118,6 +122,7 @@ export async function attemptGoalAction({
 }: AttemptGoalActionProps): Promise<GoalActionResult> {
   let cooldownToken: string | null = null;
   let achievementProgress: EvaluateGoalAchievementsParams | null = null;
+  let acquiredCooldownTtlInSeconds: number | null = null;
 
   try {
     if (actionType === "auto") {
@@ -192,6 +197,7 @@ export async function attemptGoalAction({
       }
 
       cooldownToken = cooldownResult.token;
+      acquiredCooldownTtlInSeconds = cooldownTtlInSeconds;
 
       await ensurePlayerRoundStatsExists({
         db: transaction,
@@ -305,6 +311,13 @@ export async function attemptGoalAction({
         effectiveTotalGoals,
       };
     });
+
+    if (acquiredCooldownTtlInSeconds !== null) {
+      await capCooldownsIfVipWasActivated({
+        playerId,
+        appliedCooldownTtlInSeconds: acquiredCooldownTtlInSeconds,
+      });
+    }
 
     if (achievementProgress) {
       await evaluateGoalAchievements(achievementProgress);

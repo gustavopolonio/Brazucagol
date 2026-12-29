@@ -14,7 +14,11 @@ import {
 import { getPlayerById } from "@/repositories/playerRepository";
 import { getLevelForTotalGoals } from "@/repositories/levelsRepository";
 import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
-import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
+import {
+  capCooldownsIfVipWasActivated,
+  clearGameplayPresence,
+  isPlayerOffline,
+} from "@/services/gameplayPresenceStore";
 import { doesGoalCountForClub } from "@/services/cup/squad";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
@@ -125,6 +129,7 @@ async function rescheduleAutoGoalAfterError(
 
 async function processAutoGoalForPlayer(playerId: string, now: number): Promise<void> {
   let timestampAfterScoredGoal: number | null = null;
+  let scoredCooldownTtlInSeconds: number | null = null;
 
   try {
     const isOffline = await isPlayerOffline(playerId, now);
@@ -264,6 +269,7 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
     if (result.status === "scored") {
       await evaluateGoalAchievements(result.achievementProgress);
 
+      scoredCooldownTtlInSeconds = result.cooldownTtlInSeconds;
       timestampAfterScoredGoal = getNextAutoGoalTimestamp(
         currentTime.getTime(),
         result.cooldownTtlInSeconds
@@ -292,6 +298,14 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
       timestampAfterScoredGoal ?? Date.now() + env.AUTO_GOAL_RETRY_DELAY_MS
     );
     throw error;
+  } finally {
+    // Runs after the error reschedule too, which writes the same uncapped timestamp again
+    if (scoredCooldownTtlInSeconds !== null) {
+      await capCooldownsIfVipWasActivated({
+        playerId,
+        appliedCooldownTtlInSeconds: scoredCooldownTtlInSeconds,
+      });
+    }
   }
 }
 
