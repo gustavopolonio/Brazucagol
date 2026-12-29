@@ -1,0 +1,153 @@
+# BrazucaGOL frontend
+
+```sh
+pnpm install
+pnpm dev
+pnpm test   # Node test runner, needs Node 22.18 or newer
+pnpm lint
+```
+
+## Environment
+
+Copy `.env.example` to `.env.local`.
+
+| Variable | Meaning |
+| --- | --- |
+| `NEXT_PUBLIC_SERVER_URL` | Public origin of the API and of the socket, without a path. Read when the app is built. |
+
+**Without `NEXT_PUBLIC_SERVER_URL` the app runs on mock data**: every screen opens without login, and there is
+no session, API request or socket. This is only for working on the screens without a backend. Always set it in
+a real deploy, because without it nobody is asked to log in.
+
+With it, every screen inside `GameLayout` asks for a login, and for a player. The backend must run with this
+app's exact origin in `CLIENT_URL`, and both must be on the same site (the session cookie is `SameSite=Lax`).
+
+## Session, API and socket
+
+- `lib/api-client.ts`: `apiClient.get("/path")` and so on. It sends the session cookie and throws `ApiError`.
+  Do not show `serverMessage` to the user.
+- `lib/game-socket.ts`: `getGameSocketClient()` returns the only socket of the app, or `null` with mock data.
+  Use its `emit`, `on` and `off`; `on` returns the function that removes the listener.
+- `stores/socketConnectionStore.ts`: state of the connection, for the interface.
+- `stores/realtimeStore.ts`: online players count and leaderboards that the server broadcasts. Only
+  `components/session/RealtimeSubscriber.tsx` listens to these events; the screens read the store.
+- `components/session/PlayerSessionProvider.tsx`: connects the socket when the session has a player and
+  disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
+- `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
+  current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
+  attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
+  scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
+  run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
+  that arrives later is shown by the action bar. With mock data the scene draws its own result.
+
+The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
+sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
+
+**This needs a backend that contains PR #59.** Without it, the backend ignores the cookie and rejects every
+socket: the client goes from `connected` to `rejected` in some milliseconds, sends no heartbeat, and tries
+again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then this frontend (#116).
+
+The action bar also needs `GET /matches/current` (PR #90) and `GET /players/me/cooldowns` (PR #123): without
+them its actions stay disabled. Without PR #53 an offline player gets no result, only the message of the timeout.
+Without PR #55 a player that the server took out of play only comes back with a new connection.
+
+### Known gaps
+
+- The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
+  say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
+  result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
+  instead of the kick, and the action bar shows the real result.
+- The total goals and the level are unknown ("–") until the first result or auto goal, because no endpoint of
+  these PRs gives them, and the season, round and hour goals of the header are still mock data (#120).
+- With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
+- `/niveis` and `/ranking` need `GET /levels` and `GET /rankings/all-time`, which are only in PR #90. Without it
+  both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
+- `/niveis` does not show the level and the goals of the player with real data: they come from `GET /players/me`,
+  which is only in PR #91.
+- The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
+  they have an image. The ranking shows the number of the level, because the API does not send its icon there.
+- The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
+  changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
+  has no list of clubs yet (#38).
+- The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
+  `connected` for some milliseconds first.
+- The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
+  players, the home shows a label like "Jogador CF3349" and a generic icon.
+- The season records of the home are hidden, because no event has them.
+- The season leaderboard is sent only while a match is in progress, so the home cannot tell a pause between rounds
+  from no season at all: both show "Disponível durante as rodadas.".
+- The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
+  (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
+  25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
+  `lib/realtime-subscription.ts`.
+
+## Checking against a throwaway backend
+
+To test login and socket without Google and without your database. Never use the project's `.env` or database
+here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep `DOTENV_CONFIG_PATH=/dev/null`.
+
+1. Start an empty Postgres and a Redis on spare ports:
+
+   ```sh
+   docker run --rm -d --name throwaway-postgres -p 127.0.0.1:55416:5432 \
+     -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=throwaway_brazucagol postgres:17
+   docker run --rm -d --name throwaway-redis -p 127.0.0.1:56416:6379 redis:8
+   ```
+
+2. Until #59 is merged, the backend of this branch rejects every socket. Run the one of PR #85, which contains
+   #59, in a separate worktree (once #59 is merged, use the `backend/` of this branch). From the root:
+
+   ```sh
+   git fetch origin issue-56-57-58-auth-socket-hardening
+   git worktree add --detach ../brazucagol-throwaway-backend origin/issue-56-57-58-auth-socket-hardening
+   cd ../brazucagol-throwaway-backend/backend
+   pnpm install
+   ```
+
+   For the action bar, merge PRs #90, #123 and #53 there too (#85 and #90 both add `disconnectPlayerSockets`
+   to `sockets/emitter.ts`, without a git conflict: keep one), and give the player of step 6 a club with a match
+   in progress. `COOLDOWN_STANDARD_SECONDS=40` in the command below makes the cooldowns short.
+
+3. There, define a command that has only fake values, create the schema and start the API:
+
+   ```sh
+   throwaway() {
+     env -i PATH="$PATH" HOME="$HOME" DOTENV_CONFIG_PATH=/dev/null NODE_ENV=development PORT=3311 \
+       CLIENT_URL=http://localhost:3310 BETTER_AUTH_URL=http://localhost:3311 \
+       DATABASE_URL=postgresql://postgres@localhost:55416/throwaway_brazucagol \
+       REDIS_URL=redis://localhost:56416 BETTER_AUTH_SECRET=throwaway-secret-only-for-local-checks \
+       GOOGLE_CLIENT_ID=fake GOOGLE_CLIENT_SECRET=fake INFINITEPAY_HANDLE=fake \
+       INFINITEPAY_CHECKOUT_WEBHOOK_URL=http://localhost:3311/fake \
+       INFINITEPAY_CHECKOUT_REDIRECT_URL=http://localhost:3310/ GOAL_PROBABILITY_AUTO=1 \
+       GOAL_PROBABILITY_PENALTY=1 GOAL_PROBABILITY_FREE_KICK=1 GOAL_PROBABILITY_TRAIL=1 "$@"
+   }
+   throwaway env | grep -E "DATABASE_URL|REDIS_URL"   # check them before going on
+   throwaway npx drizzle-kit push
+   throwaway npx tsx src/app.ts
+   ```
+
+4. In another terminal, start the login helper in the `backend/` of **this** branch (the other one does not have
+   it). It refuses any database that is not local or whose name does not start with `throwaway_`:
+
+   ```sh
+   pnpm install
+   npx tsx scripts/dev/throwaway-login-server.ts --port 3312 --app-url http://localhost:3310/ \
+     --database-url postgresql://postgres@localhost:55416/throwaway_brazucagol \
+     --auth-secret throwaway-secret-only-for-local-checks
+   ```
+
+5. In `frontend/`: `NEXT_PUBLIC_SERVER_URL=http://localhost:3311 pnpm dev -p 3310`.
+6. In a private window (cookies are shared by all the ports of `localhost`), open:
+   - `http://localhost:3312/login/with-player`: the socket connects and sends heartbeats;
+   - `http://localhost:3312/login/without-player`: "create player" prompt, no socket;
+   - `http://localhost:3312/login/missing-player`: the client connects and the server rejects it.
+
+   `redis-cli -p 56416 zrange gameplay:v1:online_players 0 -1 withscores` shows the last heartbeat. Use
+   `localhost`, not `127.0.0.1`: the API answers there too, but without the socket.
+7. Stop the three servers and remove the rest:
+
+   ```sh
+   docker stop throwaway-postgres throwaway-redis
+   git worktree remove ../brazucagol-throwaway-backend   # from the root of this branch
+   ```
