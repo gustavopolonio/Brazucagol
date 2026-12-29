@@ -14,6 +14,7 @@ const CLUB_ROLE_LABELS = new Map([
 /** What the API does not send (honors, conversion...) is left out, and the screen hides it. */
 export function toPlayerProfileData({ club, level, name, seasonGoals, totalGoals }: PlayerProfile): PlayerProfileData {
   return {
+    clubId: club?.id,
     clubImageUrl: getImageUrl(club?.logoUrl ?? null),
     clubName: club?.name ?? null,
     clubRoleLabel: CLUB_ROLE_LABELS.get(club?.role ?? ""),

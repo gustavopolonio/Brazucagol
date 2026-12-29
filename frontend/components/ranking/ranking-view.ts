@@ -4,6 +4,7 @@ import type { AllTimeRankingEntry } from "@/lib/game-data-api";
 import { getImageUrl } from "../../lib/image-url.ts";
 
 export type RankingRow = {
+  clubId?: string;
   clubImageUrl?: string;
   /** `null` when the player has no club. */
   clubName: string | null;
@@ -20,6 +21,7 @@ export type RankingRow = {
 
 export function toRankingRows(ranking: AllTimeRankingEntry[]): RankingRow[] {
   return ranking.map(({ club, player, position, totalGoals }) => ({
+    clubId: club?.id,
     clubImageUrl: getImageUrl(club?.logoUrl ?? null),
     clubName: club?.name ?? null,
     id: player.id,

@@ -144,13 +144,28 @@ Without PR #55 a player that the server took out of play only comes back with a 
   progress and the next one starts later. The days without a round are empty in the calendar, without a reason.
 - `GET /cups/:id/bracket` does not say that a coin flip decided a match: the screen says so when a finished match
   has a winner and the same goals on both sides.
+- `/clubes/[clubId]` loads each tab when it is opened, and nothing there changes by itself: a goal, a transfer or a new
+  role shows up when the tab is opened again. The current season and its list of cups are loaded once for the page.
+- `GET /clubs/:id/players` sends the icon of the level of each member, but not its number. The page finds the number
+  with `GET /levels`, by the icon, and shows only the icon when more than one level has it. The endpoint has no pages
+  either: the page gets everybody and shows 20 at a time.
+- No endpoint has the results of one club. The page reads the matches of its division and the brackets of all the cups
+  of the current season, and shows the last 5 of the club. The previous seasons are not there.
+- The API does not say which cup is played with a squad. The page knows it by the name, "Copa Brazuca", as the backend
+  does. Only the members of the club can read the squad: the others see a message in its place, as in "Cofre".
+- `/clubes/[clubId]` shows the coins and the number of VIPs only to the members of the club, and the items only to the
+  president, the vice-president and the directors, because the API answers only to them. The coins come with
+  `GET /clubs/:id`, so `GET /clubs/:id/coins` is not used.
+- The leaderboards of the home and the crest of the header do not open the page of the club. The members of a club
+  have no link, because only the own profile exists.
 - No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
   `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
   `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
   in the mock data, because no endpoint has them.
-- The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
-  same browser (`stores/sentProposalsStore.ts`), and does not know which ones were already answered.
+- `/mercado` does not use `GET /clubs/:clubId/transfer-proposals`, the list of the proposals that a club sent (#160).
+  It shows and cancels only the ones that were sent in the same browser (`stores/sentProposalsStore.ts`), and does not
+  know which ones were already answered.
 - The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
   tells that it happened: the header shows the previous club until the profile is loaded again.
 - "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).

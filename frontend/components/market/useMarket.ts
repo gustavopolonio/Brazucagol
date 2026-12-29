@@ -113,6 +113,7 @@ export function useMarket() {
                 proposalId,
                 proposerClubId,
                 sentTimestamp: Date.now(),
+                targetClubId: targetClub.id,
                 targetClubName: targetClub.name,
                 targetPlayerName: targetPlayer.name,
               });

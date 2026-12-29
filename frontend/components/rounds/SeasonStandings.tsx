@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ClubLink } from "@/components/clubs/ClubLink";
 import { ChoiceButtons } from "@/components/rounds/ChoiceButtons";
 import { ClubCrest } from "@/components/rounds/ClubCrest";
 import {
@@ -123,7 +124,7 @@ function DivisionsStandings({ divisions }: Readonly<{ divisions: StandingsDivisi
                   </span>
                 </TableCell>
                 <TableCell className="px-2 py-2 sm:px-3">
-                  <div className="flex items-center gap-2">
+                  <ClubLink className="flex items-center gap-2" clubId={row.clubId}>
                     <ClubCrest
                       className="h-7 w-7 text-muted-foreground"
                       clubName={row.clubName}
@@ -132,7 +133,7 @@ function DivisionsStandings({ divisions }: Readonly<{ divisions: StandingsDivisi
                     <span className="text-sm font-black text-[var(--homepage-panel-text-strong)] max-sm:text-xs">
                       {row.clubName}
                     </span>
-                  </div>
+                  </ClubLink>
                 </TableCell>
                 {numberColumns.map((column) => (
                   <TableCell
