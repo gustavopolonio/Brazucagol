@@ -31,6 +31,10 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `stores/socketConnectionStore.ts`: state of the connection, for the interface.
 - `components/session/PlayerSessionProvider.tsx`: connects the socket when the session has a player and
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
+- `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
+  current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
+  attempt and returns its outcome; the action bar shows it for free kicks and trails, and the penalty scene
+  must show its own (#108).
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
 sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
@@ -39,8 +43,14 @@ sent: the cookie is httpOnly and signed, and `session.token` alone would be refu
 socket: the client goes from `connected` to `rejected` in some milliseconds, sends no heartbeat, and tries
 again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then this frontend (#116).
 
+The action bar also needs `GET /matches/current` (PR #90) and `GET /players/me/cooldowns` (PR #123): without
+them its actions stay disabled. Without PR #53 an offline player gets no result, only the message of the timeout.
+Without PR #55 a player that the server took out of play only comes back with a new connection.
+
 ### Known gaps
 
+- The total goals and the level are unknown ("–") until the first result or auto goal, because no endpoint of
+  these PRs gives them, and the season, round and hour goals of the header are still mock data (#120).
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
@@ -67,6 +77,10 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
    cd ../brazucagol-throwaway-backend/backend
    pnpm install
    ```
+
+   For the action bar, merge PRs #90, #123 and #53 there too (#85 and #90 both add `disconnectPlayerSockets`
+   to `sockets/emitter.ts`, without a git conflict: keep one), and give the player of step 6 a club with a match
+   in progress. `COOLDOWN_STANDARD_SECONDS=40` in the command below makes the cooldowns short.
 
 3. There, define a command that has only fake values, create the schema and start the API:
 

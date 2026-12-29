@@ -5,9 +5,12 @@ import { useSyncExternalStore, type MouseEvent } from "react";
 
 import { ActionButton } from "@/components/layout/ActionButton";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
+import { useActionBar } from "@/components/layout/useActionBar";
 import { isKickForcedReady } from "@/components/penalty/penaltyDevelopmentOptions";
 import type { KickActionId } from "@/components/penalty/penaltyKickTypes";
 import { PenaltyLoading } from "@/components/penalty/PenaltyLoading";
+import { cn } from "@/lib/cn";
+import type { GoalActionType } from "@/lib/socket-events";
 import { usePenaltySceneStore } from "@/stores/penaltySceneStore";
 
 // Only downloaded when the player takes a penalty or a free kick.
@@ -22,41 +25,34 @@ const actionButtons: ActionButtonData[] = [
     label: "AUTO",
     primaryColor: "var(--action-auto-primary)",
     secondaryColor: "var(--action-auto-secondary)",
-    cooldownRemainingSeconds: 0,
-    cooldownTotalSeconds: 90,
   },
   {
     id: "penalty",
     label: "PÊNALTI",
     primaryColor: "var(--action-penalty-primary)",
     secondaryColor: "var(--action-penalty-secondary)",
-    cooldownRemainingSeconds: 87,
-    cooldownTotalSeconds: 180,
   },
   {
-    id: "freeKick",
+    id: "free_kick",
     label: "FALTA",
     primaryColor: "var(--action-free-kick-primary)",
     secondaryColor: "var(--action-free-kick-secondary)",
-    cooldownRemainingSeconds: 42,
-    cooldownTotalSeconds: 150,
   },
   {
     id: "trail",
     label: "TIKI-TAKA",
     primaryColor: "var(--action-trail-primary)",
     secondaryColor: "var(--action-trail-secondary)",
-    cooldownRemainingSeconds: 0,
-    cooldownTotalSeconds: 120,
   },
 ];
 
 // The actions that open the 3D scene.
-const kickActionIds: Partial<Record<ActionButtonData["id"], KickActionId>> = { penalty: "penalty", freeKick: "free_kick" };
+const kickActionIds: Partial<Record<GoalActionType, KickActionId>> = { penalty: "penalty", free_kick: "free_kick" };
 
 const subscribeToNothing = () => () => {};
 
 export function ActionBar() {
+  const { attemptGoal, buttonStates, message } = useActionBar();
   const openActionId = usePenaltySceneStore((state) => state.openActionId);
   const openScene = usePenaltySceneStore((state) => state.open);
   const closeScene = usePenaltySceneStore((state) => state.close);
@@ -70,8 +66,28 @@ export function ActionBar() {
     openScene(actionId);
   }
 
+  // The scene makes the penalty and free kick attempts (#108, #127); the trail has no scene yet.
+  const clickHandlers: Partial<Record<GoalActionType, () => void>> = {
+    trail: () => attemptGoal("trail"),
+  };
+
   return (
-    <section className="mx-auto w-115">
+    <section className="relative mx-auto w-115">
+      <div
+        aria-live="polite"
+        className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex justify-center"
+      >
+        {message ? (
+          <p
+            className={cn(
+              "rounded-full bg-black/60 px-5 py-2 text-center text-sm font-black text-white",
+              message.tone === "goal" && "text-xl text-(--homepage-logo-gol)",
+            )}
+          >
+            {message.text}
+          </p>
+        ) : null}
+      </div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {actionButtons.map((actionButton) => {
           const kickActionId = kickActionIds[actionButton.id];
@@ -82,7 +98,8 @@ export function ActionBar() {
               actionButton={actionButton}
               isForcedReady={kickActionId !== undefined && isForcedReady[kickActionId]}
               isInformational={actionButton.id === "auto"}
-              onClick={kickActionId ? (event) => handleKickClick(event, kickActionId) : undefined}
+              onClick={kickActionId ? (event) => handleKickClick(event, kickActionId) : clickHandlers[actionButton.id]}
+              state={buttonStates[actionButton.id]}
             />
           );
         })}
