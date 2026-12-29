@@ -47,8 +47,11 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
-- `components/news/news-markdown.ts`: rules of the body of a post, which is markdown. HTML is shown as text, and only
-  http(s) links and images are used. The title and the summary are plain text.
+- `components/news/news-markdown.ts`: rules of the body of a post, which is markdown. HTML is shown as text, and
+  images need an http(s) address. A link needs one too, and opens in another tab, or the path of a screen of the game,
+  such as `[Mercado](/mercado?a=1#b)`, and opens in the same one. Any other link, such as `mailto:` or `../mercado`,
+  is only its text, and so is an address without the marks of a link. Nobody checks that the screen exists. The title
+  and the summary are plain text.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The

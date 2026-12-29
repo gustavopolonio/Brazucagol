@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 
-import { NEWS_MARKDOWN_OPTIONS } from "./news-markdown.ts";
+import { createNewsMarkdownOptions } from "./news-markdown.ts";
+
+/** In the place of the link of Next.js. */
+function InAppLink({ children, href }: Readonly<{ children?: ReactNode; href: string }>) {
+  return createElement("a", { "data-in-app": true, href }, children);
+}
 
 function renderBody(body: string): string {
-  return renderToStaticMarkup(createElement(Markdown, NEWS_MARKDOWN_OPTIONS, body)).replaceAll("\n", "");
+  return renderToStaticMarkup(createElement(Markdown, createNewsMarkdownOptions(InAppLink), body)).replaceAll("\n", "");
 }
 
 test("paragraphs and line breaks", () => {
@@ -44,6 +49,31 @@ test("http(s) links open in another tab, without access to this one", () => {
   }
 });
 
+test("a link to a screen of the game opens in the same tab", () => {
+  for (const address of [
+    "/",
+    "/mercado",
+    "/mercado/",
+    "/trocar-time",
+    "/noticias/11111111-1111-4111-8111-111111111111#gazeta",
+    "/mercado?a=1#b",
+    "/mercado?nome=Jo%C3%A3o",
+  ]) {
+    assert.equal(renderBody(`[texto](${address} "título")`), `<p><a data-in-app="true" href="${address}">texto</a></p>`);
+  }
+
+  // The spaces around the address are not part of it.
+  assert.equal(renderBody("[texto](\t/mercado )"), "<p><a data-in-app=\"true\" href=\"/mercado\">texto</a></p>");
+});
+
+test("an address without the marks of a link is only text", () => {
+  for (const address of ["https://example.test/a", "www.example.test", "/mercado"]) {
+    assert.equal(renderBody(`Veja ${address}`), `<p>Veja ${address}</p>`);
+  }
+
+  assert.equal(renderBody("[texto](/ /example.test)"), "<p>[texto](/ /example.test)</p>");
+});
+
 test("a link to any other address is only its text", () => {
   for (const address of [
     "javascript:alert(1)",
@@ -56,9 +86,46 @@ test("a link to any other address is only its text", () => {
     "vbscript:alert(1)",
     "file:///etc/passwd",
     "mailto:admin@example.test",
-    "//example.test",
-    "/mercado",
     "#gazeta",
+    "?a=1",
+    "mercado",
+    "./mercado",
+    "../mercado",
+    // Addresses that look like the ones of the game.
+    "//example.test",
+    "///example.test",
+    "&#47;/example.test",
+    "&#x2F;&sol;example.test",
+    "/\\\\example.test",
+    "/&#92;example.test",
+    "\\\\\\\\example.test",
+    "/%5Cexample.test",
+    "/%2Fexample.test",
+    "/%2F%2Fexample.test",
+    "%2F%2Fexample.test",
+    "%2Fmercado",
+    "/mercado//example.test",
+    "/.//example.test",
+    "/../mercado",
+    "/%2e%2e//example.test",
+    "</ /example.test>",
+    "</mercado >",
+    "/&#9;/example.test",
+    "/&#10;/example.test",
+    "/&#13;/example.test",
+    "/&Tab;/example.test",
+    "/&NewLine;/example.test",
+    "&#9;/mercado",
+    "&#1;/mercado",
+    "/&#0;/example.test",
+    "/%09/example.test",
+    "/%0A/example.test",
+    "/&#8203;/example.test",
+    "/mercado&#10;",
+    "/&#xFF0F;example.test",
+    "/@example.test",
+    "/javascript:alert(1)",
+    "/mercado?next=//example.test",
   ]) {
     assert.equal(renderBody(`[texto](${address})`), "<p>texto</p>", address);
     assert.equal(renderBody(`[texto][1]\n\n[1]: ${address}`), "<p>texto</p>", address);
@@ -71,6 +138,10 @@ test("an address cannot add attributes to a link", () => {
   assert.equal(
     renderBody("[texto](https://example.test/\"onmouseover=\"alert(1))"),
     "<p><a href=\"https://example.test/%22onmouseover=%22alert(1)\" rel=\"noopener noreferrer\" target=\"_blank\">texto</a></p>",
+  );
+  assert.equal(
+    renderBody("[texto](/mercado?a=\"onmouseover=\"<script>)"),
+    "<p><a data-in-app=\"true\" href=\"/mercado?a=%22onmouseover=%22%3Cscript%3E\">texto</a></p>",
   );
 });
 

@@ -1,12 +1,14 @@
 import { Newspaper } from "lucide-react";
+import Link from "next/link";
 import type { ComponentProps } from "react";
 import Markdown from "react-markdown";
 
-import { NEWS_MARKDOWN_OPTIONS } from "@/components/news/news-markdown";
+import { createNewsMarkdownOptions } from "@/components/news/news-markdown";
 import { RemoteImage } from "@/components/ui/RemoteImage";
 import { cn } from "@/lib/cn";
 
-const components = { ...NEWS_MARKDOWN_OPTIONS.components, img: NewsBodyImage };
+const newsMarkdownOptions = createNewsMarkdownOptions(Link);
+const components = { ...newsMarkdownOptions.components, img: NewsBodyImage };
 
 /** The markdown text of a post. */
 export function NewsBody({ body }: Readonly<{ body: string }>) {
@@ -25,7 +27,7 @@ export function NewsBody({ body }: Readonly<{ body: string }>) {
         "[&_pre]:whitespace-pre-wrap [&_hr]:border-[var(--homepage-panel-text-strong)]/20",
       )}
     >
-      <Markdown {...NEWS_MARKDOWN_OPTIONS} components={components}>
+      <Markdown {...newsMarkdownOptions} components={components}>
         {body}
       </Markdown>
     </div>
