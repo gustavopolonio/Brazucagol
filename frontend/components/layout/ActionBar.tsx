@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSyncExternalStore, type MouseEvent, type MouseEventHandler } from "react";
+import { useSyncExternalStore, type MouseEvent } from "react";
 
 import { ActionButton } from "@/components/layout/ActionButton";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
@@ -46,6 +46,9 @@ const actionButtons: ActionButtonData[] = [
   },
 ];
 
+// The actions that open the 3D scene.
+const kickActionIds: Partial<Record<GoalActionType, KickActionId>> = { penalty: "penalty", free_kick: "free_kick" };
+
 const subscribeToNothing = () => () => {};
 
 export function ActionBar() {
@@ -55,7 +58,7 @@ export function ActionBar() {
   const closeScene = usePenaltySceneStore((state) => state.close);
   const isPenaltyForcedReady = useSyncExternalStore(subscribeToNothing, () => isKickForcedReady("penalty"), () => false);
   const isFreeKickForcedReady = useSyncExternalStore(subscribeToNothing, () => isKickForcedReady("free_kick"), () => false);
-  const isForcedReady: Partial<Record<GoalActionType, boolean>> = { penalty: isPenaltyForcedReady, free_kick: isFreeKickForcedReady };
+  const isForcedReady: Record<KickActionId, boolean> = { penalty: isPenaltyForcedReady, free_kick: isFreeKickForcedReady };
 
   function handleKickClick(event: MouseEvent<HTMLButtonElement>, actionId: KickActionId) {
     // Safari does not focus a tapped button, and the scene gives the focus back to whatever had it.
@@ -63,10 +66,8 @@ export function ActionBar() {
     openScene(actionId);
   }
 
-  // The penalty and the free kick only open the 3D scene.
-  const clickHandlers: Partial<Record<GoalActionType, MouseEventHandler<HTMLButtonElement>>> = {
-    penalty: (event) => handleKickClick(event, "penalty"),
-    free_kick: (event) => handleKickClick(event, "free_kick"),
+  // The scene makes the penalty and free kick attempts (#108, #127); the trail has no scene yet.
+  const clickHandlers: Partial<Record<GoalActionType, () => void>> = {
     trail: () => attemptGoal("trail"),
   };
 
@@ -88,16 +89,20 @@ export function ActionBar() {
         ) : null}
       </div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {actionButtons.map((actionButton) => (
-          <ActionButton
-            key={actionButton.id}
-            actionButton={actionButton}
-            isForcedReady={isForcedReady[actionButton.id]}
-            isInformational={actionButton.id === "auto"}
-            onClick={clickHandlers[actionButton.id]}
-            state={buttonStates[actionButton.id]}
-          />
-        ))}
+        {actionButtons.map((actionButton) => {
+          const kickActionId = kickActionIds[actionButton.id];
+
+          return (
+            <ActionButton
+              key={actionButton.id}
+              actionButton={actionButton}
+              isForcedReady={kickActionId !== undefined && isForcedReady[kickActionId]}
+              isInformational={actionButton.id === "auto"}
+              onClick={kickActionId ? (event) => handleKickClick(event, kickActionId) : clickHandlers[actionButton.id]}
+              state={buttonStates[actionButton.id]}
+            />
+          );
+        })}
       </div>
       {openActionId ? <PenaltyScene actionId={openActionId} onClose={closeScene} /> : null}
     </section>
