@@ -1,3 +1,4 @@
+import { ClubLink } from "@/components/clubs/ClubLink";
 import { ClubCrest } from "@/components/rounds/ClubCrest";
 import { formatDateAndTime } from "@/components/rounds/rounds-formatters";
 import type { CupMatchCard as CupMatchCardData } from "@/components/rounds/rounds-view";
@@ -24,11 +25,13 @@ export function CupMatchCard({ matchCard }: Readonly<{ matchCard: CupMatchCardDa
           )}
           key={side}
         >
-          <ClubCrest className="h-7 w-7 text-muted-foreground" clubName={club.name} imageUrl={club.imageUrl} />
-          <span className="min-w-0 flex-1 wrap-anywhere">
-            {club.name}
-            {club.isWinner ? <span className="sr-only"> (vencedor)</span> : null}
-          </span>
+          <ClubLink className="flex min-w-0 flex-1 items-center gap-2" clubId={club.id}>
+            <ClubCrest className="h-7 w-7 text-muted-foreground" clubName={club.name} imageUrl={club.imageUrl} />
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {club.name}
+              {club.isWinner ? <span className="sr-only"> (vencedor)</span> : null}
+            </span>
+          </ClubLink>
           {status === "scheduled" ? null : (
             <span
               className={cn(

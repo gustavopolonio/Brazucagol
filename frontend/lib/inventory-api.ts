@@ -28,7 +28,7 @@ type ConsumeVipResponse = {
 /** What was read from the API. Nothing is known about its fields until they are checked. */
 type Unverified<Value> = { [Key in keyof Value]?: unknown } | null | undefined;
 
-function isPlayerItem(value: unknown): value is PlayerItem {
+export function isPlayerItem(value: unknown): value is PlayerItem {
   const item = value as Unverified<PlayerItem>;
 
   return (

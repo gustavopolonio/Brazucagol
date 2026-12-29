@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { ClubLink } from "@/components/clubs/ClubLink";
 import type { ProposalRow, SentProposal } from "@/components/market/market-view";
 import { formatDateTime } from "@/components/market/market-view";
 import { SendProposalForm } from "@/components/market/SendProposalForm";
@@ -149,9 +150,13 @@ function ReceivedProposalItem({
   return (
     <ProposalItem>
       <div className="flex min-w-0 items-center gap-3">
-        <ClubCrest {...proposal.club} />
+        <ClubLink clubId={proposal.club.id}>
+          <ClubCrest {...proposal.club} />
+        </ClubLink>
         <div className="min-w-0">
-          <p className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)]">{proposal.club.name}</p>
+          <p className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)]">
+            <ClubLink clubId={proposal.club.id}>{proposal.club.name}</ClubLink>
+          </p>
           <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
             Recebida em {proposal.createdAtText}. Responda até {proposal.expiresAtText}.
           </p>
@@ -209,7 +214,7 @@ function SentProposalsSection({
                   {sentProposal.targetPlayerName}
                 </p>
                 <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
-                  {sentProposal.targetClubName}. Enviada em {formatDateTime(new Date(sentProposal.sentTimestamp))}.
+                  <ClubLink clubId={sentProposal.targetClubId}>{sentProposal.targetClubName}</ClubLink>. Enviada em {formatDateTime(new Date(sentProposal.sentTimestamp))}.
                 </p>
               </div>
               <Button

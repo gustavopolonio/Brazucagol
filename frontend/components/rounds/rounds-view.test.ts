@@ -117,8 +117,12 @@ test("puts the matches of the league and of the cups in one calendar, by date", 
       },
     ],
   );
-  assert.deepEqual(rounds[0].matches[0].homeClub, { imageUrl: "https://crests.test/home.png", name: "Aurora Paulista" });
-  assert.deepEqual(rounds[0].matches[0].awayClub, { imageUrl: undefined, name: "Serra Azul" });
+  assert.deepEqual(rounds[0].matches[0].homeClub, {
+    id: "home-id",
+    imageUrl: "https://crests.test/home.png",
+    name: "Aurora Paulista",
+  });
+  assert.deepEqual(rounds[0].matches[0].awayClub, { id: "away-id", imageUrl: undefined, name: "Serra Azul" });
 });
 
 test("a season without dates, or without competitions, has no rounds", () => {
@@ -281,6 +285,21 @@ test("names the phases and the matches of a cup, and the clubs that are not know
   assert.equal(final.home.name, "Vencedor de Aurora Paulista x Serra Azul");
   assert.equal(final.away.name, "Vencedor do jogo B3 (Oitavas de final)");
   assert.equal(thirdPlaceMatch.home.name, "A definir");
+});
+
+test("the calendar has the winner of the cup matches that are finished", () => {
+  const rounds = toRoundSchedules({
+    cupBrackets: [
+      {
+        cup: { id: "cup-id", name: "Copa do Brasil" },
+        rounds: [createCupRound("semifinal", 4, [{ status: "finished", winnerClub: AWAY_CLUB }, {}])],
+      },
+    ],
+    currentRound: null,
+    leagueDivision: null,
+  });
+
+  assert.deepEqual(rounds[0].matches.map(({ winnerClubId }) => winnerClubId), ["away-id", undefined]);
 });
 
 test("tells the winner of a cup match, and when a coin flip decided it", () => {

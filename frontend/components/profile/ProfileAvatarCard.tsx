@@ -1,5 +1,6 @@
 import { Shield } from "lucide-react";
 
+import { ClubLink } from "@/components/clubs/ClubLink";
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { ProfileAvatarClient } from "@/components/profile/ProfileAvatarClient";
 import { ProfileHoverRevealTag } from "@/components/profile/ProfileHoverRevealTag";
@@ -52,11 +53,12 @@ export function ProfileAvatarCard({
 
         <div className="absolute left-3 top-3 z-10 max-w-[calc(100%-1.5rem)]">
           <div className="flex flex-col gap-2">
-            <div
+            <ClubLink
               className="group/club inline-flex h-10 w-fit items-center overflow-hidden rounded-[16px] border border-(--homepage-highlight-border) bg-[linear-gradient(180deg,rgba(255,255,255,0.96)_0%,rgba(238,248,208,0.94)_100%)] shadow-[0_1px_0_var(--homepage-highlight-inset)_inset,0_8px_18px_rgba(0,0,0,0.12)]"
+              clubId={profileData.clubId}
               title={clubLabel}
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center">
                   {profileData.clubShortName ? (
                     <ClubBadge imageUrl={profileData.clubImageUrl} shortName={profileData.clubShortName} />
@@ -69,12 +71,12 @@ export function ProfileAvatarCard({
                     />
                   )}
                 </span>
-              </div>
+              </span>
 
-              <p className="max-w-0 overflow-hidden whitespace-nowrap pr-0 text-[13px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text-strong) opacity-0 transition-all duration-200 ease-out group-hover/club:max-w-44 group-hover/club:pr-3 group-hover/club:opacity-100 group-focus-within/club:max-w-44 group-focus-within/club:pr-3 group-focus-within/club:opacity-100">
+              <span className="max-w-0 overflow-hidden whitespace-nowrap pr-0 text-[13px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text-strong) opacity-0 transition-all duration-200 ease-out group-hover/club:max-w-44 group-hover/club:pr-3 group-hover/club:opacity-100 group-focus-within/club:max-w-44 group-focus-within/club:pr-3 group-focus-within/club:opacity-100">
                 {clubLabel}
-              </p>
-            </div>
+              </span>
+            </ClubLink>
 
             {clubRolePresentation ? (
               <ProfileHoverRevealTag

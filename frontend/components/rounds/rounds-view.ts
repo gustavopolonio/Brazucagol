@@ -21,6 +21,9 @@ import { formatDateAndTime } from "./rounds-formatters.ts";
 /** Clubs that go up, and that go down, between two divisions: `CLUBS_MOVED_PER_BOUNDARY` in the backend. */
 export const CLUBS_MOVED_PER_DIVISION = 4;
 
+/** The only cup where each club chooses its players. The API does not tell it from the other ones. */
+export const SQUAD_CUP_NAME = "Copa Brazuca";
+
 const ROUND_DURATION_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 const matchStatusByApiStatus: Record<ApiMatchStatus, MatchStatus> = {
@@ -45,8 +48,8 @@ function getCupPhaseLabels(rounds: CupRound[]): Map<string, string> {
   return new Map(rounds.map(({ slug }, roundIndex) => [slug, cupPhaseLabelBySlug[slug] ?? `${roundIndex + 1}ª fase`]));
 }
 
-function toRoundClub({ logoUrl, name }: ApiClub): RoundClub {
-  return { imageUrl: getImageUrl(logoUrl), name };
+function toRoundClub({ id, logoUrl, name }: ApiClub): RoundClub {
+  return { id, imageUrl: getImageUrl(logoUrl), name };
 }
 
 function toCupClub({ club, fromMatch }: CupParticipant, phaseLabels: Map<string, string>): RoundClub {
@@ -87,7 +90,7 @@ export function toRoundSchedules({
 
   function addMatch(
     { awayGoals, date, homeGoals, id, status }: CupMatch | LeagueMatch,
-    details: Pick<RoundMatch, "awayClub" | "competition" | "homeClub">,
+    details: Pick<RoundMatch, "awayClub" | "competition" | "homeClub" | "winnerClubId">,
   ) {
     if (date === null) {
       return;
@@ -131,12 +134,13 @@ export function toRoundSchedules({
         addMatch(match, {
           awayClub: toCupClub(match.away, phaseLabels),
           competition: {
-            ...(cup.name === "Copa Brazuca" ? competitionColors.copaBrazuca : competitionColors.copaDoBrasil),
+            ...(cup.name === SQUAD_CUP_NAME ? competitionColors.copaBrazuca : competitionColors.copaDoBrasil),
             id: cup.id,
             name: cup.name,
             stageLabel: match.isThirdPlace ? "Disputa de 3º lugar" : phaseLabels.get(slug)!,
           },
           homeClub: toCupClub(match.home, phaseLabels),
+          winnerClubId: match.winnerClub?.id,
         });
       }
     }
