@@ -14,6 +14,7 @@ const menuItems: MenuItem[] = [
   { label: "Rodadas", href: "/rodadas" },
   { label: "Notícias", href: "/noticias" },
   { label: "Níveis", href: "/niveis" },
+  { label: "Conquistas", href: "/conquistas" },
   { label: "Premiações", href: "/premiacoes" },
   { label: "Artilharia", href: "/ranking" },
   { label: "Regras", href: "/regras" },

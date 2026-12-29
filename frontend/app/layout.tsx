@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AchievementUnlockNotice } from "@/components/achievements/AchievementUnlockNotice";
 import { PlayerSessionProvider } from "@/components/session/PlayerSessionProvider";
 import { RealtimeSubscriber } from "@/components/session/RealtimeSubscriber";
 import "./globals.css";
@@ -18,6 +19,7 @@ export default function RootLayout({
       <body>
         <PlayerSessionProvider>
           <RealtimeSubscriber />
+          <AchievementUnlockNotice />
           {children}
         </PlayerSessionProvider>
       </body>

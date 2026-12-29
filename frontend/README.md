@@ -44,6 +44,11 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
+  socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
+  When that fails, the screen keeps what it had and offers to try again.
+- `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
+  link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -79,6 +84,16 @@ Without PR #55 a player that the server took out of play only comes back with a 
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
+- The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
+- The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
+  but it is shown as plain text, with its marks: no HTML is ever made from it.
+- An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
+- `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
+  because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
+- The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
+  `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
+- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The list of
+  notifications (#150) must link its `achievement_unlocked` ones to `/conquistas`.
 - `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
   of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
   two clubs of each match, and this screen does not use it.
