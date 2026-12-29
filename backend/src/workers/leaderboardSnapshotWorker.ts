@@ -18,6 +18,7 @@ import {
   refreshSeasonLeaderboardSnapshot,
 } from "@/services/leaderboardService";
 import { processHourLeaderboardRewards } from "@/services/hourLeaderboardRewardsService";
+import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { toZonedHourKey } from "@/utils";
 
 const HOUR_REWARD_PROCESSED_TTL_SECONDS = 60 * 60 * 2;
@@ -55,25 +56,12 @@ export async function runLeaderboardSnapshotWorkerOnce() {
   await refreshCurrentHourLeaderboardSnapshot();
   await refreshActiveRoundSnapshots();
 
-  const hourRewardProcessedKey = buildHourLeaderboardRewardProcessedKey(previousHourKey);
-
   if (previousHourKey !== currentHourKey) {
-    const hourRewardProcessed = await redisClient.set(
-      hourRewardProcessedKey,
-      "1",
-      "EX",
-      HOUR_REWARD_PROCESSED_TTL_SECONDS,
-      "NX"
-    );
-
-    if (hourRewardProcessed === "OK") {
-      try {
-        await processHourLeaderboardRewards(previousHourKey);
-      } catch (error) {
-        await redisClient.del(hourRewardProcessedKey);
-        throw error;
-      }
-    }
+    await processRewardBatchIfPending({
+      processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
+      processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
+      processRewards: () => processHourLeaderboardRewards(previousHourKey),
+    });
   }
 
   const seasonId = await getInProgressSeasonId({ db });
