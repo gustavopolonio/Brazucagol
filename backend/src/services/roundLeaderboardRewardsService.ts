@@ -5,6 +5,7 @@ import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepo
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildRoundLeaderboardKey } from "@/redis/keys/leaderboard";
+import { evaluateRankAchievements } from "@/services/achievements";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type RoundLeaderboardReward = {
@@ -61,7 +62,7 @@ const ROUND_LEADERBOARD_REWARDS: Record<number, RoundLeaderboardReward> = {
   },
 };
 
-const ROUND_LEADERBOARD_REWARD_REASON = "round_leaderboard_reward";
+export const ROUND_LEADERBOARD_REWARD_REASON = "round_leaderboard_reward";
 const MAX_REWARDED_ROUND_PLACEMENT = 10;
 
 function buildLeaderboardEntriesFromZset(
@@ -258,6 +259,8 @@ export async function processRoundLeaderboardRewards({
       },
     ])
   );
+
+  await evaluateRankAchievements({ ruleType: "round_rank", rankedPlayers: rewardedPlayers });
 
   console.log(
     `[leaderboard_reward] processed roundId=${roundId} rewardedPlayersCount=${rewardedPlayers.length}`

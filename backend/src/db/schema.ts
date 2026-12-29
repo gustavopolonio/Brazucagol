@@ -63,6 +63,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "transfer_proposal_accepted",
   "transfer_proposal_denied",
   "system",
+  "achievement_unlocked",
 ]);
 
 export const users = pgTable(
@@ -919,6 +920,34 @@ export const playerTotalStats = pgTable("player_total_stats", {
     .notNull(),
 });
 
+export const achievements = pgTable("achievements", {
+  code: varchar("code", { length: 50 }).primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description").notNull(),
+  iconKey: varchar("icon_key", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const playerAchievements = pgTable(
+  "player_achievements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    achievementCode: varchar("achievement_code", { length: 50 })
+      .notNull()
+      .references(() => achievements.code, { onDelete: "cascade" }),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_achievements_player_achievement_unique").on(
+      table.playerId,
+      table.achievementCode
+    ),
+  ]
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Player = typeof players.$inferSelect;
@@ -1003,6 +1032,10 @@ export type PlayerRoundStat = typeof playerRoundStats.$inferSelect;
 export type NewPlayerRoundStat = typeof playerRoundStats.$inferInsert;
 export type PlayerTotalStat = typeof playerTotalStats.$inferSelect;
 export type NewPlayerTotalStat = typeof playerTotalStats.$inferInsert;
+export type Achievement = typeof achievements.$inferSelect;
+export type NewAchievement = typeof achievements.$inferInsert;
+export type PlayerAchievement = typeof playerAchievements.$inferSelect;
+export type NewPlayerAchievement = typeof playerAchievements.$inferInsert;
 
 export const schema = {
   users,
@@ -1039,4 +1072,6 @@ export const schema = {
   newsPosts,
   playerRoundStats,
   playerTotalStats,
+  achievements,
+  playerAchievements,
 };

@@ -3,6 +3,7 @@ import { insertPlayerItemPurchaseLogWithCoins } from "@/repositories/itemPurchas
 import { decrementPlayerCoins, getPlayerCoinsForUpdate } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
 import { assertPositiveInteger, assertStoreItemAllowsCoins } from "@/utils/validation";
 
@@ -96,6 +97,8 @@ export async function buyStoreItemWithPlayerCoins({
       storeItemType: storeItem.type,
     };
   });
+
+  await unlockAchievement(actorPlayerId, "first_purchase");
 
   try {
     if (transactionResult.storeItemType === "vip") {

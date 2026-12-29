@@ -21,6 +21,10 @@ import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { GoalActionType } from "@/types/goal.types";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import {
+  evaluateGoalAchievements,
+  type EvaluateGoalAchievementsParams,
+} from "@/services/achievements";
 
 type GoalAttemptResolved = {
   matchId: string;
@@ -107,6 +111,7 @@ export async function attemptGoalAction({
   actionType,
 }: AttemptGoalActionProps): Promise<GoalActionResult> {
   let cooldownToken: string | null = null;
+  let achievementProgress: EvaluateGoalAchievementsParams | null = null;
 
   try {
     if (actionType === "auto") {
@@ -236,15 +241,18 @@ export async function attemptGoalAction({
         throw new Error("Player total stats not found.");
       }
 
+      const matchGoals =
+        updatedPlayerRoundStats.autoGoal +
+        updatedPlayerRoundStats.penaltyGoal +
+        updatedPlayerRoundStats.freeKickGoal +
+        updatedPlayerRoundStats.trailGoal;
+
       const effectiveTotalGoals =
         playerTotalStats.autoGoal +
         playerTotalStats.penaltyGoal +
         playerTotalStats.freeKickGoal +
         playerTotalStats.trailGoal +
-        updatedPlayerRoundStats.autoGoal +
-        updatedPlayerRoundStats.penaltyGoal +
-        updatedPlayerRoundStats.freeKickGoal +
-        updatedPlayerRoundStats.trailGoal;
+        matchGoals;
 
       const nextLevel = await getLevelForTotalGoals({
         db: transaction,
@@ -262,6 +270,15 @@ export async function attemptGoalAction({
         playerLevel = nextLevel.id;
       }
 
+      achievementProgress = {
+        playerId,
+        didScore,
+        matchGoals,
+        totalGoals: effectiveTotalGoals,
+        previousLevel: player.level,
+        level: playerLevel,
+      };
+
       return {
         status: didScore ? "scored" : "missed",
         matchId,
@@ -273,6 +290,10 @@ export async function attemptGoalAction({
         effectiveTotalGoals,
       };
     });
+
+    if (achievementProgress) {
+      await evaluateGoalAchievements(achievementProgress);
+    }
 
     if (goalAttemptResult?.status === "scored") {
       await updateLeaderboardsForMatchGoal({ playerId, matchId });

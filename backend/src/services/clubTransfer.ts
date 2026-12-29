@@ -19,6 +19,7 @@ import {
   upsertPlayerItemQuantityIncrease,
 } from "@/repositories/playerItemsRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { assertClubManagementRoleAccess } from "@/services/clubAccess";
 import { createAndDeliverNotification } from "@/services/notification";
 import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
@@ -300,6 +301,7 @@ export async function acceptTransferProposal({
     };
   });
 
+  await unlockAchievement(targetPlayerId, "first_transfer");
   await syncPlayerClubChatRoom(transactionResult.targetPlayerId);
 
   await createAndDeliverNotification({

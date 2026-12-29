@@ -16,6 +16,7 @@ import {
   upsertPlayerItemQuantityIncrease,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
 import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 
@@ -167,6 +168,7 @@ export async function useTransferPassToJoinClub({
     };
   });
 
+  await unlockAchievement(transactionResult.playerId, "first_transfer");
   await syncPlayerClubChatRoom(transactionResult.playerId);
 
   await Promise.all(

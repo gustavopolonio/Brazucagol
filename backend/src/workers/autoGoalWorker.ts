@@ -17,6 +17,10 @@ import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import {
+  evaluateGoalAchievements,
+  type EvaluateGoalAchievementsParams,
+} from "@/services/achievements";
 import { AUTO_GOAL_SCHEDULE_KEY } from "@/redis/keys/gameplayPresence";
 import { AUTO_GOAL_SCORED_CHANNEL, buildAutoGoalClaimKey } from "@/redis/keys/autoGoal";
 import { getNextAutoGoalTimestamp, resolveCooldownTtlInSeconds } from "@/utils/gameplay";
@@ -38,6 +42,7 @@ type AutoGoalProcessResult =
       status: "scored";
       cooldownTtlInSeconds: number;
       matchId: string;
+      achievementProgress: EvaluateGoalAchievementsParams;
       goalResult: {
         status: "scored";
         matchId: string;
@@ -193,15 +198,18 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         throw new Error("Player total stats not found.");
       }
 
+      const matchGoals =
+        updatedPlayerRoundStats.autoGoal +
+        updatedPlayerRoundStats.penaltyGoal +
+        updatedPlayerRoundStats.freeKickGoal +
+        updatedPlayerRoundStats.trailGoal;
+
       const effectiveTotalGoals =
         playerTotalStats.autoGoal +
         playerTotalStats.penaltyGoal +
         playerTotalStats.freeKickGoal +
         playerTotalStats.trailGoal +
-        updatedPlayerRoundStats.autoGoal +
-        updatedPlayerRoundStats.penaltyGoal +
-        updatedPlayerRoundStats.freeKickGoal +
-        updatedPlayerRoundStats.trailGoal;
+        matchGoals;
 
       const nextLevel = await getLevelForTotalGoals({
         db: transaction,
@@ -225,6 +233,14 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         status: "scored",
         cooldownTtlInSeconds,
         matchId: match.id,
+        achievementProgress: {
+          playerId,
+          didScore: true,
+          matchGoals,
+          totalGoals: effectiveTotalGoals,
+          previousLevel: player.level,
+          level: playerLevel,
+        },
         goalResult: {
           status: "scored",
           matchId: match.id,
@@ -239,6 +255,8 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
     });
 
     if (result.status === "scored") {
+      await evaluateGoalAchievements(result.achievementProgress);
+
       timestampAfterScoredGoal = getNextAutoGoalTimestamp(
         currentTime.getTime(),
         result.cooldownTtlInSeconds

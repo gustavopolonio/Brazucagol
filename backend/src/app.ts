@@ -12,6 +12,7 @@ import { publicNewsRoutes } from "./routes/news";
 import { adminRoutes } from "./plugins/adminRoutes";
 import { startSocketServer } from "./sockets";
 import { paymentsRoutes } from "./routes/payments";
+import { syncAchievementsBestEffort } from "./services/achievements";
 
 const fastify = Fastify({
   logger: true,
@@ -42,6 +43,8 @@ fastify.register(protectedRoutes);
 fastify.register(adminRoutes);
 
 startSocketServer(fastify);
+
+void syncAchievementsBestEffort();
 
 fastify.setErrorHandler(errorHandler);
 
