@@ -5,6 +5,8 @@
 import { spawnSync } from "node:child_process";
 import { applyIntegrationTestEnvironment } from "@/integrationTests/testEnvironment";
 
+// A whole file takes a few seconds: one that hangs fails instead of blocking the command
+const TEST_TIMEOUT_MILLISECONDS = 60_000;
 const ALL_INTEGRATION_TESTS = "src/integrationTests/**/*.integration.ts";
 
 function runCommand(command: string, commandArguments: string[]): void {
@@ -27,5 +29,6 @@ runCommand("drizzle-kit", ["push", "--force", "--config", "drizzle.config.ts"]);
 runCommand("tsx", [
   "--test",
   "--test-concurrency=1",
+  `--test-timeout=${TEST_TIMEOUT_MILLISECONDS}`,
   ...(requestedTestFiles.length > 0 ? requestedTestFiles : [ALL_INTEGRATION_TESTS]),
 ]);

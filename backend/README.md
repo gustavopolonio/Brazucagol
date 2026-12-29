@@ -35,10 +35,12 @@ Without Docker, any local `postgres` and `redis-server` on spare ports work the 
 The command first pushes the schema of the repository to the database. To run one file, add its path:
 `pnpm test:integration src/integrationTests/goalFlow.integration.ts`.
 
-It refuses to run, before changing anything, unless:
+Two checks protect other data:
 
-- the database is local and its name starts with `throwaway_`;
-- Redis is local, on a port other than 6379, and is empty or has only data from these tests.
+- Before anything else, the command refuses to run unless the database is local with a name that starts with
+  `throwaway_`, and Redis is local on a port other than 6379.
+- Before each test (so after the schema was pushed to the throwaway database), the test fails without erasing
+  anything if Redis has data that does not come from these tests.
 
 ### Writing tests
 
@@ -46,5 +48,6 @@ It refuses to run, before changing anything, unless:
   does. Never wait for real time or compare with the current time.
 - Expirations inside a real Redis follow the clock of its server. In integration tests, delete the key to
   end a cooldown. In unit tests, `FakeRedis` follows the stopped clock.
+- Never wait for a message that may not come: use `collectPublishedMessages`, so a missing one fails at once.
 - Worker modules start themselves when imported. In integration tests, import them with
   `importWithoutStartingWorker`.

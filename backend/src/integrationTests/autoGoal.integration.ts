@@ -1,6 +1,10 @@
-import { importWithoutStartingWorker, useIntegrationServices } from "@/integrationTests/services";
+import {
+  collectPublishedMessages,
+  importWithoutStartingWorker,
+  useIntegrationServices,
+  watchVipCap,
+} from "@/integrationTests/services";
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { before, beforeEach, mock, test } from "node:test";
 import {
   createClub,
@@ -68,17 +72,13 @@ async function schedulePlayer({
 test("a due player scores once, is scheduled again and the goal is published", async () => {
   const { playerId } = await createPlayer({ clubId: homeClubId });
   await schedulePlayer({ playerId });
-  const subscriber = redisClient.duplicate();
-  await subscriber.subscribe(SCORED_CHANNEL);
-  const publishedMessage = once(subscriber, "message");
 
-  await runAutoGoalWorkerOnce();
-  await runAutoGoalWorkerOnce(); // Not due anymore
+  const publishedMessages = await collectPublishedMessages(SCORED_CHANNEL, async () => {
+    await runAutoGoalWorkerOnce();
+    await runAutoGoalWorkerOnce(); // Not due anymore
+  });
 
-  const [channel, message] = await publishedMessage;
-  await subscriber.quit();
-  assert.equal(channel, SCORED_CHANNEL);
-  assert.deepEqual(JSON.parse(message), {
+  const scoredGoal = {
     status: "scored",
     matchId,
     playerId,
@@ -87,7 +87,8 @@ test("a due player scores once, is scheduled again and the goal is published", a
     awayGoals: 0,
     playerLevel: 1,
     effectiveTotalGoals: 1,
-  });
+  };
+  assert.deepEqual(publishedMessages, [scoredGoal], `Wrong messages in ${SCORED_CHANNEL}`);
   assert.equal((await readMatch(matchId)).homeGoals, 1);
   const [roundStats] = await readPlayerRoundStats(playerId);
   assert.deepEqual([roundStats.autoGoal, roundStats.autoGoalAttempts], [1, 1]);
@@ -113,9 +114,11 @@ test("a VIP player is scheduled again after 5 minutes", async () => {
     vipExpiresAt: new Date(NOW_MILLISECONDS + 1),
   });
   await schedulePlayer({ playerId });
+  const vipCap = watchVipCap();
 
   await runAutoGoalWorkerOnce();
 
+  vipCap.assertNotUsed();
   assert.equal(
     await redisClient.zscore(SCHEDULE_KEY, playerId),
     String(NOW_MILLISECONDS + 300_000)

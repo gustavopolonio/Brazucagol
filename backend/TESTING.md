@@ -3,6 +3,9 @@
 How to run the tests: [README.md](./README.md). **U** = unit test (`pnpm test`), **I** = integration test
 (`pnpm test:integration`). Update this list when you add or remove tests.
 
+The fixtures and helpers of the integration tests query the database directly, on purpose: they are test-only
+code, so their queries do not belong in the `repositories` layer.
+
 ## Tested
 
 ### Cooldowns and presence

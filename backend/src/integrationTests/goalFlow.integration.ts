@@ -1,4 +1,4 @@
-import { useIntegrationServices } from "@/integrationTests/services";
+import { useIntegrationServices, watchVipCap } from "@/integrationTests/services";
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import {
@@ -216,19 +216,22 @@ test("concurrent goals of many players are all counted", async () => {
   assert.deepEqual([match.homeGoals, match.awayGoals], [8, 4]);
 });
 
-test("a VIP player gets the short cooldown", async () => {
+test("a VIP player gets the short cooldown on login and after a kick", async () => {
   const { playerId } = await createPlayer({
     clubId: homeClubId,
     vipExpiresAt: new Date(NOW.getTime() + 60_000),
   });
-  await connectReadyPlayer(playerId);
+  const penaltyKey = `cooldown:v1:penalty:${playerId}`;
+  const vipCap = watchVipCap();
 
+  await startGameplayPresence(playerId);
+  await assertCooldownSeconds(penaltyKey, { above: 0, upTo: VIP_COOLDOWN_SECONDS });
+
+  await redisClient.del(penaltyKey);
   await attemptGoalAction({ playerId, matchId, actionType: "penalty" });
+  await assertCooldownSeconds(penaltyKey, { above: 0, upTo: VIP_COOLDOWN_SECONDS });
 
-  await assertCooldownSeconds(`cooldown:v1:penalty:${playerId}`, {
-    above: 0,
-    upTo: VIP_COOLDOWN_SECONDS,
-  });
+  vipCap.assertNotUsed();
 });
 
 test("the player levels up when the finished and current matches reach the required goals", async () => {

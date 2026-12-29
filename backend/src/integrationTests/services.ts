@@ -1,10 +1,12 @@
 import "@/integrationTests/setup";
+import assert from "node:assert/strict";
 import { setImmediate as waitForImmediate } from "node:timers/promises";
 import { after, afterEach, beforeEach, mock } from "node:test";
 import { sql } from "drizzle-orm";
 import { seedLookupTables } from "@/integrationTests/fixtures";
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
+import { AUTO_GOAL_SCHEDULE_KEY } from "@/redis/keys/gameplayPresence";
 
 const THROWAWAY_REDIS_MARKER_KEY = "throwaway:integration_tests";
 
@@ -83,4 +85,47 @@ export async function importWithoutStartingWorker<WorkerModule>(
   } finally {
     importMocks.forEach((importMock) => importMock.mock.restore());
   }
+}
+
+/**
+ * Runs `publishMessages` and returns what it published in the channel. It never waits for a message:
+ * Redis answers the unsubscribe after delivering everything published before it.
+ */
+export async function collectPublishedMessages(
+  channel: string,
+  publishMessages: () => Promise<void>
+): Promise<unknown[]> {
+  const messages: unknown[] = [];
+  const subscriber = redisClient.duplicate();
+
+  try {
+    subscriber.on("message", (_channel, message) => messages.push(JSON.parse(message)));
+    await subscriber.subscribe(channel);
+    await publishMessages();
+    await subscriber.unsubscribe(channel);
+    return messages;
+  } finally {
+    subscriber.disconnect();
+  }
+}
+
+/**
+ * A VIP player given a standard cooldown by mistake would have it shortened right after by the VIP cap,
+ * hiding the mistake. Call it before the action, and the returned function after it.
+ */
+export function watchVipCap(): { assertNotUsed: () => void } {
+  const evalSpy = mock.method(redisClient, "eval");
+
+  return {
+    assertNotUsed: () => {
+      const capCalls = evalSpy.mock.calls.filter(
+        (call) => (call.arguments as unknown[])[2] === AUTO_GOAL_SCHEDULE_KEY
+      );
+      assert.equal(
+        capCalls.length,
+        0,
+        "The cooldown was created too long and shortened afterwards."
+      );
+    },
+  };
 }
