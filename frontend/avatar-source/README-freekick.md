@@ -37,6 +37,22 @@ Why there:
 
 `BALL_SPOT` of `penaltyField.ts` is the spot of the penalty: use `freekick_ball` here.
 
+### Another place for each kick
+
+The file has one place, but the game takes every free kick from another one. `pickFreeKickPlace` (`frontend/components/penalty/freeKickPlace.ts`) picks an angle and a distance when the scene opens, and `moveKickStage` (`kickStage.ts`) moves the ball, the wall and the cameras as one rigid group: along the line to the middle of the goal, and then around it. The kicker follows the ball, and the goal, the goalkeeper and the stadium stay. The place is only for the eyes: the server does not know it.
+
+| | Limits | Why |
+| --- | --- | --- |
+| angle | 25 degrees to each side of the center line | farther to the side the goal gets narrow. On very wide screens (a phone on its side, 21:9) the end of the stand is already in a corner of the picture |
+| nearest ball | 17 m from the goal **line**: 17 m from the middle of the goal in front of it, 18.8 m at 25 degrees | the line of the penalty area is at 16.5 m, and inside of it this would be a penalty. At 16 m the wall would also hide more than half of the goalkeeper |
+| farthest ball | 24 m from the middle of the goal | farther away the goal and the ball get too small on a phone |
+
+- **Left foot**: the angle is for a right-footed kicker, like the cameras. A left-footed one gets the mirror of the whole picture, so with him a negative angle (left) is on the right of the pitch.
+- **Ball**: it gets to the points of [the clips](#the-ball) in the same time. The curve of the clip is for 18 m, so it is changed until the ball passes the wall at the same place and height as there. In the goal it goes on as from the place of the file, because the net only moves in three places.
+- **Check a place**: with mock data and while developing, `?freeKickPlace=left`, `center` or `right` forces the angle, and `?freeKickOutcome=goal`, `saved` or `missed` the result. The distance stays random. The other options are in `penaltyDevelopmentOptions.ts`.
+
+The tables of the results below are for the place of the file. `freeKick.test.ts` checks the ball, the wall, the goalkeeper and the cameras at the limits.
+
 ### More grass
 
 `pitch` of the penalty ends at z = 11, and these cameras stand behind it: without more grass there is a hole at the bottom of the screen. Draw `freekick_pitch_near` (material `grass`) together with `pitch`. It continues its stripes until z = 33, and like that one it needs `toneMapped = false`.
@@ -50,7 +66,7 @@ In `userData` of `freekick_places`, for a right-footed kicker:
 | `portraitCamera` | (-0.2, 5.2, 22) | (-0.05, 0, 3.2) | 33 |
 | `landscapeCamera` | (1.4, 5.4, 24) | (0, 0, 3) | 25 |
 
-They are presets for the rule of `getPenaltyFraming` (`frontend/components/penalty/penaltyFraming.ts`), which takes the preset table and uses the one of the penalty when it gets none. The rule: mix them by `aspect` (0.6 to 1.5), change the sign of every `x` for a left-footed kicker, and open the view when the goal does not fit in the width. They are higher and farther away than the ones of the penalty, with a longer lens, so the goalkeeper is seen over the wall and the goal does not get tiny behind it. `near: 0.5` and `far: 60` of `PenaltyCanvas` are still right.
+They are presets for the rule of `getPenaltyFraming` (`frontend/components/penalty/penaltyFraming.ts`), which takes the preset table and uses the one of the penalty when it gets none. The rule: mix them by `aspect` (0.6 to 1.5), change the sign of every `x` for a left-footed kicker, and open the view when the goal does not fit in the width. They are higher and farther away than the ones of the penalty, with a longer lens, so the goalkeeper is seen over the wall and the goal does not get tiny behind it. `near: 0.5` of `PenaltyCanvas` is still right; `far` is 80 here, because from the side the end of the stand is 75 m away.
 
 The table "Cameras" of the results says where everything is on five screens. The lowest fifth of the screen only has grass: the buttons fit there.
 
