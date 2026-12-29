@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { competitions, cupSquadPlayers, players, type Competition, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -31,6 +31,8 @@ interface ListCupSquadPlayersProps {
   clubId: string;
 }
 
+// Deleting an account removes the player from the squads (markPlayerLeftClub). The filter only makes
+// sure that the name of a deleted player is never listed.
 export async function listCupSquadPlayers({
   db,
   competitionId,
@@ -41,7 +43,11 @@ export async function listCupSquadPlayers({
     .from(cupSquadPlayers)
     .innerJoin(players, eq(cupSquadPlayers.playerId, players.id))
     .where(
-      and(eq(cupSquadPlayers.competitionId, competitionId), eq(cupSquadPlayers.clubId, clubId))
+      and(
+        eq(cupSquadPlayers.competitionId, competitionId),
+        eq(cupSquadPlayers.clubId, clubId),
+        isNull(players.deletedAt)
+      )
     )
     .orderBy(asc(players.name));
 }
