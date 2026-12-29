@@ -13,6 +13,7 @@ import {
 } from "@/repositories/matchRepository";
 import { lockRoundMatchesForFinalize } from "@/repositories/matchFinalizationRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
   checkHourSeasonRecordForHourKey,
   checkRoundSeasonRecordForRoundId,
@@ -154,7 +155,10 @@ async function checkRoundSeasonRecords({
       await checkRoundSeasonRecordForRoundId({
         db,
         seasonId: roundContext.seasonId,
-        roundId: roundContext.cupRoundId,
+        roundId: buildCupLeaderboardRoundId({
+          competitionId: roundContext.competitionId,
+          cupRoundId: roundContext.cupRoundId,
+        }),
       });
     }
   }
@@ -199,20 +203,22 @@ async function processRoundLeaderboardRewardsForDate(roundDate: Date): Promise<v
               competitionId: roundContext.competitionId,
               leagueRound: roundContext.leagueRound,
             })
-        : roundContext.cupRoundId;
+        : roundContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: roundContext.competitionId,
+              cupRoundId: roundContext.cupRoundId,
+            })
+          : null;
 
     if (!roundId) {
       continue;
     }
 
-    const periodKey =
-      roundContext.matchType === "league" ? roundId : `${roundContext.competitionId}:${roundId}`;
-
     try {
       await processRewardBatchIfPending({
-        processedKey: buildRoundLeaderboardRewardProcessedKey(periodKey),
+        processedKey: buildRoundLeaderboardRewardProcessedKey(roundId),
         processedTtlSeconds: ROUND_REWARD_PROCESSED_TTL_SECONDS,
-        processRewards: () => processRoundLeaderboardRewards({ roundId, periodKey }),
+        processRewards: () => processRoundLeaderboardRewards({ roundId }),
       });
     } catch (error) {
       // Retried by retryRoundLeaderboardRewards. It must not block other rounds or the next start.

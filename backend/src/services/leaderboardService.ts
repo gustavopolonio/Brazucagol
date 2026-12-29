@@ -41,6 +41,18 @@ export function buildLeagueRoundId({
   return `${competitionId}:${leagueRound}`;
 }
 
+// The competition is part of the id because cup_rounds is a lookup table shared by every cup: the
+// cup round id alone would mix the goals of two cups at the same stage.
+export function buildCupLeaderboardRoundId({
+  competitionId,
+  cupRoundId,
+}: {
+  competitionId: string;
+  cupRoundId: string;
+}) {
+  return `${competitionId}:${cupRoundId}`;
+}
+
 export async function updateLeaderboardsOnGoal({
   playerId,
   seasonId,
@@ -201,7 +213,12 @@ export async function updateLeaderboardsForMatchGoal({
             competitionId: matchCompetitionContext.competitionId,
             leagueRound: matchCompetitionContext.leagueRound,
           })
-        : matchCompetitionContext.cupRoundId;
+        : matchCompetitionContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: matchCompetitionContext.competitionId,
+              cupRoundId: matchCompetitionContext.cupRoundId,
+            })
+          : null;
 
     await updateLeaderboardsOnGoal({
       playerId,

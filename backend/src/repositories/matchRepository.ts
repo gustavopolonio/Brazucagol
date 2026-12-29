@@ -26,6 +26,11 @@ export type InProgressLeagueRound = {
   leagueRound: number;
 };
 
+export type InProgressCupRound = {
+  competitionId: string;
+  cupRoundId: string;
+};
+
 export type RoundSeasonContext = {
   seasonId: string;
   matchType: Match["type"];
@@ -313,24 +318,31 @@ export async function getInProgressLeagueRound({
   return leagueRoundRows[0] ?? null;
 }
 
-interface GetInProgressCupRoundIdProps {
+interface GetInProgressCupRoundProps {
   db: Transaction | DbClient;
 }
 
-export async function getInProgressCupRoundId({
+export async function getInProgressCupRound({
   db,
-}: GetInProgressCupRoundIdProps): Promise<string | null> {
+}: GetInProgressCupRoundProps): Promise<InProgressCupRound | null> {
   const cupRoundRows = await db
     .select({
+      competitionId: matches.competitionId,
       cupRoundId: matches.cupRoundId,
     })
     .from(matches)
     .where(
-      and(eq(matches.status, "in_progress"), eq(matches.type, "cup"), isNotNull(matches.cupRoundId))
+      and(
+        eq(matches.status, "in_progress"),
+        eq(matches.type, "cup"),
+        isNotNull(matches.competitionId),
+        isNotNull(matches.cupRoundId)
+      )
     )
-    .groupBy(matches.cupRoundId);
+    .groupBy(matches.competitionId, matches.cupRoundId)
+    .limit(1);
 
-  return cupRoundRows[0]?.cupRoundId ?? null;
+  return cupRoundRows[0] ?? null;
 }
 
 interface GetInProgressSeasonIdProps {
