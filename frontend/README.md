@@ -75,9 +75,12 @@ Without PR #55 a player that the server took out of play only comes back with a 
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
-- The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
-  changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
-  has no list of clubs yet (#38).
+- `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
+  in the mock data, because no endpoint has them.
+- The API has no list of the proposals that a club sent. `/mercado` can only cancel the ones that were sent in the
+  same browser (`stores/sentProposalsStore.ts`), and does not know which ones were already answered.
+- After a transfer the header still shows the mock club, and "Comprar passe" in `/trocar-time` does nothing: the
+  header and the store have no real data yet (#120).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted

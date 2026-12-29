@@ -65,7 +65,7 @@ function isAllTimeRankingEntry(value: unknown): value is AllTimeRankingEntry {
  * Leaves out the entries that this version of the app cannot read. Throws when there is no list, or when none
  * of its entries can be read: an empty list would tell the player that there is nothing to show.
  */
-function readList<Entry>(list: unknown, isEntry: (value: unknown) => value is Entry): Entry[] {
+export function readList<Entry>(list: unknown, isEntry: (value: unknown) => value is Entry): Entry[] {
   if (!Array.isArray(list)) {
     throw new Error("The API answered without the list");
   }
