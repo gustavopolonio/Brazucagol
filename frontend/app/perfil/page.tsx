@@ -1,20 +1,10 @@
 import { GameLayout } from "@/components/layout/GameLayout";
-import { PlayerProfile } from "@/components/profile/PlayerProfile";
-import { demoPlayerProfileData } from "@/components/profile/profileDemoData";
+import { ProfilePage } from "@/components/profile/ProfilePage";
 
-export default function ProfilePage() {
-  const isLoggedIn = true;
-  const authenticatedPlayerId = "player-7";
-  const viewedProfilePlayerId = "player-7";
-  const isViewingOwnProfile =
-    isLoggedIn && authenticatedPlayerId === viewedProfilePlayerId;
-
+export default function PerfilPage() {
   return (
     <GameLayout>
-      <PlayerProfile
-        isViewingOwnProfile={isViewingOwnProfile}
-        profileData={demoPlayerProfileData}
-      />
+      <ProfilePage />
     </GameLayout>
   );
 }

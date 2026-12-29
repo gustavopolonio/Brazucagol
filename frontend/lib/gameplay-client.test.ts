@@ -471,6 +471,16 @@ test("a player without a match has no action and no attempt", async () => {
   assert.deepEqual(testClient.attempts, []);
 });
 
+test("loads the current match again when it is asked to, for example after a transfer", async () => {
+  const { client, requestCounts, server } = await createPlayingClient();
+  server.match = server.match && { ...server.match, id: "match-of-the-new-club" };
+  client.refreshCurrentMatch();
+  await letRequestsFinish();
+
+  assert.equal(requestCounts.match, 2);
+  assert.equal(useGameplayStore.getState().currentMatch?.id, "match-of-the-new-club");
+});
+
 test("stopping leaves no listener, request or value behind", async () => {
   const { client, listeners, requestCounts, setConnection } = await createPlayingClient();
   const outcome = client.attemptGoal("free_kick");

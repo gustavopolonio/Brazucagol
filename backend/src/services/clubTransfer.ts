@@ -19,7 +19,7 @@ import { unlockAchievement } from "@/services/achievements";
 import { assertClubLeaderRoleAccess } from "@/services/clubAccess";
 import { notifyClubLeaders } from "@/services/clubLeaderNotification";
 import { lockClubRoundInProgress, transferPlayerToClub } from "@/services/clubMembershipTransfer";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationBestEffort } from "@/services/notification";
 import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
 import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 import { syncPlayerClubRoom } from "@/sockets/clubRooms";
@@ -176,7 +176,7 @@ export async function createTransferProposal({
     };
   });
 
-  await createAndDeliverNotification({
+  await createAndDeliverNotificationBestEffort({
     playerId: transactionResult.targetPlayerId,
     type: "transfer_proposal_received",
     payload: {
@@ -331,7 +331,7 @@ export async function acceptTransferProposal({
     },
   });
 
-  await createAndDeliverNotification({
+  await createAndDeliverNotificationBestEffort({
     playerId: transactionResult.targetPlayerId,
     type: "system",
     payload: {
