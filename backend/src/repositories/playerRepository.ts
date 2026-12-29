@@ -129,7 +129,16 @@ export async function getPlayerVipForUpdate({
     for update
   `);
 
-  return (result.rows[0] as PlayerVipRow | undefined) ?? null;
+  // Raw SQL skips the column mapping, so timestamps arrive as strings.
+  const row = result.rows[0] as { id: string; vipExpiresAt: Date | string | null } | undefined;
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    vipExpiresAt: row.vipExpiresAt === null ? null : new Date(row.vipExpiresAt),
+  };
 }
 
 interface DecrementPlayerCoinsProps {
