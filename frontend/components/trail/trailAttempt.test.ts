@@ -78,15 +78,17 @@ function openScene(resultSource: TrailResultSource) {
   const sendEvent = (event: TrailSequenceEvent) => {
     sequence = advanceTrailSequence(sequence, event);
   };
+  const endPass = () => sendEvent({ type: "phaseEnded", phase: "passing" });
   const attempt: TrailAttempt = createTrailAttempt({ resultSource, getSequence: () => sequence, sendEvent });
 
   return {
     attempt,
     getSequence: () => sequence,
     sendEvent,
+    endPass,
     pickAndPass: (pieceId: string) => {
-      sendEvent({ type: "piecePicked", pieceId });
-      sendEvent({ type: "phaseEnded", phase: "passing" });
+      void attempt.pickPiece(pieceId);
+      endPass();
     },
   };
 }
@@ -108,48 +110,61 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-test("nothing is sent until the start, which sends one attempt, and the picks send nothing", async () => {
+test("nothing is sent until the first pick, which sends one attempt without the piece, and the other picks send nothing", async () => {
   const { attempts, client, sendResult } = await connectToServer();
-  const { attempt, getSequence, pickAndPass } = openScene(createServerTrailResultSource(() => client));
-  assert.deepEqual(attempts, []);
+  const { attempt, endPass, getSequence, pickAndPass } = openScene(createServerTrailResultSource(() => client));
+  void attempt.pickPiece("attack-1");
+  assert.deepEqual([getSequence().phase, attempts], ["ready", []]);
 
-  void attempt.start();
-  void attempt.start();
-  assert.equal(getSequence().phase, "waiting");
-  await sendResult(createGoalResult("scored"));
-  assert.deepEqual([getSequence().phase, getSequence().isGoal, getSequence().wrongStepIndex], ["choosing", true, null]);
-
-  void attempt.start();
-  ["defence-1", "midfield-2", "attack-3"].forEach(pickAndPass);
-  assert.equal(getSequence().phase, "shot");
+  // A double click, and one more piece before the answer.
+  void attempt.pickPiece("defence-1");
+  void attempt.pickPiece("defence-1");
+  void attempt.pickPiece("defence-2");
+  assert.deepEqual([getSequence().phase, getSequence().pickedPieceIds], ["waiting", ["defence-1"]]);
   assert.deepEqual(attempts, [{ actionType: "trail", matchId: "match-1" }]);
+
+  await sendResult(createGoalResult("scored"));
+  assert.deepEqual([getSequence().phase, getSequence().isGoal, getSequence().wrongStepIndex], ["passing", true, null]);
+  endPass();
+  ["midfield-2", "attack-3"].forEach(pickAndPass);
+  assert.equal(getSequence().phase, "shot");
+  assert.equal(attempts.length, 1);
 });
 
 test("a miss of the server has one wrong step", async () => {
   const { client, sendResult } = await connectToServer();
   const { attempt, getSequence } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  void attempt.pickPiece("defence-1");
   await sendResult(createGoalResult("missed"));
   assert.equal(getSequence().isGoal, false);
   assert.ok([0, 1, 2].includes(getSequence().wrongStepIndex ?? -1));
 });
 
-test("a scene that is closed before the start sends nothing and says nothing", async () => {
+test("a scene that is closed before the first pick sends nothing, says nothing and leaves the action available", async () => {
   const { attempts, client } = await connectToServer();
-  const { attempt } = openScene(createServerTrailResultSource(() => client));
+  const { attempt, getSequence, sendEvent } = openScene(createServerTrailResultSource(() => client));
+  sendEvent({ type: "closeRequested" });
+  await attempt.pickPiece("defence-1");
+  assert.equal(getSequence().phase, "closing");
   attempt.cancel();
-  await attempt.start();
+  await attempt.pickPiece("defence-1");
+
+  // Gone without the closing animation, like when the screen changes.
+  const goneScene = openScene(createServerTrailResultSource(() => client));
+  goneScene.attempt.cancel();
+  await goneScene.attempt.pickPiece("defence-1");
+  assert.equal(goneScene.getSequence().phase, "ready");
   assert.deepEqual(attempts, []);
-  assert.equal(getMessage(), null);
+  assert.deepEqual([getMessage(), isTrailBlocked()], [null, false]);
 });
 
 test("closed in the middle of the move: the bar has the goal and the new cooldown", async () => {
   const { client, sendResult, server } = await connectToServer();
-  const { attempt, pickAndPass, sendEvent } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  const { attempt, endPass, sendEvent } = openScene(createServerTrailResultSource(() => client));
+  void attempt.pickPiece("defence-1");
   server.remainingMilliseconds = { free_kick: 0, penalty: 0, trail: COOLDOWN_MILLISECONDS };
   await sendResult(createGoalResult("scored"));
-  pickAndPass("defence-1");
+  endPass();
   assert.equal(getMessage(), null);
 
   sendEvent({ type: "closeRequested" });
@@ -162,7 +177,7 @@ test("closed in the middle of the move: the bar has the goal and the new cooldow
 test("closed before the answer: the bar waits for it, and shows it", async () => {
   const { attempts, client, sendResult } = await connectToServer();
   const { attempt, getSequence } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  void attempt.pickPiece("defence-1");
   attempt.cancel();
   assert.equal(getMessage(), null);
   assert.equal(isTrailBlocked(), true);
@@ -175,10 +190,11 @@ test("closed before the answer: the bar waits for it, and shows it", async () =>
 
 test("closed after it told the result: the bar does not repeat it", async () => {
   const { client, sendResult } = await connectToServer();
-  const { attempt, getSequence, pickAndPass, sendEvent } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  const { attempt, endPass, getSequence, pickAndPass, sendEvent } = openScene(createServerTrailResultSource(() => client));
+  void attempt.pickPiece("defence-1");
   await sendResult(createGoalResult("scored"));
-  ["defence-1", "midfield-2", "attack-3"].forEach(pickAndPass);
+  endPass();
+  ["midfield-2", "attack-3"].forEach(pickAndPass);
   sendEvent({ type: "phaseEnded", phase: "shot" });
   assert.equal(getSequence().phase, "result");
   attempt.cancel();
@@ -188,7 +204,7 @@ test("closed after it told the result: the bar does not repeat it", async () => 
 test("an answer without a result is a failure of the scene, with the text of the bar when there is a better one", async () => {
   const { client, sendResult } = await connectToServer();
   const { attempt, getSequence } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  void attempt.pickPiece("defence-1");
   await sendResult({ status: "cooldown", ttlRemainingSeconds: 95 });
   assert.deepEqual([getSequence().phase, getSequence().failureText], ["failed", "Aguarde 1:35 para tentar de novo."]);
   attempt.cancel();
@@ -198,7 +214,7 @@ test("an answer without a result is a failure of the scene, with the text of the
 test("no answer in 8 s, or a lost connection, is a neutral failure, and a late goal goes to the bar", async () => {
   const { client, sendResult, setConnection } = await connectToServer();
   const lateScene = openScene(createServerTrailResultSource(() => client));
-  void lateScene.attempt.start();
+  void lateScene.attempt.pickPiece("defence-1");
   await advance(GOAL_RESULT_TIMEOUT_MILLISECONDS);
   assert.deepEqual([lateScene.getSequence().phase, lateScene.getSequence().failureText], ["failed", null]);
   await sendResult(createGoalResult("scored"));
@@ -207,7 +223,7 @@ test("no answer in 8 s, or a lost connection, is a neutral failure, and a late g
 
   await advance(COOLDOWN_MILLISECONDS);
   const disconnectedScene = openScene(createServerTrailResultSource(() => client));
-  void disconnectedScene.attempt.start();
+  void disconnectedScene.attempt.pickPiece("defence-1");
   setConnection("connecting");
   await letRequestsFinish();
   assert.deepEqual([disconnectedScene.getSequence().phase, disconnectedScene.getSequence().failureText], ["failed", null]);
@@ -222,7 +238,7 @@ test("an action that is not available sends nothing and fails", async () => {
 
   for (const getClient of [() => client, () => null]) {
     const { attempt, getSequence } = openScene(createServerTrailResultSource(getClient));
-    await attempt.start();
+    await attempt.pickPiece("defence-1");
     assert.equal(getSequence().phase, "failed");
   }
   assert.deepEqual(attempts, []);
@@ -231,7 +247,7 @@ test("an action that is not available sends nothing and fails", async () => {
 test("a scene that closes because the player left puts no message in the store of the next one", async () => {
   const { client } = await connectToServer();
   const { attempt } = openScene(createServerTrailResultSource(() => client));
-  void attempt.start();
+  void attempt.pickPiece("defence-1");
   client.stop();
   attempt.cancel();
   await letRequestsFinish();
@@ -240,13 +256,13 @@ test("a scene that closes because the player left puts no message in the store o
 
 test("a source without its own limit fails after 8 s, or when it rejects", async () => {
   const silentScene = openScene({ hasOwnTimeLimit: false, requestResult: () => new Promise(() => {}) });
-  void silentScene.attempt.start();
+  void silentScene.attempt.pickPiece("defence-1");
   await advance(PENALTY_RESULT_TIMEOUT_MILLISECONDS - 1);
   assert.equal(silentScene.getSequence().phase, "waiting");
   await advance(1);
   assert.equal(silentScene.getSequence().phase, "failed");
 
   const failingScene = openScene({ hasOwnTimeLimit: false, requestResult: () => Promise.reject(new Error("No result")) });
-  await failingScene.attempt.start();
+  await failingScene.attempt.pickPiece("defence-1");
   assert.equal(failingScene.getSequence().phase, "failed");
 });

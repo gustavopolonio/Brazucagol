@@ -85,7 +85,8 @@ function hasShot({ isMoveOver, pickedPieceIds }: TrailSequence): boolean {
 export function getBallPoint(sequence: TrailSequence): BoardPoint {
   const piece = getPickedPiece(sequence);
 
-  if (!piece) {
+  // It waits for the result.
+  if (!piece || sequence.isGoal === null) {
     return BALL_START;
   }
 
@@ -125,5 +126,5 @@ export function getPieceStatus(sequence: TrailSequence, stepIndex: number, piece
     return stepIndex === wrongStepIndex ? "wrong" : "correct";
   }
 
-  return phase === "choosing" && stepIndex === pickedPieceIds.length ? "selectable" : "idle";
+  return (phase === "ready" || phase === "choosing") && stepIndex === pickedPieceIds.length ? "selectable" : "idle";
 }

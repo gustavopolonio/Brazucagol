@@ -53,12 +53,14 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
   that arrives later is shown by the action bar. With mock data the scene draws its own result.
-- `components/trail/`: the scene of the trail (tiki-taka), a board of button football. "Começar jogada" sends the only
-  attempt, and the result is known before the first pick. **The rest is staged**: the picks are never sent and change
-  nothing. With a goal the three picks are shown as correct; without one, a step drawn by the scene shows its pick as
-  the wrong one, whichever it is. The chance is the `GOAL_PROBABILITY_TRAIL` of the backend, not the number of pieces,
-  so no text may say that there is a right piece to find. A scene that is closed before it tells the result leaves it
-  to the action bar (`showOutcome()` of the gameplay client).
+- `components/trail/`: the scene of the trail (tiki-taka), a board of button football. The first pick, a piece of the
+  defence, sends the only attempt and restarts the cooldown: the scene says it before, and closing before it costs
+  nothing. The ball waits for the result. **The rest is staged**: the picks are never sent and change nothing. With a
+  goal the three picks are shown as correct; without one, a step drawn by the scene shows its pick as the wrong one,
+  whichever it is. The chance is the `GOAL_PROBABILITY_TRAIL` of the backend, not the number of pieces, so no text may
+  say that there is a right piece to find. A scene that is closed before it tells the result cancels nothing: the
+  action bar tells it (`showOutcome()` of the gameplay client). A cooldown that starts in another tab locks the first
+  pick with the time that is left, like in the kick scenes (`components/penalty/useKickChoice.ts`).
 - Mock data only, in development: `?trailReady` ignores the cooldown and `?trailOutcome=goal|missed|error|timeout`
   says the result. The ones of the kicks are in `components/penalty/penaltyDevelopmentOptions.ts`.
 

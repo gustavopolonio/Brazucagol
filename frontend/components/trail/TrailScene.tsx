@@ -1,9 +1,10 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { useKickChoice } from "@/components/penalty/useKickChoice";
 import { Button } from "@/components/ui/Button";
 import { getResultText } from "@/lib/action-bar-messages";
 import { cn } from "@/lib/cn";
@@ -15,6 +16,7 @@ import { canCloseTrail, TRAIL_PHASE_SECONDS, type TrailSequence } from "./trailS
 import { useTrailResult } from "./useTrailResult";
 import { useTrailSequence } from "./useTrailSequence";
 
+const NO_RETURN_TEXT = "Ao escolher a primeira peça, a jogada começa e não pode ser cancelada.";
 const RESULT_FAILURE_TEXT = "Não foi possível fazer a jogada agora. Tente novamente.";
 
 function getMoveEndText({ isGoal, pickedPieceIds }: TrailSequence): string {
@@ -25,10 +27,9 @@ function getMoveEndText({ isGoal, pickedPieceIds }: TrailSequence): string {
 /** What happens in the board. It never says that the pick matters, because it does not. */
 function getStatusText(sequence: TrailSequence): string {
   switch (sequence.phase) {
-  case "ready":
-    return "Uma peça na zaga, uma no meio e uma no ataque.";
   case "waiting":
-    return "Entrando em campo...";
+    return "Começando a jogada...";
+  case "ready":
   case "choosing":
     return TRAIL_STEPS[sequence.pickedPieceIds.length].prompt;
   case "passing":
@@ -50,11 +51,16 @@ type TrailSceneProps = {
   onClose: () => void;
 };
 
-/** The trail, a move of button football in the whole screen. Its result is known before the first pick. */
+/** The trail, a move of button football in the whole screen. The first pick sends the attempt, and its result comes before the ball moves. */
 export function TrailScene({ crestImageUrl, onClose }: Readonly<TrailSceneProps>) {
-  const { sequence, startMove, pickPiece, requestClose } = useTrailSequence(useTrailResult(), onClose);
+  const { sequence, pickPiece, requestClose } = useTrailSequence(useTrailResult(), onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const noReturnTextId = useId();
   const { failureText, isGoal, phase } = sequence;
+  const isReady = phase === "ready";
+  const { cooldownText, isLocked } = useKickChoice("trail", !isReady);
+  const isFirstPickLocked = isReady && isLocked;
+  const hasNoReturnText = isReady && !isLocked;
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -67,12 +73,14 @@ export function TrailScene({ crestImageUrl, onClose }: Readonly<TrailSceneProps>
     };
   }, []);
 
-  // The button that was pressed is gone or disabled, and would lose the focus. It goes to the first piece of the next step.
+  // A disabled button would lose the focus. It goes to the first piece of the next step, but never to the one that starts the
+  // move: a key that is still down must not take the shot.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || dialog.querySelector("button:enabled:focus")) return;
-    (dialog.querySelector<HTMLElement>("[data-trail-piece]:enabled") ?? dialog).focus();
-  }, [phase]);
+    const nextPiece = isReady ? null : dialog.querySelector<HTMLElement>("[data-trail-piece]:enabled");
+    (nextPiece ?? dialog).focus();
+  }, [isFirstPickLocked, isReady, phase]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -86,6 +94,7 @@ export function TrailScene({ crestImageUrl, onClose }: Readonly<TrailSceneProps>
 
   return createPortal(
     <div
+      aria-describedby={hasNoReturnText ? noReturnTextId : undefined}
       aria-label="Jogada de tiki-taka"
       aria-modal="true"
       className={cn(
@@ -113,7 +122,7 @@ export function TrailScene({ crestImageUrl, onClose }: Readonly<TrailSceneProps>
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-        <TrailBoard crestImageUrl={crestImageUrl} onPick={pickPiece} sequence={sequence} />
+        <TrailBoard crestImageUrl={crestImageUrl} isLocked={isFirstPickLocked} onPick={pickPiece} sequence={sequence} />
         {/* At the bottom, so it does not cover the picks nor what happens in the goal. */}
         <div aria-live="assertive" className="pointer-events-none absolute inset-x-0 bottom-[3%] flex justify-center px-4">
           {phase === "result" && isGoal !== null ? (
@@ -131,11 +140,9 @@ export function TrailScene({ crestImageUrl, onClose }: Readonly<TrailSceneProps>
 
       {/* Always as tall, so that the board does not change its size. */}
       <div className="relative mx-auto flex h-36 w-full max-w-[1180px] flex-col items-center justify-center gap-3 rounded-[18px] bg-white px-4 text-center [@media(max-height:480px)]:h-16 [@media(max-height:480px)]:flex-row">
-        <p className="text-xl leading-tight font-black text-balance text-[#2c7a37] [@media(max-height:480px)]:text-base" role="status">{getStatusText(sequence)}</p>
-        {phase === "ready" ? (
-          <Button className="min-h-12 w-full max-w-xs touch-manipulation text-base font-black" onClick={startMove} radius="xl" variant="primary">
-            Começar jogada
-          </Button>
+        <p className="text-xl leading-tight font-black text-balance text-[#2c7a37] [@media(max-height:480px)]:text-base" role="status">{(isReady && cooldownText) || getStatusText(sequence)}</p>
+        {hasNoReturnText ? (
+          <p className="text-sm leading-tight font-bold text-balance text-(--homepage-panel-text-strong)" id={noReturnTextId}>{NO_RETURN_TEXT}</p>
         ) : null}
       </div>
 

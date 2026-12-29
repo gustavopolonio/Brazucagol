@@ -32,9 +32,8 @@ export function useTrailSequence(resultSource: TrailResultSource, onFinished: ()
     if (isFinished) onFinished();
   }, [isFinished, onFinished]);
 
-  const startMove = useCallback(() => void attemptRef.current?.start(), []);
-  const pickPiece = useCallback((pieceId: string) => sendEvent({ type: "piecePicked", pieceId }), [sendEvent]);
+  const pickPiece = useCallback((pieceId: string) => void attemptRef.current?.pickPiece(pieceId), []);
   const requestClose = useCallback(() => sendEvent({ type: "closeRequested" }), [sendEvent]);
 
-  return { sequence, startMove, pickPiece, requestClose };
+  return { sequence, pickPiece, requestClose };
 }

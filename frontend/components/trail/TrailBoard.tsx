@@ -58,12 +58,14 @@ function ClubPiece({ crestImageUrl }: Readonly<{ crestImageUrl?: string }>) {
 
 type TrailBoardProps = {
   crestImageUrl?: string;
+  // Nothing can be picked, although it is the turn of the player.
+  isLocked: boolean;
   onPick: (pieceId: string) => void;
   sequence: TrailSequence;
 };
 
 /** Everything here comes from the sequence. It fills the space of its parent, which must have a size. */
-export function TrailBoard({ crestImageUrl, onPick, sequence }: Readonly<TrailBoardProps>) {
+export function TrailBoard({ crestImageUrl, isLocked, onPick, sequence }: Readonly<TrailBoardProps>) {
   const isBallMoving = sequence.phase === "passing" || sequence.phase === "shot" || sequence.phase === "lost";
   const moveStyle = { transitionDuration: `${TRAIL_PHASE_SECONDS.passing}s` };
 
@@ -86,7 +88,8 @@ export function TrailBoard({ crestImageUrl, onPick, sequence }: Readonly<TrailBo
             {label}
           </span>
           {pieces.map((piece, pieceIndex) => {
-            const status = getPieceStatus(sequence, stepIndex, piece.id);
+            const turnStatus = getPieceStatus(sequence, stepIndex, piece.id);
+            const status = turnStatus === "selectable" && isLocked ? "idle" : turnStatus;
 
             return (
               <Button

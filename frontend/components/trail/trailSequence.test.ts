@@ -29,17 +29,22 @@ function endPhase(sequence: TrailSequence): TrailSequence {
   return send(sequence, { type: "phaseEnded", phase: sequence.phase });
 }
 
-function startMove(isGoal: boolean, wrongStepDraw = 0): TrailSequence {
-  return send(INITIAL_TRAIL_SEQUENCE, { type: "started" }, { type: "resultReceived", isGoal, wrongStepDraw });
+function pickPiece(pieceId: string): TrailSequenceEvent {
+  return { type: "piecePicked", pieceId };
 }
 
-/** The player picks until the scene tells the result. */
+/** The first pick, and the answer to it. */
+function startMove(isGoal: boolean, wrongStepDraw = 0, firstPieceId = "defence-1"): TrailSequence {
+  return send(INITIAL_TRAIL_SEQUENCE, pickPiece(firstPieceId), { type: "resultReceived", isGoal, wrongStepDraw });
+}
+
+/** The player goes on picking until the scene tells the result. */
 function play(picks: string[], isGoal: boolean, wrongStepDraw = 0): { phases: TrailPhase[]; sequence: TrailSequence } {
-  let sequence = startMove(isGoal, wrongStepDraw);
+  let sequence = startMove(isGoal, wrongStepDraw, picks[0]);
   const phases = [sequence.phase];
   while (sequence.phase !== "result") {
     sequence = sequence.phase === "choosing"
-      ? send(sequence, { type: "piecePicked", pieceId: picks[sequence.pickedPieceIds.length] })
+      ? send(sequence, pickPiece(picks[sequence.pickedPieceIds.length]))
       : endPhase(sequence);
     phases.push(sequence.phase);
   }
@@ -69,7 +74,7 @@ test("a goal has no wrong step, and without one each step is the wrong one with 
 test("a goal: whatever the player picks, all the picks are correct and the ball ends in the net", () => {
   for (const picks of ALL_PICKS) {
     const { phases, sequence } = play(picks, true);
-    assert.deepEqual(phases, ["choosing", "passing", "choosing", "passing", "choosing", "passing", "shot", "result"]);
+    assert.deepEqual(phases, ["passing", "choosing", "passing", "choosing", "passing", "shot", "result"]);
     assert.deepEqual([countPieces(sequence, "correct"), countPieces(sequence, "wrong")], [3, 0]);
     assert.ok(isBallInNet(sequence));
     assert.notEqual(getGoalkeeperPoint(sequence).across, getBallPoint(sequence).across);
@@ -96,44 +101,61 @@ test("the goalkeeper only moves for a shot, and gets to the one of a wrong piece
   assert.equal(getGoalkeeperPoint(savedShot).across, getBallPoint(savedShot).across);
 });
 
+test("the first pick is a piece of the defence, and only starts the wait for the result", () => {
+  assert.equal(countPieces(INITIAL_TRAIL_SEQUENCE, "selectable"), 4);
+  for (const pieceId of [...midfieldPieces, ...attackPieces, "unknown"]) {
+    assert.equal(send(INITIAL_TRAIL_SEQUENCE, pickPiece(pieceId)), INITIAL_TRAIL_SEQUENCE);
+  }
+
+  for (const pieceId of defencePieces) {
+    const waiting = send(INITIAL_TRAIL_SEQUENCE, pickPiece(pieceId));
+    assert.deepEqual([waiting.phase, waiting.pickedPieceIds, waiting.isGoal], ["waiting", [pieceId], null]);
+    assert.equal(getPieceStatus(waiting, 0, pieceId), "picked");
+    assert.equal(countPieces(waiting, "selectable"), 0);
+    assert.deepEqual(getBallPoint(waiting), getBallPoint(INITIAL_TRAIL_SEQUENCE));
+    for (const otherPieceId of ["defence-3", "midfield-1"]) assert.equal(send(waiting, pickPiece(otherPieceId)), waiting);
+  }
+});
+
 test("the player picks in order, one piece of each step, and only when it is his turn", () => {
-  const choosing = startMove(true);
-  assert.equal(countPieces(choosing, "selectable"), 4);
-  assert.equal(send(choosing, { type: "piecePicked", pieceId: "attack-1" }), choosing);
-
-  const passing = send(choosing, { type: "piecePicked", pieceId: "defence-2" });
+  const passing = startMove(true);
+  assert.notDeepEqual(getBallPoint(passing), getBallPoint(INITIAL_TRAIL_SEQUENCE));
   assert.equal(countPieces(passing, "selectable"), 0);
-  assert.equal(send(passing, { type: "piecePicked", pieceId: "defence-3" }), passing);
-  assert.equal(send(INITIAL_TRAIL_SEQUENCE, { type: "piecePicked", pieceId: "defence-1" }), INITIAL_TRAIL_SEQUENCE);
+  assert.equal(send(passing, pickPiece("midfield-1")), passing);
 
-  const nextStep = endPhase(passing);
-  assert.equal(countPieces(nextStep, "selectable"), 3);
-  assert.equal(send(nextStep, { type: "piecePicked", pieceId: "defence-1" }), nextStep);
+  const midfieldStep = endPhase(passing);
+  assert.equal(countPieces(midfieldStep, "selectable"), 3);
+  for (const pieceId of [...defencePieces, ...attackPieces]) assert.equal(send(midfieldStep, pickPiece(pieceId)), midfieldStep);
+
+  const attackStep = endPhase(send(midfieldStep, pickPiece("midfield-1")));
+  assert.equal(countPieces(attackStep, "selectable"), 3);
+  assert.equal(send(attackStep, pickPiece("midfield-2")), attackStep);
 });
 
 test("a pick says nothing about the result until the ball gets to the piece", () => {
-  const passing = send(startMove(false, WRONG_STEP_DRAWS[0]), { type: "piecePicked", pieceId: "defence-2" });
+  const passing = startMove(false, WRONG_STEP_DRAWS[0], "defence-2");
   assert.equal(getPieceStatus(passing, 0, "defence-2"), "picked");
-  assert.deepEqual(passing, { ...send(startMove(true), { type: "piecePicked", pieceId: "defence-2" }), isGoal: false, wrongStepIndex: 0 });
+  assert.deepEqual(getBallPoint(passing), getBallPoint(startMove(true, 0, "defence-2")));
   assert.equal(getPieceStatus(endPhase(passing), 0, "defence-2"), "wrong");
 });
 
 test("a failure ends the wait with its text, and there is no move", () => {
-  const waiting = send(INITIAL_TRAIL_SEQUENCE, { type: "started" });
+  const waiting = send(INITIAL_TRAIL_SEQUENCE, pickPiece("defence-1"));
   const failed = send(waiting, { type: "resultFailed", failureText: "Aguarde" });
   assert.deepEqual([failed.phase, failed.failureText, failed.isOutcomeShown], ["failed", "Aguarde", true]);
+  assert.deepEqual(getBallPoint(failed), getBallPoint(INITIAL_TRAIL_SEQUENCE));
   assert.equal(send(waiting, { type: "resultFailed" }).failureText, null);
   assert.equal(send(failed, { type: "resultReceived", isGoal: true, wrongStepDraw: 0 }), failed);
   assert.equal(countPieces(failed, "selectable"), 0);
 });
 
-test("the result only arrives once, and only after the start", () => {
+test("the result only arrives once, and only after the first pick", () => {
   const result: TrailSequenceEvent = { type: "resultReceived", isGoal: true, wrongStepDraw: 0 };
   assert.equal(send(INITIAL_TRAIL_SEQUENCE, result), INITIAL_TRAIL_SEQUENCE);
-  const choosing = startMove(false);
-  assert.equal(send(choosing, result), choosing);
-  assert.equal(send(choosing, { type: "resultFailed" }), choosing);
-  assert.equal(send(choosing, { type: "started" }), choosing);
+  assert.equal(send(INITIAL_TRAIL_SEQUENCE, { type: "resultFailed" }), INITIAL_TRAIL_SEQUENCE);
+  const passing = startMove(false);
+  assert.equal(send(passing, result), passing);
+  assert.equal(send(passing, { type: "resultFailed" }), passing);
 });
 
 test("the scene can be closed at any moment, and remembers if it told the result", () => {
@@ -142,6 +164,10 @@ test("the scene can be closed at any moment, and remembers if it told the result
   const closedEarly = send(startMove(true), { type: "closeRequested" });
   assert.deepEqual([closedEarly.phase, closedEarly.isOutcomeShown], ["closing", false]);
   assert.equal(endPhase(closedEarly).isFinished, true);
+
+  const closedWhileWaiting = send(INITIAL_TRAIL_SEQUENCE, pickPiece("defence-1"), { type: "closeRequested" });
+  assert.deepEqual([closedWhileWaiting.phase, closedWhileWaiting.isOutcomeShown], ["closing", false]);
+  assert.deepEqual(getBallPoint(closedWhileWaiting), getBallPoint(INITIAL_TRAIL_SEQUENCE));
 
   const { sequence } = play(["defence-1", "midfield-1", "attack-1"], true);
   assert.deepEqual([endPhase(sequence).phase, endPhase(sequence).isOutcomeShown], ["closing", true]);
