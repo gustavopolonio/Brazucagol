@@ -1,3 +1,6 @@
+import type { ActionAvailability } from "@/lib/action-availability";
+import type { GoalActionType } from "@/lib/socket-events";
+
 export type ClubBadgeData = {
   id: number;
   name: string;
@@ -20,11 +23,16 @@ export type AccountOption = {
 };
 
 export type ActionButtonData = {
-  id: "auto" | "penalty" | "freeKick" | "trail";
+  id: GoalActionType;
   label: string;
   primaryColor: string;
   secondaryColor: string;
-  cooldownRemainingSeconds: number;
+};
+
+export type ActionButtonState = ActionAvailability & {
+  // When the cooldown ends, in the clock of this device. `null` when it is not known.
+  cooldownDeadline: number | null;
+  // Only to draw the progress around the button.
   cooldownTotalSeconds: number;
 };
 
