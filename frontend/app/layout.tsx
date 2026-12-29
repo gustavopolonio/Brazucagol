@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { PlayerSessionProvider } from "@/components/session/PlayerSessionProvider";
+import { RealtimeSubscriber } from "@/components/session/RealtimeSubscriber";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +16,10 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body>
-        {children}
+        <PlayerSessionProvider>
+          <RealtimeSubscriber />
+          {children}
+        </PlayerSessionProvider>
       </body>
     </html>
   );

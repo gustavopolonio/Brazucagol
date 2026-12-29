@@ -1,14 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 
+import { RemoteImage } from "@/components/ui/RemoteImage";
 import { cn } from "@/lib/cn";
 
 export function LevelIconBadge({
   icon: Icon,
+  imageUrl,
   variant = "default",
   className,
   iconClassName,
 }: Readonly<{
   icon: LucideIcon;
+  /** Address of the icon that came from the server. `icon` is shown when it is missing or does not load. */
+  imageUrl?: string;
   variant?: "default" | "softAccent";
   className?: string;
   iconClassName?: string;
@@ -23,9 +27,13 @@ export function LevelIconBadge({
         className,
       )}
     >
-      <Icon
-        className={cn("h-5 w-5 text-(--homepage-level-icon)", iconClassName)}
-        strokeWidth={2.5}
+      <RemoteImage
+        alt=""
+        fallback={
+          <Icon className={cn("h-5 w-5 text-(--homepage-level-icon)", iconClassName)} strokeWidth={2.5} />
+        }
+        imageUrl={imageUrl}
+        key={imageUrl}
       />
     </div>
   );
