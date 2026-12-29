@@ -13,6 +13,7 @@ import {
 } from "@/repositories/matchRepository";
 import { lockRoundMatchesForFinalize } from "@/repositories/matchFinalizationRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
   checkHourSeasonRecordForHourKey,
   checkRoundSeasonRecordForRoundId,
@@ -154,7 +155,10 @@ async function checkRoundSeasonRecords({
       await checkRoundSeasonRecordForRoundId({
         db,
         seasonId: roundContext.seasonId,
-        roundId: roundContext.cupRoundId,
+        roundId: buildCupLeaderboardRoundId({
+          competitionId: roundContext.competitionId,
+          cupRoundId: roundContext.cupRoundId,
+        }),
       });
     }
   }
@@ -199,20 +203,22 @@ async function processRoundLeaderboardRewardsForDate(roundDate: Date): Promise<v
               competitionId: roundContext.competitionId,
               leagueRound: roundContext.leagueRound,
             })
-        : roundContext.cupRoundId;
+        : roundContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: roundContext.competitionId,
+              cupRoundId: roundContext.cupRoundId,
+            })
+          : null;
 
     if (!roundId) {
       continue;
     }
 
-    const periodKey =
-      roundContext.matchType === "league" ? roundId : `${roundContext.competitionId}:${roundId}`;
-
     try {
       await processRewardBatchIfPending({
-        processedKey: buildRoundLeaderboardRewardProcessedKey(periodKey),
+        processedKey: buildRoundLeaderboardRewardProcessedKey(roundId),
         processedTtlSeconds: ROUND_REWARD_PROCESSED_TTL_SECONDS,
-        processRewards: () => processRoundLeaderboardRewards({ roundId, periodKey }),
+        processRewards: () => processRoundLeaderboardRewards({ roundId }),
       });
     } catch (error) {
       // Retried by retryRoundLeaderboardRewards. It must not block other rounds or the next start.
@@ -239,13 +245,13 @@ export async function retryRoundLeaderboardRewards({
 }
 
 export async function runMatchLifecycleWorkerOnce() {
-  const finishedRound = await finishDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  const finishedRound = await finishDueRound();
 
   if (finishedRound.roundDate && finishedRound.matchesCount > 0) {
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
 
-  await startDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  await startDueRound();
   await retryRoundLeaderboardRewards();
 }
 

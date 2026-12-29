@@ -43,6 +43,10 @@ export async function buyStoreItemWithPlayerCoins({
       throw new Error("Store item not found.");
     }
 
+    if (!storeItem.isAvailableInStore) {
+      throw new Error("Store item is not available in store.");
+    }
+
     assertStoreItemAllowsCoins(
       storeItem.pricingType,
       "Store item cannot be purchased with player coins."
@@ -96,37 +100,45 @@ export async function buyStoreItemWithPlayerCoins({
 
   await unlockAchievement(actorPlayerId, "first_purchase");
 
-  if (transactionResult.storeItemType === "vip") {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "vip_received",
-      payload: {
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
-  } else if (transactionResult.storeItemType === "transfer_pass") {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "transfer_pass_received",
-      payload: {
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
-  } else {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "system",
-      payload: {
-        message: "Item received in inventory.",
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
+  try {
+    if (transactionResult.storeItemType === "vip") {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "vip_received",
+        payload: {
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    } else if (transactionResult.storeItemType === "transfer_pass") {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "transfer_pass_received",
+        payload: {
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    } else {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "system",
+        payload: {
+          message: "Item received in inventory.",
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    }
+  } catch (error) {
+    // The purchase is already committed. Failing here would make the client retry and buy twice.
+    console.error(
+      `[player_economy] purchase notification failed playerId=${actorPlayerId} storeItemId=${storeItemId} quantity=${quantity}`,
+      error
+    );
   }
 
   return {

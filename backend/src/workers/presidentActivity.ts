@@ -1,33 +1,35 @@
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
-import { listActivePresidents } from "@/repositories/clubMembersRepository";
-import { hasPenaltyAttemptSince } from "@/repositories/playerRoundStatsRepository";
+import {
+  listActivePresidents,
+  type ActivePresidentTenureRow,
+} from "@/repositories/clubMembersRepository";
+import { countFinishedRoundDaysSince } from "@/repositories/matchRepository";
 import { removeInactivePresident } from "@/services/clubPresidency";
+import { isPlayerInactiveForPresidency } from "@/services/presidentActivity";
 
-const PRESIDENT_ACTIVITY_WINDOW_DAYS = 5 * 24 * 60 * 60 * 1000; // 5 days
+// Counted in days that had a round, not in calendar days.
+const PRESIDENT_APPOINTMENT_GRACE_ROUND_DAYS = 1;
 const INACTIVE_PRESIDENT_REASON = "inactive_president_no_penalty_attempt";
-
-function resolveActivityStartDate(currentDate: Date): Date {
-  const activityWindowMilliseconds = PRESIDENT_ACTIVITY_WINDOW_DAYS;
-  return new Date(currentDate.getTime() - activityWindowMilliseconds);
-}
 
 async function processPresidentActivity({
   playerId,
   clubId,
-  activityStartDate,
-}: {
-  playerId: string;
-  clubId: string;
-  activityStartDate: Date;
-}): Promise<void> {
-  const hasAttemptedPenaltyRecently = await hasPenaltyAttemptSince({
+  appointedAt,
+  playerCreatedAt,
+}: ActivePresidentTenureRow): Promise<void> {
+  const roundDaysSinceAppointment = await countFinishedRoundDaysSince({
     db,
-    playerId,
-    sinceDate: activityStartDate,
+    sinceDate: appointedAt,
   });
 
-  if (hasAttemptedPenaltyRecently) {
+  if (roundDaysSinceAppointment < PRESIDENT_APPOINTMENT_GRACE_ROUND_DAYS) {
+    return;
+  }
+
+  const isInactive = await isPlayerInactiveForPresidency({ db, playerId, playerCreatedAt });
+
+  if (!isInactive) {
     return;
   }
 
@@ -35,17 +37,11 @@ async function processPresidentActivity({
 }
 
 export async function runPresidentActivityWorkerOnce(): Promise<void> {
-  const currentDate = new Date();
-  const activityStartDate = resolveActivityStartDate(currentDate);
   const activePresidents = await listActivePresidents({ db });
 
   for (const activePresident of activePresidents) {
     try {
-      await processPresidentActivity({
-        playerId: activePresident.playerId,
-        clubId: activePresident.clubId,
-        activityStartDate,
-      });
+      await processPresidentActivity(activePresident);
     } catch (error) {
       console.error(
         `President activity check failed for club ${activePresident.clubId} and player ${activePresident.playerId}`,
