@@ -4,7 +4,7 @@ import type { NewsPost, NewsSummary } from "@/lib/news-api";
 import { formatBrasiliaLongDate } from "../../lib/brasiliaTime.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
 
-/** All the texts are plain text. */
+/** All the texts are plain text, except the body of a post, which is markdown. */
 export type NewsListItem = {
   /** Only in the mock data: the API has no categories. */
   category?: string;

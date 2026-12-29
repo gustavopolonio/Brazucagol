@@ -62,13 +62,22 @@ and the code is taken out of the address. A user without a player sees "Crie seu
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
+- `components/news/news-markdown.ts`: rules of the body of a post, which is markdown. HTML is shown as text, and
+  images need an http(s) address. A link needs one too, and opens in another tab, or the path of a screen of the game,
+  such as `[Mercado](/mercado?a=1#b)`, and opens in the same one. Any other link, such as `mailto:` or `../mercado`,
+  is only its text, and so is an address without the marks of a link. Nobody checks that the screen exists. Lists,
+  quotes, links, bold and italics work up to the 20,000 characters of the API, but some bodies would stop the page and
+  are shown as plain text: the ones with more than 40 columns of spaces, quotes and lists before the text of a line
+  (a tab is 4), 60 marks that are opened and not closed, 1,000 loose asterisks after a word, 2,000 items of lists and
+  lines of quotes, 500 lines of `---` or `===`, or 4,500 marks of bold and italics. The title and the summary are always
+  plain text. It uses `react-markdown`, which never renders HTML by default, and `remark-breaks`, for
+  the single line breaks: about 37 KB (gzip), loaded only by `/noticias/[newsId]` and `/admin`.
 - `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (`isAdmin` of
   `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
   `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
   a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`.
 - `components/admin/news`: a post is saved only from its preview, which is the `NewsArticleContent` of the page of the
-  post. So the preview always follows that page: it is plain text now, and will show the markdown when that page does
-  (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
+  post. So the preview always follows that page, and shows the markdown the same way (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -128,8 +137,7 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
 - The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
-- The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
-  but it is shown as plain text, with its marks: no HTML is ever made from it.
+- The posts have no category in the API, so `/noticias` shows it only with mock data.
 - `/admin` cannot show the messages of the chat, because the API refuses `GET /chat/*` to an admin and has no other
   list. To delete a message, its id has to be found in the database. Private messages cannot be deleted.
 - `/admin` does not ask for a reason to mute a player: `PATCH /admin/players/:playerId/chat-mute` does not have one.

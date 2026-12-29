@@ -18,7 +18,7 @@ export type NewsSummary = {
   title: string;
 };
 
-/** The post of `GET /news/:newsId`. The body has line breaks. */
+/** The post of `GET /news/:newsId`. The body is markdown: see `components/news/news-markdown.ts`. */
 export type NewsPost = NewsSummary & {
   body: string;
 };

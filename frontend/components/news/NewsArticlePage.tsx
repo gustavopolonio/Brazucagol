@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
+import { NewsBody } from "@/components/news/NewsBody";
 import { NewsCover } from "@/components/news/NewsCover";
 import { NewsPanel } from "@/components/news/NewsPanel";
 import { NEWS_PANEL_ID, type NewsArticle } from "@/components/news/news-view";
@@ -50,8 +51,7 @@ export function NewsArticleContent({ newsArticle }: Readonly<{ newsArticle: News
 
       <NewsCover className="mt-6 h-56 w-full md:h-80" imageUrl={coverImageUrl} />
 
-      {/* Written by an admin: always text, never HTML. */}
-      <p className="mt-6 leading-8 whitespace-pre-wrap wrap-anywhere text-[var(--homepage-panel-text)]">{body}</p>
+      <NewsBody body={body} />
     </article>
   );
 }
