@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { Server } from "socket.io";
 import { env } from "@/env";
+import { toLoggableError } from "@/lib/errorLogging";
 import {
   authenticateSocketConnection,
   handleSocketConnected,
@@ -13,6 +14,7 @@ import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
 import { startOnlinePlayersCountEmitter } from "@/sockets/emitters/onlinePlayersCountEmitter";
 import { startAutoGoalSubscriber } from "@/sockets/autoGoalSubscriber";
+import { startNewsPublishedSubscriber } from "@/sockets/newsPublishedSubscriber";
 
 export function startSocketServer(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
@@ -27,6 +29,7 @@ export function startSocketServer(fastify: FastifyInstance) {
   setSocketServer(io);
   startLeaderboardSnapshotEmitter();
   startAutoGoalSubscriber();
+  startNewsPublishedSubscriber();
   startOnlinePlayersCountEmitter();
 
   io.on("connection", async (socket) => {
@@ -52,7 +55,7 @@ export function startSocketServer(fastify: FastifyInstance) {
       console.error(
         "Failed to handle socket connection",
         { socketId: socket.id, playerId: socket.data.playerId },
-        error
+        toLoggableError(error)
       );
       // Never keep a half-initialized socket: without handlers it would look connected but do nothing.
       socket.disconnect();

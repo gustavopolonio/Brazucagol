@@ -1,3 +1,6 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { clubMembers, clubs, players } from "@/db/schema";
+import { Transaction } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import {
   buildLeaderboardCacheRoundKey,
@@ -5,6 +8,39 @@ import {
   LEADERBOARD_CACHE_SEASON_KEY,
 } from "@/redis/keys/leaderboard";
 import { LeaderboardSnapshot } from "@/types/leaderboard.types";
+
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
+export type LeaderboardPlayerRow = {
+  playerId: string;
+  playerName: string;
+  clubId: string | null;
+  clubName: string | null;
+  clubLogoUrl: string | null;
+};
+
+interface ListLeaderboardPlayersByIdsProps {
+  db: Transaction | DbClient;
+  playerIds: string[];
+}
+
+export async function listLeaderboardPlayersByIds({
+  db,
+  playerIds,
+}: ListLeaderboardPlayersByIdsProps): Promise<LeaderboardPlayerRow[]> {
+  return db
+    .select({
+      playerId: players.id,
+      playerName: players.name,
+      clubId: clubs.id,
+      clubName: clubs.name,
+      clubLogoUrl: clubs.logoUrl,
+    })
+    .from(players)
+    .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
+    .leftJoin(clubs, and(eq(clubMembers.clubId, clubs.id), isNull(clubs.deletedAt)))
+    .where(and(inArray(players.id, playerIds), isNull(players.deletedAt)));
+}
 
 async function loadCachedLeaderboard(cacheKey: string): Promise<LeaderboardSnapshot | null> {
   try {
