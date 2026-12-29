@@ -1,14 +1,18 @@
 "use client";
 
 import { ClubSection } from "@/components/clubs/ClubSection";
+import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
 import { useClubCupSquad } from "@/components/clubs/useClub";
 import { SQUAD_CUP_NAME } from "@/components/rounds/rounds-view";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerListContent } from "@/components/ui/ServerListContent";
 
 /** The players that the club chose for the cup of the current season. Only for its members. */
-export function ClubCupSquadTab({ clubId }: Readonly<{ clubId: string }>) {
-  const { list, reload } = useClubCupSquad(clubId);
+export function ClubCupSquadTab({
+  clubId,
+  loadSeasonCompetitions,
+}: Readonly<{ clubId: string; loadSeasonCompetitions: LoadSeasonCompetitions }>) {
+  const { list, reload } = useClubCupSquad(clubId, loadSeasonCompetitions);
 
   return (
     <ServerListContent

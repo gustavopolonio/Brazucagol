@@ -149,18 +149,17 @@ function ReceivedProposalItem({
 }>) {
   return (
     <ProposalItem>
-      <div className="flex min-w-0 items-center gap-3">
-        <ClubLink clubId={proposal.club.id}>
+      <div className="min-w-0 space-y-1">
+        <ClubLink
+          className="flex w-fit max-w-full items-center gap-3 font-black text-[var(--homepage-panel-text-strong)]"
+          clubId={proposal.club.id}
+        >
           <ClubCrest {...proposal.club} />
+          <span className="min-w-0 wrap-anywhere">{proposal.club.name}</span>
         </ClubLink>
-        <div className="min-w-0">
-          <p className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)]">
-            <ClubLink clubId={proposal.club.id}>{proposal.club.name}</ClubLink>
-          </p>
-          <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
-            Recebida em {proposal.createdAtText}. Responda até {proposal.expiresAtText}.
-          </p>
-        </div>
+        <p className="text-xs font-bold text-[var(--homepage-panel-text-muted)]">
+          Recebida em {proposal.createdAtText}. Responda até {proposal.expiresAtText}.
+        </p>
       </div>
 
       <div className="flex gap-2">

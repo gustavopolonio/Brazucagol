@@ -18,6 +18,7 @@ import {
   type ClubSeason,
   type ClubSummary,
 } from "@/components/clubs/club-view";
+import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
 import { SQUAD_CUP_NAME, toRoundSchedules } from "@/components/rounds/rounds-view";
 import { usePlayerProfile } from "@/components/session/usePlayerProfile";
 import { useServerData } from "@/components/session/useServerData";
@@ -81,16 +82,19 @@ function useServerClubMembers(clubId: string): LoadedList<ClubMemberRow> {
 export const useClubMembers = SERVER_URL ? useServerClubMembers : () => toMockList(mockClubMembers);
 
 /** One item, or none while no season was created. */
-function useServerClubSeason({ division, id }: ClubSummary): LoadedList<ClubSeason> {
+function useServerClubSeason(
+  { division, id }: ClubSummary,
+  loadSeasonCompetitions: LoadSeasonCompetitions,
+): LoadedList<ClubSeason> {
   const loadSeason = useCallback(
     async (signal: AbortSignal): Promise<ClubSeason[]> => {
-      const season = await competitionsApi.getCurrentSeason(signal);
+      const seasonCompetitions = await loadSeasonCompetitions(signal);
 
-      if (!season) {
+      if (!seasonCompetitions) {
         return [];
       }
 
-      const { cups, leagues } = await competitionsApi.getSeasonCompetitions(season.id, signal);
+      const { cups, leagues, season } = seasonCompetitions;
       // The backend creates one league in each season.
       const [league] = leagues;
       const [leagueSeason, ...cupRounds] = await Promise.all([
@@ -120,7 +124,7 @@ function useServerClubSeason({ division, id }: ClubSummary): LoadedList<ClubSeas
         },
       ];
     },
-    [division, id],
+    [division, id, loadSeasonCompetitions],
   );
 
   return useServerList(loadSeason, "Não foi possível carregar a temporada do clube.");
@@ -143,16 +147,18 @@ function useServerClubItems(clubId: string): LoadedList<ClubItem> {
 export const useClubItems = SERVER_URL ? useServerClubItems : () => toMockList(mockClubItems);
 
 /** One item, or none while the current season does not have the cup. */
-function useServerClubCupSquad(clubId: string): LoadedList<ClubCupSquad> {
+function useServerClubCupSquad(
+  clubId: string,
+  loadSeasonCompetitions: LoadSeasonCompetitions,
+): LoadedList<ClubCupSquad> {
   const loadSquad = useCallback(
     async (signal: AbortSignal): Promise<ClubCupSquad[]> => {
-      const season = await competitionsApi.getCurrentSeason(signal);
-      const competitions = season && (await competitionsApi.getSeasonCompetitions(season.id, signal));
-      const squadCup = competitions?.cups.find((cup) => cup.name === SQUAD_CUP_NAME);
+      const seasonCompetitions = await loadSeasonCompetitions(signal);
+      const squadCup = seasonCompetitions?.cups.find((cup) => cup.name === SQUAD_CUP_NAME);
 
       return squadCup ? [await clubsApi.getCupSquad(clubId, squadCup.id, signal)] : [];
     },
-    [clubId],
+    [clubId, loadSeasonCompetitions],
   );
 
   return useServerList(loadSquad, "Não foi possível carregar a escalação da copa.");

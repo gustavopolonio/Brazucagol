@@ -3,6 +3,7 @@
 import type { ClubResult, ClubStanding, ClubSummary } from "@/components/clubs/club-view";
 import { ClubLink } from "@/components/clubs/ClubLink";
 import { ClubSection } from "@/components/clubs/ClubSection";
+import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
 import { useClubSeason } from "@/components/clubs/useClub";
 import { ClubCrest } from "@/components/rounds/ClubCrest";
 import { formatDateAndTime } from "@/components/rounds/rounds-formatters";
@@ -18,8 +19,11 @@ const outcomeDetails = {
 };
 
 /** Where the club is in the league, and its latest results in every competition of the current season. */
-export function ClubSeasonTab({ club }: Readonly<{ club: ClubSummary }>) {
-  const { list, reload } = useClubSeason(club);
+export function ClubSeasonTab({
+  club,
+  loadSeasonCompetitions,
+}: Readonly<{ club: ClubSummary; loadSeasonCompetitions: LoadSeasonCompetitions }>) {
+  const { list, reload } = useClubSeason(club, loadSeasonCompetitions);
 
   return (
     <ServerListContent emptyMessage="Nenhuma temporada foi criada ainda." list={list} onReload={reload}>
