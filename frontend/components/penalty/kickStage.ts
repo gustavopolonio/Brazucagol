@@ -1,7 +1,9 @@
 import type { Object3D } from "three";
 
-import { BALL_SPOT, type FieldPoint } from "./penaltyField.ts";
-import { PENALTY_FRAMING_PRESETS, type FramingPresets, type PenaltyFraming } from "./penaltyFraming.ts";
+import type { Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
+import type { FreeKickPlace } from "./freeKickPlace.ts";
+import { BALL_SPOT, GOAL_LINE_Z, turnDirection, type FieldPoint } from "./penaltyField.ts";
+import { CAMERA_SIDES, PENALTY_FRAMING_PRESETS, type FramingPresets, type PenaltyFraming } from "./penaltyFraming.ts";
 
 export type WallPlayer = {
   place: FieldPoint;
@@ -14,10 +16,19 @@ export type WallPlayer = {
   waitingOffsetSeconds: number;
 };
 
-/** Where a kick happens: what changes from one kind of kick to another in the same stadium. */
-export type KickStage = { ballSpot: FieldPoint; framingPresets: FramingPresets; wall: readonly WallPlayer[] };
+/** The kick that the curves of the ball in the clips were made for: in front of the goal, meters from the ball to the goal line and to the wall. */
+export type DesignedKick = { ballDistance: number; wallDistance: number };
 
-export const PENALTY_STAGE: KickStage = { ballSpot: BALL_SPOT, framingPresets: PENALTY_FRAMING_PRESETS, wall: [] };
+/** Where a kick happens: what changes from one kind of kick to another in the same stadium. */
+export type KickStage = {
+  ballSpot: FieldPoint;
+  framingPresets: FramingPresets;
+  wall: readonly WallPlayer[];
+  // null when the kick is always taken from the same spot.
+  designedKick: DesignedKick | null;
+};
+
+export const PENALTY_STAGE: KickStage = { ballSpot: BALL_SPOT, framingPresets: PENALTY_FRAMING_PRESETS, wall: [], designedKick: null };
 
 const WALL_PLAYER_NAME = "freekick_wall_";
 const WALL_WAITING_OFFSET_SECONDS = 0.7;
@@ -60,9 +71,39 @@ function readWallPlayer(node: Object3D, index: number): WallPlayer {
 /** The places and the cameras come from the file (avatar-source/README-freekick.md). */
 export function readFreeKickStage(model: Object3D): KickStage {
   const places = getNode(model, "freekick_places");
+  const ballSpot = getPlace(getNode(model, "freekick_ball"));
+  const wall = places.children.filter(({ name }) => name.startsWith(WALL_PLAYER_NAME)).map(readWallPlayer);
+  if (wall.length === 0) throw new Error("The free kick model has no wall");
   return {
-    ballSpot: getPlace(getNode(model, "freekick_ball")),
+    ballSpot,
     framingPresets: { portrait: readCamera(places, "portraitCamera"), landscape: readCamera(places, "landscapeCamera") },
-    wall: places.children.filter(({ name }) => name.startsWith(WALL_PLAYER_NAME)).map(readWallPlayer),
+    wall,
+    designedKick: { ballDistance: ballSpot.z - GOAL_LINE_Z, wallDistance: ballSpot.z - wall[0].place.z },
+  };
+}
+
+/**
+ * Moves the ball, the wall and the cameras together, as one rigid group, to the place of this kick: along the line to the
+ * middle of the goal, and then around it. The kicker follows the ball (getKickerPlace), and the goal stays where it is.
+ */
+export function moveKickStage(stage: KickStage, { angle, distance }: FreeKickPlace, dominantFoot: Avatar3dFoot): KickStage {
+  const distanceChange = distance - (stage.ballSpot.z - GOAL_LINE_Z);
+  const movePoint = ({ x, y, z }: FieldPoint, turnAngle: number): FieldPoint => {
+    const fromGoal = turnDirection({ x, y, z: z - GOAL_LINE_Z + distanceChange }, turnAngle);
+    return { ...fromGoal, z: fromGoal.z + GOAL_LINE_Z };
+  };
+  // The presets are the ones of a right-footed kicker, and getPenaltyFraming mirrors them for a left-footed one. That also
+  // mirrors their angle, so the others have to be on the mirrored side too.
+  const moveCamera = (framing: PenaltyFraming): PenaltyFraming => ({
+    ...framing,
+    position: movePoint(framing.position, angle),
+    target: movePoint(framing.target, angle),
+  });
+  const footAngle = angle * CAMERA_SIDES[dominantFoot];
+  return {
+    ...stage,
+    ballSpot: movePoint(stage.ballSpot, footAngle),
+    framingPresets: { portrait: moveCamera(stage.framingPresets.portrait), landscape: moveCamera(stage.framingPresets.landscape) },
+    wall: stage.wall.map((player) => ({ ...player, place: movePoint(player.place, footAngle) })),
   };
 }

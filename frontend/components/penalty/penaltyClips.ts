@@ -3,7 +3,7 @@ import type { AnimationClip } from "three";
 import type { Avatar3dBuild, Avatar3dConfig, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
 import type { WallPlayer } from "./kickStage.ts";
 import { clamp01 } from "./motionMath.ts";
-import { BALL_SPOT, GOALKEEPER_Z, type FieldPoint } from "./penaltyField.ts";
+import { BALL_SPOT, getKickAngle, GOALKEEPER_Z, turnDirection, type FieldPoint } from "./penaltyField.ts";
 import { getPenaltyKickType, KICK_ACTIONS, type ClipStep, type KickActionId, type KickerClipName, type KickType } from "./penaltyKickTypes.ts";
 import { getSecondsSincePhase, PENALTY_PHASE_SECONDS, type BallFlight, type KickMoments, type PenaltySequence } from "./penaltySequence.ts";
 
@@ -137,8 +137,10 @@ export function getAllKickMoments(clips: PenaltyClips, actionId: KickActionId = 
 /** Where the kicker's group stands, turned to the goal, so that his foot meets the ball on its spot. The clips move him from there. */
 export function getKickerPlace({ actionId, kickTypeId }: PenaltySequence, clips: PenaltyClips, ballSpot: FieldPoint = BALL_SPOT): FieldPoint {
   const { kickerSteps } = kickTypeId === null ? KICK_ACTIONS[actionId].kickTypes[0] : getPenaltyKickType(kickTypeId, actionId);
-  const ballPlace = readPoint(getClip(clips, kickerSteps[0].clipName), "ballPlace");
-  return { x: ballSpot.x + ballPlace.x, y: ballSpot.y - ballPlace.y, z: ballSpot.z + ballPlace.z };
+  // He is turned to the goal, so the way from the ball to him is the one from him to the ball, mirrored.
+  const { x, y, z } = readPoint(getClip(clips, kickerSteps[0].clipName), "ballPlace");
+  const fromBall = turnDirection({ x, y: -y, z }, getKickAngle(ballSpot));
+  return { x: ballSpot.x + fromBall.x, y: ballSpot.y + fromBall.y, z: ballSpot.z + fromBall.z };
 }
 
 /** The ball between the gloves, in the space of the left hand, or null when this clip never holds it. */

@@ -10,7 +10,7 @@ import { Avatar3dGroundShadow } from "@/components/avatar3d/Avatar3dStudio";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import { getKickerPlace, getKickerPoses, type PenaltyClips } from "../penaltyClips";
-import type { FieldPoint } from "../penaltyField";
+import { getKickAngle, type FieldPoint } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { keepAlwaysDrawn, moveShadow, poseCharacter } from "./characterPose";
@@ -59,7 +59,7 @@ export function KickerAvatar({ sequenceRef, clips, ballSpot, config, clubKit, qu
 
   return (
     <>
-      <group ref={avatarRef} rotation-y={Math.PI}>
+      <group ref={avatarRef} rotation-y={Math.PI + getKickAngle(ballSpot)}>
         <Avatar3dModel animation={null} clubKit={clubKit} config={config} isCaptain quality={quality} />
       </group>
       <group ref={shadowRef}>
