@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 
 import { useSession } from "@/lib/auth-client";
 import { getGameSocketClient } from "@/lib/game-socket";
 import { getGameplayClient } from "@/lib/gameplay";
+import { getPlayerProfileClient } from "@/lib/player-profile";
 import { LOADING_PLAYER_SESSION, resolvePlayerSession, type PlayerSessionStatus } from "@/lib/player-session";
 import { SERVER_URL } from "@/lib/server-url";
 
@@ -31,6 +32,9 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
     setSession(currentSession);
   }
 
+  // The user is logged out when the session is loaded again and it ended.
+  const handleSessionRefused = useEffectEvent(() => void refetch());
+
   // The user is a dependency because another account may have logged in, in another tab.
   useEffect(() => {
     if (status !== "ready") {
@@ -39,11 +43,14 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
 
     const gameSocketClient = getGameSocketClient();
     const gameplayClient = getGameplayClient();
+    const playerProfileClient = getPlayerProfileClient();
     gameplayClient?.start();
+    playerProfileClient?.start({ onSessionRefused: () => handleSessionRefused() });
     gameSocketClient?.connect();
 
     return () => {
       gameplayClient?.stop();
+      playerProfileClient?.stop();
       gameSocketClient?.disconnect();
     };
   }, [status, userId]);
@@ -56,7 +63,7 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
   return <PlayerSessionContext value={contextValue}>{children}</PlayerSessionContext>;
 }
 
-/** Keeps the game socket connected, and the gameplay store updated, while there is a session with a player. */
+/** Keeps the game socket connected, and the gameplay and player profile stores updated, while there is a session with a player. */
 export function PlayerSessionProvider({ children }: Readonly<{ children: ReactNode }>) {
   if (!SERVER_URL) {
     return children;
