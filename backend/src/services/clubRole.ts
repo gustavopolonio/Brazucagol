@@ -170,6 +170,11 @@ export async function assignRole({
       roleToAssign,
     });
 
+    // A player who is leaving cannot hold a role in the old club while waiting for the round to end.
+    if (targetMembership.nextClubId) {
+      throw new Error("Target player already has a scheduled transfer.");
+    }
+
     const currentRoleCount = await countActiveClubMembersByRole({
       db: transaction,
       clubId,

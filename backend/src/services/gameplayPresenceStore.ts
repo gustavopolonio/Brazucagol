@@ -1,11 +1,15 @@
 import { env } from "@/env";
 import { redisClient } from "@/lib/redis";
 import { getPlayerById } from "@/repositories/playerRepository";
-import { buildCooldownKey, initializeCooldownIfMissing } from "@/services/cooldown";
+import { buildCooldownKey } from "@/services/cooldown";
 import { GoalActionType } from "@/types/goal.types";
 import { db } from "@/lib/drizzle";
 import { isFiniteNumber } from "@/utils";
-import { getNextAutoGoalTimestamp, resolveCooldownTtlInSeconds } from "@/utils/gameplay";
+import {
+  getNextAutoGoalTimestamp,
+  isVipActive,
+  resolveCooldownTtlInSeconds,
+} from "@/utils/gameplay";
 import {
   AUTO_GOAL_SCHEDULE_KEY,
   GAMEPLAY_ONLINE_PLAYERS_KEY,
@@ -48,6 +52,75 @@ end
 return removedPlayerIds
 `;
 
+// Only shortens: never creates a cooldown, never schedules a player who is not in the schedule
+const CAP_COOLDOWNS_SCRIPT = `
+local autoGoalScheduleKey = KEYS[1]
+local playerId = ARGV[1]
+local maximumCooldownSeconds = tonumber(ARGV[2])
+local maximumAutoGoalTimestamp = tonumber(ARGV[3])
+
+for keyIndex = 2, #KEYS do
+  if redis.call("pttl", KEYS[keyIndex]) > maximumCooldownSeconds * 1000 then
+    redis.call("expire", KEYS[keyIndex], maximumCooldownSeconds)
+  end
+end
+
+local nextAutoGoalTimestamp = redis.call("zscore", autoGoalScheduleKey, playerId)
+
+if nextAutoGoalTimestamp and tonumber(nextAutoGoalTimestamp) > maximumAutoGoalTimestamp then
+  redis.call("zadd", autoGoalScheduleKey, ARGV[3], playerId)
+end
+
+return 1
+`;
+
+// Never throws: the VIP is already saved in the database when this runs
+export async function capCooldownsForActiveVip(playerId: string): Promise<void> {
+  const cooldownKeys = MANUAL_COOLDOWN_ACTIONS.map((actionType) =>
+    buildCooldownKey({ playerId, actionType })
+  );
+
+  try {
+    await redisClient.eval(
+      CAP_COOLDOWNS_SCRIPT,
+      1 + cooldownKeys.length,
+      AUTO_GOAL_SCHEDULE_KEY,
+      ...cooldownKeys,
+      playerId,
+      String(env.COOLDOWN_VIP_SECONDS),
+      String(getNextAutoGoalTimestamp(Date.now(), env.COOLDOWN_VIP_SECONDS))
+    );
+  } catch (error) {
+    console.error(`Failed to cap cooldowns for VIP player ${playerId}`, error);
+  }
+}
+
+interface CapCooldownsIfVipWasActivatedProps {
+  playerId: string;
+  appliedCooldownTtlInSeconds: number;
+}
+
+// Call after writing a cooldown to Redis. The VIP may have been activated (and the cooldowns capped)
+// between reading the player and writing the cooldown, which would leave a standard cooldown behind.
+export async function capCooldownsIfVipWasActivated({
+  playerId,
+  appliedCooldownTtlInSeconds,
+}: CapCooldownsIfVipWasActivatedProps): Promise<void> {
+  if (appliedCooldownTtlInSeconds <= env.COOLDOWN_VIP_SECONDS) {
+    return;
+  }
+
+  try {
+    const player = await getPlayerById({ db, playerId });
+
+    if (player && isVipActive(player.vipExpiresAt, new Date())) {
+      await capCooldownsForActiveVip(playerId);
+    }
+  } catch (error) {
+    console.error(`Failed to check VIP after applying cooldown for player ${playerId}`, error);
+  }
+}
+
 export async function startGameplayPresence(playerId: string): Promise<void> {
   const player = await getPlayerById({ db, playerId });
 
@@ -59,25 +132,57 @@ export async function startGameplayPresence(playerId: string): Promise<void> {
   const currentTimestamp = Date.now();
   const nextAutoGoalTimestamp = getNextAutoGoalTimestamp(currentTimestamp, cooldownTtlInSeconds);
 
-  await redisClient
+  // One transaction, so the player is never online without the schedule and the manual cooldowns
+  const presenceTransaction = redisClient
     .multi()
     .zadd(GAMEPLAY_ONLINE_PLAYERS_KEY, currentTimestamp, playerId)
-    .zadd(AUTO_GOAL_SCHEDULE_KEY, "NX", nextAutoGoalTimestamp, playerId)
-    .exec();
+    .zadd(AUTO_GOAL_SCHEDULE_KEY, "NX", nextAutoGoalTimestamp, playerId);
 
-  await Promise.all(
-    MANUAL_COOLDOWN_ACTIONS.map((actionType) =>
-      initializeCooldownIfMissing({
-        playerId,
-        actionType,
-        ttlInSeconds: cooldownTtlInSeconds,
-      })
-    )
-  );
+  for (const actionType of MANUAL_COOLDOWN_ACTIONS) {
+    presenceTransaction.set(
+      buildCooldownKey({ playerId, actionType }),
+      "init",
+      "EX",
+      cooldownTtlInSeconds,
+      "NX"
+    );
+  }
+
+  await presenceTransaction.exec();
+  await capCooldownsIfVipWasActivated({
+    playerId,
+    appliedCooldownTtlInSeconds: cooldownTtlInSeconds,
+  });
 }
 
 export async function refreshGameplayPresence(playerId: string): Promise<void> {
-  await redisClient.zadd(GAMEPLAY_ONLINE_PLAYERS_KEY, Date.now(), playerId);
+  // XX: only refresh present players. Adding the player here, before the restore below succeeds, would
+  // leave them online without cooldowns, and the next heartbeat would no longer see them as missing.
+  const refreshedPlayersCount = await redisClient.zadd(
+    GAMEPLAY_ONLINE_PLAYERS_KEY,
+    "XX",
+    "CH",
+    Date.now(),
+    playerId
+  );
+
+  if (refreshedPlayersCount > 0) {
+    return;
+  }
+
+  // Zero also means "score unchanged" (two heartbeats in the same millisecond)
+  const lastSeen = await redisClient.zscore(GAMEPLAY_ONLINE_PLAYERS_KEY, playerId);
+
+  if (lastSeen !== null) {
+    return;
+  }
+
+  try {
+    await startGameplayPresence(playerId);
+  } catch (error) {
+    // The player stays out of the online set, so the next heartbeat tries again
+    console.error(`Failed to restore gameplay presence for player ${playerId}`, error);
+  }
 }
 
 export async function clearGameplayPresence(playerId: string): Promise<void> {

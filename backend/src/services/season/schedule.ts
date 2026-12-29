@@ -1,15 +1,27 @@
 import { Transaction } from "@/lib/drizzle";
-import { addDaysKeepingRoundStart, isFiniteNumber, toRoundStartDate, toZonedDayKey } from "@/utils";
+import {
+  addDaysKeepingRoundStart,
+  isFiniteNumber,
+  toRoundStartDate,
+  toZonedDayKey,
+  toZonedDayRange,
+} from "@/utils";
 import {
   getSeasonCompetitionsBySeasonId,
   getSeasonCupRoundsBySeasonId,
   getSeasonLeagueRoundsBySeasonId,
   getSeasonMatchesStatsBySeasonId,
   getSeasonNonPendingMatchesByDateRanges,
+  lockSeason,
+  lockSeasonPendingMatches,
   updatePendingCupMatchDate,
   updatePendingLeagueMatchDate,
   updateSeasonScheduleDates,
+  type SeasonMatchDateRow,
 } from "@/repositories/seasonRepository";
+
+// Its message is safe to show to the client, unlike database errors.
+export class SeasonScheduleError extends Error {}
 
 export type SeasonPauseInput = {
   date: Date;
@@ -38,6 +50,26 @@ export type SeasonScheduledRound = SeasonRound & {
   date: Date;
 };
 
+function listMatchDays(matches: SeasonMatchDateRow[]): string[] {
+  return Array.from(new Set(matches.map((match) => toZonedDayKey(match.date)))).sort();
+}
+
+interface LockSeasonForRescheduleProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+// Must be the first step of every transaction that changes the pauses or the dates of a season:
+// concurrent reschedules run one after the other, each reading what the previous one committed, and
+// the lifecycle worker cannot start a round until the reschedule commits.
+// Every transaction locks in the same order (season, then matches by id) to avoid deadlocks.
+export async function lockSeasonForReschedule({ db, seasonId }: LockSeasonForRescheduleProps) {
+  const season = await lockSeason({ db, seasonId });
+  await lockSeasonPendingMatches({ db, seasonId });
+
+  return season;
+}
+
 interface AssertSeasonPausesAllowedProps {
   db: Transaction;
   seasonId: string;
@@ -58,11 +90,11 @@ export async function ensureSeasonPausesOnlyOnPendingMatches({
     }
   }
 
-  const pausesToCreateRanges = Array.from(pausesToCreateByDay.values()).map((pause) => {
-    const start = toRoundStartDate(pause.date);
-    const end = addDaysKeepingRoundStart({ date: start, daysToAdd: 1 });
-    return { start, end };
-  });
+  // The whole day, not just from the round start hour: matches stored before that hour changed
+  // from 18:00 to 19:00 must be found too.
+  const pausesToCreateRanges = Array.from(pausesToCreateByDay.values()).map((pause) =>
+    toZonedDayRange(pause.date)
+  );
 
   const nonPendingMatches = await getSeasonNonPendingMatchesByDateRanges({
     db,
@@ -71,12 +103,62 @@ export async function ensureSeasonPausesOnlyOnPendingMatches({
   });
 
   if (nonPendingMatches.length > 0) {
-    const conflictDays = Array.from(
-      new Set(nonPendingMatches.map((match) => toZonedDayKey(match.date)))
-    ).sort();
+    const conflictDays = listMatchDays(nonPendingMatches);
 
-    throw new Error(`Pause date(s) have non-pending matches: ${conflictDays.join(", ")}.`);
+    throw new SeasonScheduleError(
+      `Pause date(s) have non-pending matches: ${conflictDays.join(", ")}.`
+    );
   }
+}
+
+interface EnsureSeasonPauseDeletionOnlyMovesPendingMatchesProps {
+  db: Transaction;
+  seasonId: string;
+  pauseDate: Date;
+}
+
+// Deleting a pause pulls every later round one day earlier, so none of them can have started.
+export async function ensureSeasonPauseDeletionOnlyMovesPendingMatches({
+  db,
+  seasonId,
+  pauseDate,
+}: EnsureSeasonPauseDeletionOnlyMovesPendingMatchesProps) {
+  // From the start of the day: matches stored before the round start hour changed from 18:00 to 19:00
+  // must be found too.
+  const nonPendingMatches = await getSeasonNonPendingMatchesByDateRanges({
+    db,
+    seasonId,
+    ranges: [{ start: toZonedDayRange(pauseDate).start }],
+  });
+
+  if (nonPendingMatches.length > 0) {
+    const conflictDays = listMatchDays(nonPendingMatches);
+
+    throw new SeasonScheduleError(
+      `Pause cannot be deleted because matches on or after its date have already started or finished: ${conflictDays.join(", ")}.`
+    );
+  }
+}
+
+interface ReuseExistingPauseDatesProps<PauseInput extends SeasonPauseInput> {
+  pausesToCreate: PauseInput[];
+  existingPauses: SeasonPauseInput[];
+}
+
+// Only one pause per local day: a day that is already paused, at any time, keeps its stored date so
+// that creating the pause again updates that row instead of adding a second one.
+export function reuseExistingPauseDates<PauseInput extends SeasonPauseInput>({
+  pausesToCreate,
+  existingPauses,
+}: ReuseExistingPauseDatesProps<PauseInput>): PauseInput[] {
+  const existingDateByDay = new Map(
+    existingPauses.map((pause) => [toZonedDayKey(pause.date), pause.date])
+  );
+
+  return pausesToCreate.map((pause) => ({
+    ...pause,
+    date: existingDateByDay.get(toZonedDayKey(pause.date)) ?? pause.date,
+  }));
 }
 
 function expandPauseDays(pauses: SeasonPauseInput[]): Set<string> {
@@ -188,7 +270,7 @@ async function buildSeasonRounds({
   const seasonCompetitions = await getSeasonCompetitionsBySeasonId({ db, seasonId });
 
   if (seasonCompetitions.length === 0) {
-    throw new Error("Season has no competitions.");
+    throw new SeasonScheduleError("Season has no competitions.");
   }
 
   const competitionsById = new Map(
@@ -197,11 +279,11 @@ async function buildSeasonRounds({
 
   const stats = await getSeasonMatchesStatsBySeasonId({ db, seasonId });
   if (!stats || stats.totalMatches === 0) {
-    throw new Error("Season has no matches.");
+    throw new SeasonScheduleError("Season has no matches.");
   }
 
   if (requireAllPendingMatches && stats.nonPendingMatches > 0) {
-    throw new Error("Season has non-pending matches; refusing to reschedule.");
+    throw new SeasonScheduleError("Season has non-pending matches; refusing to reschedule.");
   }
 
   const leagueRoundsRows = await getSeasonLeagueRoundsBySeasonId({ db, seasonId });
@@ -268,7 +350,7 @@ async function buildSeasonRounds({
   });
 
   if (groups.length === 0) {
-    throw new Error("Season has no schedulable round groups.");
+    throw new SeasonScheduleError("Season has no schedulable round groups.");
   }
 
   return groups;

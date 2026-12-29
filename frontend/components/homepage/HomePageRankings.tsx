@@ -5,6 +5,8 @@ import type {
 } from "@/components/homepage/homepage-types";
 import { RankingCard } from "@/components/homepage/RankingCard";
 import { RankingRefreshIndicator } from "@/components/homepage/RankingRefreshIndicator";
+import { RealtimeRankings } from "@/components/homepage/RealtimeRankings";
+import { SERVER_URL } from "@/lib/server-url";
 
 type RankingBaseEntry = {
   playerName: string;
@@ -64,6 +66,10 @@ const rankingRefreshData: RankingRefreshData = {
 };
 
 export function HomePageRankings() {
+  return SERVER_URL ? <RealtimeRankings /> : <MockRankings />;
+}
+
+function MockRankings() {
   return (
     <>
       <div className="relative grid gap-5 xl:grid-cols-[1fr_1fr_1fr]">

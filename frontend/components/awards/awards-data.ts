@@ -26,13 +26,6 @@ export const playerAwardCompetitions: AwardCompetition[] = [
       { placement: "1º", vipReward: "VIP 1h", coins: "150 moedas" },
       { placement: "2º", vipReward: "VIP 30min", coins: "90 moedas" },
       { placement: "3º", vipReward: "VIP 15min", coins: "60 moedas" },
-      { placement: "4º", vipReward: "-", coins: "1.000 moedas" },
-      { placement: "5º", vipReward: "-", coins: "800 moedas" },
-      { placement: "6º", vipReward: "-", coins: "600 moedas" },
-      { placement: "7º", vipReward: "-", coins: "500 moedas" },
-      { placement: "8º", vipReward: "-", coins: "400 moedas" },
-      { placement: "9º", vipReward: "-", coins: "300 moedas" },
-      { placement: "10º", vipReward: "-", coins: "200 moedas" },
     ],
   },
   {
@@ -55,16 +48,16 @@ export const playerAwardCompetitions: AwardCompetition[] = [
     title: "Top da temporada",
     subtitle: "Premiação acumulada para os melhores jogadores da temporada.",
     rows: [
-      { placement: "1º", vipReward: "3 VIPs de 1 dia", coins: "2.500 moedas" },
-      { placement: "2º", vipReward: "2 VIPs de 12h", coins: "1.700 moedas" },
-      { placement: "3º", vipReward: "1 VIP de 8h", coins: "1.200 moedas" },
-      { placement: "4º", vipReward: "VIP 4h", coins: "1.000 moedas" },
-      { placement: "5º", vipReward: "VIP 4h", coins: "800 moedas" },
-      { placement: "6º", vipReward: "VIP 4h", coins: "600 moedas" },
-      { placement: "7º", vipReward: "VIP 4h", coins: "500 moedas" },
-      { placement: "8º", vipReward: "VIP 4h", coins: "400 moedas" },
-      { placement: "9º", vipReward: "VIP 4h", coins: "300 moedas" },
-      { placement: "10º", vipReward: "VIP 4h", coins: "200 moedas" },
+      { placement: "1º", vipReward: "3 VIPs de 1 dia", coins: "40.000 moedas" },
+      { placement: "2º", vipReward: "2 VIPs de 1 dia", coins: "30.000 moedas" },
+      { placement: "3º", vipReward: "1 VIP de 1 dia", coins: "22.000 moedas" },
+      { placement: "4º", vipReward: "1 VIP de 12h", coins: "16.000 moedas" },
+      { placement: "5º", vipReward: "1 VIP de 12h", coins: "13.000 moedas" },
+      { placement: "6º", vipReward: "1 VIP de 12h", coins: "10.000 moedas" },
+      { placement: "7º", vipReward: "1 VIP de 12h", coins: "8.000 moedas" },
+      { placement: "8º", vipReward: "1 VIP de 12h", coins: "6.500 moedas" },
+      { placement: "9º", vipReward: "1 VIP de 12h", coins: "5.500 moedas" },
+      { placement: "10º", vipReward: "1 VIP de 12h", coins: "4.500 moedas" },
     ],
   },
 ];
@@ -77,14 +70,14 @@ export const playerRecordHighlights: AwardHighlight[] = [
   },
   {
     title: "Recorde da rodada na temporada atual",
-    vipReward: "3 VIPs de 1 dia",
+    vipReward: "2 VIPs de 1 dia",
     coins: "20.000 moedas",
   },
 ];
 
 export const clubLeagueAwards: AwardCompetition[] = [
   {
-    title: "1ª divisão",
+    title: "Série A",
     subtitle: "Liga Brazucagol",
     rows: [
       { placement: "1º", vipReward: "35 VIPs de 24h", coins: "120.000 moedas" },
@@ -94,40 +87,40 @@ export const clubLeagueAwards: AwardCompetition[] = [
     ],
   },
   {
-    title: "2ª divisão",
+    title: "Série B",
     subtitle: "Liga Brazucagol",
     rows: [
-      { placement: "1º", vipReward: "20 VIPs de 24h", coins: "120.000 moedas" },
-      { placement: "2º", vipReward: "20 VIPs de 24h", coins: "90.000 moedas" },
-      { placement: "3º", vipReward: "15 VIPs de 24h", coins: "60.000 moedas" },
-      { placement: "4º", vipReward: "10 VIPs de 24h", coins: "40.000 moedas" },
+      { placement: "1º", vipReward: "15 VIPs de 24h", coins: "70.000 moedas" },
+      { placement: "2º", vipReward: "12 VIPs de 24h", coins: "50.000 moedas" },
+      { placement: "3º", vipReward: "10 VIPs de 24h", coins: "35.000 moedas" },
+      { placement: "4º", vipReward: "8 VIPs de 24h", coins: "25.000 moedas" },
     ],
   },
   {
-    title: "3ª divisão",
+    title: "Série C",
     subtitle: "Liga Brazucagol",
     rows: [
-      { placement: "1º", vipReward: "15 VIPs de 24h", coins: "120.000 moedas" },
-      { placement: "2º", vipReward: "10 VIPs de 24h", coins: "90.000 moedas" },
-      { placement: "3º", vipReward: "8 VIPs de 24h", coins: "60.000 moedas" },
-      { placement: "4º", vipReward: "7 VIPs de 24h", coins: "40.000 moedas" },
+      { placement: "1º", vipReward: "10 VIPs de 24h", coins: "40.000 moedas" },
+      { placement: "2º", vipReward: "7 VIPs de 24h", coins: "28.000 moedas" },
+      { placement: "3º", vipReward: "5 VIPs de 24h", coins: "20.000 moedas" },
+      { placement: "4º", vipReward: "3 VIPs de 24h", coins: "15.000 moedas" },
     ],
   },
   {
-    title: "4ª divisão",
+    title: "Série D",
     subtitle: "Liga Brazucagol",
     rows: [
-      { placement: "1º", vipReward: "5 VIPs de 24h", coins: "120.000 moedas" },
-      { placement: "2º", vipReward: "4 VIPs de 24h", coins: "90.000 moedas" },
-      { placement: "3º", vipReward: "3 VIPs de 24h", coins: "60.000 moedas" },
-      { placement: "4º", vipReward: "2 VIPs de 24h", coins: "40.000 moedas" },
+      { placement: "1º", vipReward: "5 VIPs de 24h", coins: "20.000 moedas" },
+      { placement: "2º", vipReward: "4 VIPs de 24h", coins: "14.000 moedas" },
+      { placement: "3º", vipReward: "3 VIPs de 24h", coins: "10.000 moedas" },
+      { placement: "4º", vipReward: "2 VIPs de 24h", coins: "7.000 moedas" },
     ],
   },
 ];
 
 export const clubCupAwards: AwardCompetition[] = [
   {
-    title: "Copa Brasil",
+    title: "Copa do Brasil",
     subtitle: "Copa",
     rows: [
       { placement: "1º", vipReward: "35 VIPs de 24h", coins: "120.000 moedas" },
@@ -136,12 +129,12 @@ export const clubCupAwards: AwardCompetition[] = [
     ],
   },
   {
-    title: "Copa Brazucagol",
+    title: "Copa Brazuca",
     subtitle: "Copa",
     rows: [
-      { placement: "1º", vipReward: "35 VIPs de 24h", coins: "120.000 moedas" },
-      { placement: "2º", vipReward: "25 VIPs de 24h", coins: "90.000 moedas" },
-      { placement: "3º", vipReward: "20 VIPs de 24h", coins: "60.000 moedas" },
+      { placement: "1º", vipReward: "50 VIPs de 24h", coins: "150.000 moedas" },
+      { placement: "2º", vipReward: "35 VIPs de 24h", coins: "90.000 moedas" },
+      { placement: "3º", vipReward: "25 VIPs de 24h", coins: "60.000 moedas" },
     ],
   },
 ];

@@ -3,11 +3,9 @@ import { db } from "@/lib/drizzle";
 import {
   getClubTransferProposalByIdForUpdate,
   listExpiredPendingClubTransferProposals,
-  resolveClubTransferProposal,
 } from "@/repositories/clubTransferProposalsRepository";
-import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
-import { getPlayerById } from "@/repositories/playerRepository";
-import { createNotification } from "@/services/notification";
+import { notifyClubLeaders } from "@/services/clubLeaderNotification";
+import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
 
 async function expireTransferProposal(proposalId: string): Promise<void> {
   const transactionResult = await db.transaction(async (transaction) => {
@@ -29,43 +27,20 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
       return null;
     }
 
-    const actorPlayer = await getPlayerById({
+    await resolveTransferProposalWithRefund({
       db: transaction,
-      playerId: proposal.actorPlayerId,
-    });
-
-    if (!actorPlayer) {
-      console.warn(
-        `[transfer_proposal] skip_expiration_missing_actor proposalId=${proposal.id} actorPlayerId=${proposal.actorPlayerId}`
-      );
-      return null;
-    }
-
-    await upsertPlayerItemQuantityIncrease({
-      db: transaction,
-      playerId: proposal.actorPlayerId,
-      itemId: proposal.transferPassItemId,
-      quantityToIncrease: 1,
-    });
-
-    const resolvedProposal = await resolveClubTransferProposal({
-      db: transaction,
-      proposalId: proposal.id,
+      proposal,
       status: "expired",
       resolvedAt: currentDate,
     });
 
-    if (!resolvedProposal) {
-      throw new Error("Unable to resolve transfer proposal as expired.");
-    }
-
     console.log(
-      `[transfer_proposal] expired proposalId=${proposal.id} actorPlayerId=${proposal.actorPlayerId} targetPlayerId=${proposal.targetPlayerId}`
+      `[transfer_proposal] expired proposalId=${proposal.id} proposerClubId=${proposal.proposerClubId} targetPlayerId=${proposal.targetPlayerId}`
     );
 
     return {
       proposalId: proposal.id,
-      actorPlayerId: proposal.actorPlayerId,
+      proposerClubId: proposal.proposerClubId,
       targetPlayerId: proposal.targetPlayerId,
       transferPassItemId: proposal.transferPassItemId,
     };
@@ -75,10 +50,11 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
     return;
   }
 
-  await createNotification({
-    playerId: transactionResult.actorPlayerId,
+  await notifyClubLeaders({
+    clubId: transactionResult.proposerClubId,
     type: "transfer_pass_received",
     payload: {
+      clubId: transactionResult.proposerClubId,
       itemId: transactionResult.transferPassItemId,
       quantity: 1,
       reason: "transfer_proposal_expired",
@@ -86,8 +62,8 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
     },
   });
 
-  await createNotification({
-    playerId: transactionResult.actorPlayerId,
+  await notifyClubLeaders({
+    clubId: transactionResult.proposerClubId,
     type: "transfer_proposal_denied",
     payload: {
       proposalId: transactionResult.proposalId,

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   leagueStandings,
   matches,
@@ -34,6 +34,7 @@ export async function lockRoundMatchesForFinalize({
   roundDate,
 }: LockRoundMatchesForFinalizeProps): Promise<FinalizableMatch[]> {
   // Lock the full round so every match is finalized together.
+  // Ordered by id, like every other multi-match lock, so concurrent transactions cannot deadlock.
   const result = await db.execute(sql`
     select
       ${matches.id} as "id",
@@ -50,10 +51,31 @@ export async function lockRoundMatchesForFinalize({
       ${matches.winnerClubId} as "winnerClubId"
     from ${matches}
     where ${matches.date} = ${roundDate}
+    order by ${matches.id}
     for update
   `);
 
   return result.rows as FinalizableMatch[];
+}
+
+interface LockNextCupMatchesProps {
+  db: Transaction;
+  matchIds: string[];
+}
+
+// Winner propagation updates these matches one by one in bracket order. Locking them all by id first
+// keeps the same lock order as a season reschedule or a round start.
+export async function lockNextCupMatches({ db, matchIds }: LockNextCupMatchesProps): Promise<void> {
+  if (matchIds.length === 0) return;
+
+  await db
+    .select({ id: matches.id })
+    .from(matches)
+    .where(
+      or(inArray(matches.homeFromMatchId, matchIds), inArray(matches.awayFromMatchId, matchIds))
+    )
+    .orderBy(asc(matches.id))
+    .for("update");
 }
 
 interface UpdateMatchWinnerProps {

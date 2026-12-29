@@ -31,6 +31,21 @@ export async function listClubInventoryItemsByClubId({
     .orderBy(asc(storeItems.name));
 }
 
+interface GetClubVipsCountProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+export async function getClubVipsCount({ db, clubId }: GetClubVipsCountProps): Promise<number> {
+  const [result] = await db
+    .select({ vipsCount: sql<number>`coalesce(sum(${clubItems.quantity}), 0)::int` })
+    .from(clubItems)
+    .innerJoin(storeItems, eq(clubItems.itemId, storeItems.id))
+    .where(and(eq(clubItems.clubId, clubId), eq(storeItems.type, "vip")));
+
+  return result.vipsCount;
+}
+
 interface GetClubItemQuantityForUpdateProps {
   db: Transaction;
   clubId: string;
@@ -112,6 +127,41 @@ export async function setClubItemQuantity({
       quantity,
     })
     .where(and(eq(clubItems.clubId, clubId), eq(clubItems.itemId, itemId)))
+    .returning({
+      clubId: clubItems.clubId,
+      itemId: clubItems.itemId,
+      quantity: clubItems.quantity,
+    });
+
+  return rows[0] ?? null;
+}
+
+interface DecrementClubItemQuantityProps {
+  db: Transaction;
+  clubId: string;
+  itemId: string;
+  quantityToDecrease: number;
+}
+
+export async function decrementClubItemQuantity({
+  db,
+  clubId,
+  itemId,
+  quantityToDecrease,
+}: DecrementClubItemQuantityProps): Promise<ClubItemQuantityRow | null> {
+  const rows = await db
+    .update(clubItems)
+    .set({
+      quantity: sql<number>`${clubItems.quantity} - ${quantityToDecrease}`,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(clubItems.clubId, clubId),
+        eq(clubItems.itemId, itemId),
+        sql`${clubItems.quantity} >= ${quantityToDecrease}`
+      )
+    )
     .returning({
       clubId: clubItems.clubId,
       itemId: clubItems.itemId,

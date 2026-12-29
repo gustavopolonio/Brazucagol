@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createTransferProposalForUser } from "@/services/transferProposalCreation";
 import {
   acceptTransferProposalForUser,
+  cancelTransferProposalForUser,
   denyTransferProposalForUser,
 } from "@/services/transferProposalResolution";
 
@@ -30,7 +31,10 @@ export const protectedTransferProposalRoutes = async (fastify: FastifyInstance) 
       request.log.error(error, "Failed to create transfer proposal");
 
       if (error instanceof Error) {
-        if (error.message === "Transfer pass item not found.") {
+        if (
+          error.message === "Transfer pass item not found." ||
+          error.message === "Target player not found."
+        ) {
           return reply.status(404).send({ error: error.message });
         }
 
@@ -47,8 +51,9 @@ export const protectedTransferProposalRoutes = async (fastify: FastifyInstance) 
           error.message === "Actor cannot propose transfer to itself." ||
           error.message === "Actor cannot propose transfer to own club." ||
           error.message === "Provided item is not a transfer pass." ||
-          error.message === "Actor does not have enough transfer pass items." ||
-          error.message === "Unable to reserve transfer pass item."
+          error.message === "Target player already has a scheduled transfer." ||
+          error.message === "Club already has a pending transfer proposal for this player." ||
+          error.message === "Club does not have enough transfer pass items."
         ) {
           return reply.status(400).send({ error: error.message });
         }
@@ -92,7 +97,9 @@ export const protectedTransferProposalRoutes = async (fastify: FastifyInstance) 
           error.message === "Transfer proposal is already resolved." ||
           error.message === "Transfer proposal is expired." ||
           error.message === "Target player does not belong to original club anymore." ||
-          error.message === "Unable to remove target player from original club." ||
+          error.message === "Target player already has a scheduled transfer." ||
+          error.message === "Unable to leave current club." ||
+          error.message === "Unable to schedule club transfer." ||
           error.message === "Unable to resolve transfer proposal as accepted."
         ) {
           return reply.status(400).send({ error: error.message });
@@ -133,10 +140,47 @@ export const protectedTransferProposalRoutes = async (fastify: FastifyInstance) 
           return reply.status(403).send({ error: error.message });
         }
 
+        if (error.message === "Transfer proposal is already resolved.") {
+          return reply.status(400).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.post("/transfer-proposals/:proposalId/cancel", async (request, reply) => {
+    const paramsSchema = z.object({
+      proposalId: z.uuid(),
+    });
+
+    const { proposalId } = paramsSchema.parse(request.params);
+    const session = request.authSession!;
+
+    try {
+      const proposal = await cancelTransferProposalForUser({
+        userId: session.user.id,
+        proposalId,
+      });
+
+      return reply.status(200).send(proposal);
+    } catch (error) {
+      request.log.error(error, "Failed to cancel transfer proposal");
+
+      if (error instanceof Error) {
+        if (error.message === "Transfer proposal not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
         if (
-          error.message === "Transfer proposal is already resolved." ||
-          error.message === "Unable to resolve transfer proposal as denied."
+          error.message === "Actor player not found." ||
+          error.message === "Only the proposer club can cancel this transfer." ||
+          error.message === "Actor does not have permission to cancel transfer proposals."
         ) {
+          return reply.status(403).send({ error: error.message });
+        }
+
+        if (error.message === "Transfer proposal is already resolved.") {
           return reply.status(400).send({ error: error.message });
         }
       }

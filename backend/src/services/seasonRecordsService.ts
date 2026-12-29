@@ -1,8 +1,8 @@
-import { db } from "@/lib/drizzle";
+import { Transaction } from "@/lib/drizzle";
 import {
   clearSeasonRecordHolders,
-  createSeasonRecord,
-  getSeasonRecord,
+  createSeasonRecordIfMissing,
+  getSeasonRecordForUpdate,
   updateSeasonRecordValue,
 } from "@/repositories/seasonRecordsRepository";
 import { addManyRecordHolders } from "@/repositories/seasonRecordHoldersRepository";
@@ -53,34 +53,42 @@ function resolveSnapshotLeaders(
   };
 }
 
-async function checkAndUpdateSeasonRecord(
-  seasonId: string,
-  type: SeasonRecordType,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
+interface CheckAndUpdateSeasonRecordByTypeProps {
+  // A transaction is required so readers never see a new record value with the old holders.
+  db: Transaction;
+  seasonId: string;
+  leaderboardSnapshot: LeaderboardSnapshot | null;
+}
+
+interface CheckAndUpdateSeasonRecordProps extends CheckAndUpdateSeasonRecordByTypeProps {
+  type: SeasonRecordType;
+}
+
+async function checkAndUpdateSeasonRecord({
+  db,
+  seasonId,
+  type,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordProps): Promise<void> {
   const snapshotLeaders = resolveSnapshotLeaders(leaderboardSnapshot);
 
   if (!snapshotLeaders) {
     return;
   }
 
-  const existingRecord = await getSeasonRecord({ db, seasonId, type });
+  // The snapshot worker and the round finish can check the same record at the same time. The row
+  // lock makes them take turns, so a lower value never overwrites a higher one.
+  await createSeasonRecordIfMissing({
+    db,
+    seasonId,
+    type,
+    recordValue: snapshotLeaders.recordValue,
+  });
+
+  const existingRecord = await getSeasonRecordForUpdate({ db, seasonId, type });
 
   if (!existingRecord) {
-    const createdRecord = await createSeasonRecord({
-      db,
-      seasonId,
-      type,
-      recordValue: snapshotLeaders.recordValue,
-    });
-
-    await addManyRecordHolders({
-      db,
-      recordId: createdRecord.id,
-      playerIds: snapshotLeaders.playerIds,
-    });
-
-    return;
+    throw new Error(`Season record not found seasonId=${seasonId} type=${type}.`);
   }
 
   if (snapshotLeaders.recordValue > existingRecord.recordValue) {
@@ -113,16 +121,18 @@ async function checkAndUpdateSeasonRecord(
   }
 }
 
-export async function checkAndUpdateHourSeasonRecord(
-  seasonId: string,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
-  await checkAndUpdateSeasonRecord(seasonId, "hour_goals", leaderboardSnapshot);
+export async function checkAndUpdateHourSeasonRecord({
+  db,
+  seasonId,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordByTypeProps): Promise<void> {
+  await checkAndUpdateSeasonRecord({ db, seasonId, type: "hour_goals", leaderboardSnapshot });
 }
 
-export async function checkAndUpdateRoundSeasonRecord(
-  seasonId: string,
-  leaderboardSnapshot: LeaderboardSnapshot | null
-): Promise<void> {
-  await checkAndUpdateSeasonRecord(seasonId, "round_goals", leaderboardSnapshot);
+export async function checkAndUpdateRoundSeasonRecord({
+  db,
+  seasonId,
+  leaderboardSnapshot,
+}: CheckAndUpdateSeasonRecordByTypeProps): Promise<void> {
+  await checkAndUpdateSeasonRecord({ db, seasonId, type: "round_goals", leaderboardSnapshot });
 }

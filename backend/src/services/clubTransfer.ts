@@ -1,26 +1,28 @@
 import { db } from "@/lib/drizzle";
+import { decrementClubItemQuantity } from "@/repositories/clubItemsRepository";
 import {
-  createClubMembership,
   getPlayerActiveClubMembershipForUpdate,
-  markPlayerLeftClub,
-  type ClubRoleValue,
+  lockActiveClubMembershipsByPlayerIds,
 } from "@/repositories/clubMembersRepository";
 import {
   createClubTransferProposal,
   getClubTransferProposalById,
   getClubTransferProposalByIdForUpdate,
+  hasPendingClubTransferProposal,
   listPendingClubTransferProposalsByTargetPlayerIdForUpdate,
   resolveClubTransferProposal,
 } from "@/repositories/clubTransferProposalsRepository";
-import { insertPlayerItemUsageLog } from "@/repositories/itemUsageLogsRepository";
-import {
-  decrementPlayerItemQuantity,
-  getPlayerItemQuantityForUpdate,
-  upsertPlayerItemQuantityIncrease,
-} from "@/repositories/playerItemsRepository";
+import { insertClubItemUsageLog } from "@/repositories/itemUsageLogsRepository";
+import { getPlayerById } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
-import { assertClubManagementRoleAccess } from "@/services/clubAccess";
+import { unlockAchievement } from "@/services/achievements";
+import { assertClubLeaderRoleAccess } from "@/services/clubAccess";
+import { notifyClubLeaders } from "@/services/clubLeaderNotification";
+import { lockClubRoundInProgress, transferPlayerToClub } from "@/services/clubMembershipTransfer";
 import { createAndDeliverNotification } from "@/services/notification";
+import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
 const TRANSFER_PROPOSAL_EXPIRATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
@@ -42,13 +44,18 @@ export interface DenyTransferProposalParams {
   targetPlayerId: string;
 }
 
+export interface CancelTransferProposalParams {
+  proposalId: string;
+  actorPlayerId: string;
+}
+
 type ClubTransferResult = {
   proposalId: string;
 };
 
-function assertActorCanProposeTransfer(actorRole: ClubRoleValue): void {
-  assertClubManagementRoleAccess(actorRole, "Actor does not have permission to propose transfers.");
-}
+type AcceptTransferProposalResult = ClubTransferResult & {
+  takesEffectNextRound: boolean;
+};
 
 function resolveProposalExpirationDate(currentDate: Date): Date {
   return new Date(currentDate.getTime() + TRANSFER_PROPOSAL_EXPIRATION_MS);
@@ -59,7 +66,16 @@ export async function createTransferProposal({
   targetPlayerId,
   transferPassItemId,
 }: CreateTransferProposalParams): Promise<ClubTransferResult> {
+  if (actorPlayerId === targetPlayerId) {
+    throw new Error("Actor cannot propose transfer to itself.");
+  }
+
   const transactionResult = await db.transaction(async (transaction) => {
+    await lockActiveClubMembershipsByPlayerIds({
+      db: transaction,
+      playerIds: [actorPlayerId, targetPlayerId],
+    });
+
     const actorClubMembership = await getPlayerActiveClubMembershipForUpdate({
       db: transaction,
       playerId: actorPlayerId,
@@ -69,7 +85,19 @@ export async function createTransferProposal({
       throw new Error("Actor player does not belong to any club.");
     }
 
-    assertActorCanProposeTransfer(actorClubMembership.role);
+    assertClubLeaderRoleAccess(
+      actorClubMembership.role,
+      "Actor does not have permission to propose transfers."
+    );
+
+    const targetPlayer = await getPlayerById({
+      db: transaction,
+      playerId: targetPlayerId,
+    });
+
+    if (!targetPlayer) {
+      throw new Error("Target player not found.");
+    }
 
     const targetClubMembership = await getPlayerActiveClubMembershipForUpdate({
       db: transaction,
@@ -80,12 +108,22 @@ export async function createTransferProposal({
       throw new Error("Target player does not belong to any club.");
     }
 
-    if (actorPlayerId === targetPlayerId) {
-      throw new Error("Actor cannot propose transfer to itself.");
-    }
-
     if (actorClubMembership.clubId === targetClubMembership.clubId) {
       throw new Error("Actor cannot propose transfer to own club.");
+    }
+
+    if (targetClubMembership.nextClubId) {
+      throw new Error("Target player already has a scheduled transfer.");
+    }
+
+    const hasPendingProposal = await hasPendingClubTransferProposal({
+      db: transaction,
+      proposerClubId: actorClubMembership.clubId,
+      targetPlayerId,
+    });
+
+    if (hasPendingProposal) {
+      throw new Error("Club already has a pending transfer proposal for this player.");
     }
 
     const transferPassItem = await getStoreItemById({
@@ -101,27 +139,6 @@ export async function createTransferProposal({
       throw new Error("Provided item is not a transfer pass.");
     }
 
-    const actorTransferPass = await getPlayerItemQuantityForUpdate({
-      db: transaction,
-      playerId: actorPlayerId,
-      itemId: transferPassItemId,
-    });
-
-    if (!actorTransferPass || actorTransferPass.quantity < 1) {
-      throw new Error("Actor does not have enough transfer pass items.");
-    }
-
-    const reservedTransferPass = await decrementPlayerItemQuantity({
-      db: transaction,
-      playerId: actorPlayerId,
-      itemId: transferPassItemId,
-      quantityToDecrease: 1,
-    });
-
-    if (!reservedTransferPass) {
-      throw new Error("Unable to reserve transfer pass item.");
-    }
-
     const currentDate = new Date();
     const proposalExpiresAt = resolveProposalExpirationDate(currentDate);
     const proposal = await createClubTransferProposal({
@@ -133,6 +150,18 @@ export async function createTransferProposal({
       transferPassItemId,
       expiresAt: proposalExpiresAt,
     });
+
+    // Reserved after the insert, which locks the club row: club purchases lock club, then item.
+    const reservedTransferPass = await decrementClubItemQuantity({
+      db: transaction,
+      clubId: actorClubMembership.clubId,
+      itemId: transferPassItemId,
+      quantityToDecrease: 1,
+    });
+
+    if (!reservedTransferPass) {
+      throw new Error("Club does not have enough transfer pass items.");
+    }
 
     console.log(
       `[club_transfer] create_transfer_proposal proposalId=${proposal.id} actorPlayerId=${actorPlayerId} targetPlayerId=${targetPlayerId} proposerClubId=${actorClubMembership.clubId} targetPlayerCurrentClubId=${targetClubMembership.clubId} transferPassItemId=${transferPassItemId}`
@@ -166,7 +195,7 @@ export async function createTransferProposal({
 export async function acceptTransferProposal({
   proposalId,
   targetPlayerId,
-}: AcceptTransferProposalParams): Promise<ClubTransferResult> {
+}: AcceptTransferProposalParams): Promise<AcceptTransferProposalResult> {
   const existingProposal = await getClubTransferProposalById({
     db,
     proposalId,
@@ -212,22 +241,22 @@ export async function acceptTransferProposal({
       throw new Error("Transfer proposal is already resolved.");
     }
 
-    const leftClubMembership = await markPlayerLeftClub({
-      db: transaction,
-      playerId: targetPlayerId,
-      clubId: existingProposal.targetPlayerCurrentClubId,
-      leftAt: currentDate,
-    });
-
-    if (!leftClubMembership) {
-      throw new Error("Unable to remove target player from original club.");
+    if (targetClubMembership.nextClubId) {
+      throw new Error("Target player already has a scheduled transfer.");
     }
 
-    await createClubMembership({
+    const takesEffectNextRound = await lockClubRoundInProgress({
+      db: transaction,
+      clubId: targetClubMembership.clubId,
+    });
+
+    await transferPlayerToClub({
       db: transaction,
       playerId: targetPlayerId,
-      clubId: selectedProposal.proposerClubId,
-      role: "player",
+      currentClubId: targetClubMembership.clubId,
+      destinationClubId: selectedProposal.proposerClubId,
+      takesEffectNextRound,
+      currentDate,
     });
 
     const acceptedProposal = await resolveClubTransferProposal({
@@ -241,17 +270,17 @@ export async function acceptTransferProposal({
       throw new Error("Unable to resolve transfer proposal as accepted.");
     }
 
-    await insertPlayerItemUsageLog({
+    await insertClubItemUsageLog({
       db: transaction,
       itemId: selectedProposal.transferPassItemId,
-      playerId: selectedProposal.actorPlayerId,
+      clubId: selectedProposal.proposerClubId,
       quantityUsed: 1,
       reason: TRANSFER_PROPOSAL_ACCEPTED_USAGE_REASON,
     });
 
     const deniedCompetingProposals: Array<{
       proposalId: string;
-      actorPlayerId: string;
+      proposerClubId: string;
       transferPassItemId: string;
     }> = [];
 
@@ -260,51 +289,45 @@ export async function acceptTransferProposal({
         continue;
       }
 
-      await upsertPlayerItemQuantityIncrease({
+      await resolveTransferProposalWithRefund({
         db: transaction,
-        playerId: competingProposal.actorPlayerId,
-        itemId: competingProposal.transferPassItemId,
-        quantityToIncrease: 1,
-      });
-
-      const deniedProposal = await resolveClubTransferProposal({
-        db: transaction,
-        proposalId: competingProposal.id,
+        proposal: competingProposal,
         status: "denied",
         resolvedAt: currentDate,
       });
 
-      if (!deniedProposal) {
-        throw new Error("Unable to resolve competing transfer proposal as denied.");
-      }
-
       deniedCompetingProposals.push({
         proposalId: competingProposal.id,
-        actorPlayerId: competingProposal.actorPlayerId,
+        proposerClubId: competingProposal.proposerClubId,
         transferPassItemId: competingProposal.transferPassItemId,
       });
     }
 
     console.log(
-      `[club_transfer] accept_transfer_proposal proposalId=${proposalId} targetPlayerId=${targetPlayerId} proposerClubId=${selectedProposal.proposerClubId} targetPlayerCurrentClubId=${selectedProposal.targetPlayerCurrentClubId} deniedCompetingProposalsCount=${deniedCompetingProposals.length}`
+      `[club_transfer] accept_transfer_proposal proposalId=${proposalId} targetPlayerId=${targetPlayerId} proposerClubId=${selectedProposal.proposerClubId} targetPlayerCurrentClubId=${selectedProposal.targetPlayerCurrentClubId} takesEffectNextRound=${takesEffectNextRound} deniedCompetingProposalsCount=${deniedCompetingProposals.length}`
     );
 
     return {
       proposalId,
-      actorPlayerId: selectedProposal.actorPlayerId,
       targetPlayerId,
       previousClubId: selectedProposal.targetPlayerCurrentClubId,
       newClubId: selectedProposal.proposerClubId,
+      takesEffectNextRound,
       deniedCompetingProposals,
     };
   });
 
-  await createAndDeliverNotification({
-    playerId: transactionResult.actorPlayerId,
+  await unlockAchievement(targetPlayerId, "first_transfer");
+  await syncPlayerClubChatRoom(transactionResult.targetPlayerId);
+  await syncPlayerClubRoom(transactionResult.targetPlayerId);
+
+  await notifyClubLeaders({
+    clubId: transactionResult.newClubId,
     type: "transfer_proposal_accepted",
     payload: {
       proposalId: transactionResult.proposalId,
       targetPlayerId: transactionResult.targetPlayerId,
+      takesEffectNextRound: transactionResult.takesEffectNextRound,
     },
   });
 
@@ -316,15 +339,17 @@ export async function acceptTransferProposal({
       proposalId: transactionResult.proposalId,
       previousClubId: transactionResult.previousClubId,
       newClubId: transactionResult.newClubId,
+      takesEffectNextRound: transactionResult.takesEffectNextRound,
     },
   });
 
   await Promise.all(
     transactionResult.deniedCompetingProposals.flatMap((deniedProposal) => [
-      createAndDeliverNotification({
-        playerId: deniedProposal.actorPlayerId,
+      notifyClubLeaders({
+        clubId: deniedProposal.proposerClubId,
         type: "transfer_pass_received",
         payload: {
+          clubId: deniedProposal.proposerClubId,
           itemId: deniedProposal.transferPassItemId,
           quantity: 1,
           reason: "transfer_proposal_denied_other_accepted",
@@ -332,8 +357,8 @@ export async function acceptTransferProposal({
           acceptedProposalId: transactionResult.proposalId,
         },
       }),
-      createAndDeliverNotification({
-        playerId: deniedProposal.actorPlayerId,
+      notifyClubLeaders({
+        clubId: deniedProposal.proposerClubId,
         type: "transfer_proposal_denied",
         payload: {
           proposalId: deniedProposal.proposalId,
@@ -347,6 +372,7 @@ export async function acceptTransferProposal({
 
   return {
     proposalId: transactionResult.proposalId,
+    takesEffectNextRound: transactionResult.takesEffectNextRound,
   };
 }
 
@@ -372,41 +398,30 @@ export async function denyTransferProposal({
       throw new Error("Transfer proposal is already resolved.");
     }
 
-    await upsertPlayerItemQuantityIncrease({
+    await resolveTransferProposalWithRefund({
       db: transaction,
-      playerId: proposal.actorPlayerId,
-      itemId: proposal.transferPassItemId,
-      quantityToIncrease: 1,
-    });
-
-    const currentDate = new Date();
-    const resolvedProposal = await resolveClubTransferProposal({
-      db: transaction,
-      proposalId,
+      proposal,
       status: "denied",
-      resolvedAt: currentDate,
+      resolvedAt: new Date(),
     });
-
-    if (!resolvedProposal) {
-      throw new Error("Unable to resolve transfer proposal as denied.");
-    }
 
     console.log(
-      `[club_transfer] deny_transfer_proposal proposalId=${proposalId} targetPlayerId=${targetPlayerId} actorPlayerId=${proposal.actorPlayerId}`
+      `[club_transfer] deny_transfer_proposal proposalId=${proposalId} targetPlayerId=${targetPlayerId} proposerClubId=${proposal.proposerClubId}`
     );
 
     return {
       proposalId,
-      actorPlayerId: proposal.actorPlayerId,
+      proposerClubId: proposal.proposerClubId,
       targetPlayerId,
       transferPassItemId: proposal.transferPassItemId,
     };
   });
 
-  await createAndDeliverNotification({
-    playerId: transactionResult.actorPlayerId,
+  await notifyClubLeaders({
+    clubId: transactionResult.proposerClubId,
     type: "transfer_pass_received",
     payload: {
+      clubId: transactionResult.proposerClubId,
       itemId: transactionResult.transferPassItemId,
       quantity: 1,
       reason: "transfer_proposal_denied",
@@ -414,8 +429,8 @@ export async function denyTransferProposal({
     },
   });
 
-  await createAndDeliverNotification({
-    playerId: transactionResult.actorPlayerId,
+  await notifyClubLeaders({
+    clubId: transactionResult.proposerClubId,
     type: "transfer_proposal_denied",
     payload: {
       proposalId: transactionResult.proposalId,
@@ -427,4 +442,54 @@ export async function denyTransferProposal({
   return {
     proposalId: transactionResult.proposalId,
   };
+}
+
+// The club is the sender: any current leader can cancel, not only who created the proposal.
+export async function cancelTransferProposal({
+  proposalId,
+  actorPlayerId,
+}: CancelTransferProposalParams): Promise<ClubTransferResult> {
+  return db.transaction(async (transaction) => {
+    const actorClubMembership = await getPlayerActiveClubMembershipForUpdate({
+      db: transaction,
+      playerId: actorPlayerId,
+    });
+
+    const proposal = await getClubTransferProposalByIdForUpdate({
+      db: transaction,
+      proposalId,
+    });
+
+    if (!proposal) {
+      throw new Error("Transfer proposal not found.");
+    }
+
+    if (actorClubMembership?.clubId !== proposal.proposerClubId) {
+      throw new Error("Only the proposer club can cancel this transfer.");
+    }
+
+    assertClubLeaderRoleAccess(
+      actorClubMembership.role,
+      "Actor does not have permission to cancel transfer proposals."
+    );
+
+    if (proposal.status !== "pending" || proposal.resolvedAt !== null) {
+      throw new Error("Transfer proposal is already resolved.");
+    }
+
+    await resolveTransferProposalWithRefund({
+      db: transaction,
+      proposal,
+      status: "cancelled",
+      resolvedAt: new Date(),
+    });
+
+    console.log(
+      `[club_transfer] cancel_transfer_proposal proposalId=${proposalId} actorPlayerId=${actorPlayerId} proposerClubId=${proposal.proposerClubId} targetPlayerId=${proposal.targetPlayerId}`
+    );
+
+    return {
+      proposalId,
+    };
+  });
 }

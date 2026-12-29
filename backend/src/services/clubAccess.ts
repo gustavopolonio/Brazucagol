@@ -8,6 +8,8 @@ import { db } from "@/lib/drizzle";
 
 const CLUB_MANAGEMENT_ACCESS_ROLES: ClubRoleValue[] = ["president", "vice_president", "director"];
 
+export const CLUB_LEADER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
+
 export interface AssertClubManagementAccessParams {
   userId: string;
   clubId: string;
@@ -31,7 +33,16 @@ export function assertClubManagementRoleAccess(
   }
 }
 
-async function getActorMembershipForClub({ userId, clubId }: AssertClubMembershipAccessParams) {
+export function assertClubLeaderRoleAccess(actorRole: ClubRoleValue, errorMessage: string): void {
+  if (!CLUB_LEADER_ROLES.includes(actorRole)) {
+    throw new Error(errorMessage);
+  }
+}
+
+export async function getActorMembershipForClub({
+  userId,
+  clubId,
+}: AssertClubMembershipAccessParams) {
   const actorPlayer = await getPlayerIdByUserId({
     db,
     userId,

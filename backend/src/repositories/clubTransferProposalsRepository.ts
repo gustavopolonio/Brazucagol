@@ -1,10 +1,17 @@
-import { and, asc, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import {
+  clubs,
   clubTransferProposals,
+  type Club,
   type ClubTransferProposalStatus,
   type ClubTransferProposal,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import {
+  parseNullableRawSqlTimestamp,
+  parseRawSqlTimestamp,
+  type RawSqlRow,
+} from "@/utils/rawSqlRow";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -32,6 +39,17 @@ export type ExpiredPendingClubTransferProposalRow = Pick<
   | "status"
   | "resolvedAt"
 >;
+
+function mapRawClubTransferProposalRow(
+  row: RawSqlRow<ClubTransferProposalRow>
+): ClubTransferProposalRow {
+  return {
+    ...row,
+    expiresAt: parseRawSqlTimestamp(row.expiresAt),
+    createdAt: parseRawSqlTimestamp(row.createdAt),
+    resolvedAt: parseNullableRawSqlTimestamp(row.resolvedAt),
+  };
+}
 
 interface ListExpiredPendingClubTransferProposalsProps {
   db: Transaction | DbClient;
@@ -72,6 +90,23 @@ export async function listExpiredPendingClubTransferProposals({
     .limit(limit);
 }
 
+interface PendingIncomingProposalsFilter {
+  targetPlayerId: string;
+  currentDate: Date;
+}
+
+function buildPendingIncomingProposalsFilter({
+  targetPlayerId,
+  currentDate,
+}: PendingIncomingProposalsFilter) {
+  return and(
+    eq(clubTransferProposals.targetPlayerId, targetPlayerId),
+    eq(clubTransferProposals.status, "pending"),
+    isNull(clubTransferProposals.resolvedAt),
+    gt(clubTransferProposals.expiresAt, currentDate)
+  );
+}
+
 export async function listPendingIncomingClubTransferProposalsByTargetPlayerId({
   db,
   targetPlayerId,
@@ -93,15 +128,66 @@ export async function listPendingIncomingClubTransferProposalsByTargetPlayerId({
       resolvedAt: clubTransferProposals.resolvedAt,
     })
     .from(clubTransferProposals)
-    .where(
-      and(
-        eq(clubTransferProposals.targetPlayerId, targetPlayerId),
-        eq(clubTransferProposals.status, "pending"),
-        isNull(clubTransferProposals.resolvedAt),
-        gt(clubTransferProposals.expiresAt, currentDate)
-      )
-    )
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }))
     .orderBy(desc(clubTransferProposals.createdAt), desc(clubTransferProposals.id));
+}
+
+export type IncomingClubTransferProposalRow = Pick<
+  ClubTransferProposal,
+  "id" | "createdAt" | "expiresAt"
+> & {
+  proposerClub: Pick<Club, "id" | "name" | "logoUrl">;
+};
+
+interface ListPendingIncomingClubTransferProposalsWithClubProps {
+  db: Transaction | DbClient;
+  targetPlayerId: string;
+  currentDate: Date;
+  limit: number;
+  offset: number;
+}
+
+export async function listPendingIncomingClubTransferProposalsWithClub({
+  db,
+  targetPlayerId,
+  currentDate,
+  limit,
+  offset,
+}: ListPendingIncomingClubTransferProposalsWithClubProps): Promise<
+  IncomingClubTransferProposalRow[]
+> {
+  return db
+    .select({
+      id: clubTransferProposals.id,
+      createdAt: clubTransferProposals.createdAt,
+      expiresAt: clubTransferProposals.expiresAt,
+      proposerClub: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+    })
+    .from(clubTransferProposals)
+    .innerJoin(clubs, eq(clubTransferProposals.proposerClubId, clubs.id))
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }))
+    .orderBy(desc(clubTransferProposals.createdAt), desc(clubTransferProposals.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountPendingIncomingClubTransferProposalsProps {
+  db: Transaction | DbClient;
+  targetPlayerId: string;
+  currentDate: Date;
+}
+
+export async function countPendingIncomingClubTransferProposals({
+  db,
+  targetPlayerId,
+  currentDate,
+}: CountPendingIncomingClubTransferProposalsProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubTransferProposals)
+    .where(buildPendingIncomingProposalsFilter({ targetPlayerId, currentDate }));
+
+  return result.total;
 }
 
 interface CreateClubTransferProposalProps {
@@ -148,6 +234,32 @@ export async function createClubTransferProposal({
     });
 
   return rows[0];
+}
+
+interface HasPendingClubTransferProposalProps {
+  db: Transaction;
+  proposerClubId: string;
+  targetPlayerId: string;
+}
+
+export async function hasPendingClubTransferProposal({
+  db,
+  proposerClubId,
+  targetPlayerId,
+}: HasPendingClubTransferProposalProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: clubTransferProposals.id })
+    .from(clubTransferProposals)
+    .where(
+      and(
+        eq(clubTransferProposals.proposerClubId, proposerClubId),
+        eq(clubTransferProposals.targetPlayerId, targetPlayerId),
+        eq(clubTransferProposals.status, "pending")
+      )
+    )
+    .limit(1);
+
+  return rows.length > 0;
 }
 
 interface GetClubTransferProposalByIdForUpdateProps {
@@ -206,7 +318,9 @@ export async function getClubTransferProposalByIdForUpdate({
     for update
   `);
 
-  return (result.rows[0] as ClubTransferProposalRow | undefined) ?? null;
+  const row = result.rows[0] as RawSqlRow<ClubTransferProposalRow> | undefined;
+
+  return row ? mapRawClubTransferProposalRow(row) : null;
 }
 
 interface ListPendingClubTransferProposalsByTargetPlayerIdForUpdateProps {
@@ -220,6 +334,7 @@ export async function listPendingClubTransferProposalsByTargetPlayerIdForUpdate(
 }: ListPendingClubTransferProposalsByTargetPlayerIdForUpdateProps): Promise<
   ClubTransferProposalRow[]
 > {
+  // Fixed club order: callers refund in this order, so concurrent refunds cannot deadlock.
   const result = await db.execute(sql`
     select
       ${clubTransferProposals.id} as "id",
@@ -236,11 +351,13 @@ export async function listPendingClubTransferProposalsByTargetPlayerIdForUpdate(
     where ${clubTransferProposals.targetPlayerId} = ${targetPlayerId}
       and ${clubTransferProposals.status} = 'pending'
       and ${clubTransferProposals.resolvedAt} is null
-    order by ${clubTransferProposals.createdAt} desc, ${clubTransferProposals.id} desc
+    order by ${clubTransferProposals.proposerClubId}, ${clubTransferProposals.id}
     for update
   `);
 
-  return result.rows as ClubTransferProposalRow[];
+  const rows = result.rows as RawSqlRow<ClubTransferProposalRow>[];
+
+  return rows.map(mapRawClubTransferProposalRow);
 }
 
 interface ResolveClubTransferProposalProps {

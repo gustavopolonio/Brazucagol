@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { storeItems, type StoreItem } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -24,7 +24,7 @@ interface GetStoreItemByIdProps {
 interface GetStoreItemByTypeAndDurationSecondsProps {
   db: Transaction | DbClient;
   itemType: StoreItem["type"];
-  durationSeconds: number;
+  durationSeconds: number | null;
 }
 
 interface ListStoreItemsByIdsProps {
@@ -71,10 +71,29 @@ export async function getStoreItemByTypeAndDurationSeconds({
       isAvailableInStore: storeItems.isAvailableInStore,
     })
     .from(storeItems)
-    .where(and(eq(storeItems.type, itemType), eq(storeItems.durationSeconds, durationSeconds)))
+    .where(
+      and(
+        eq(storeItems.type, itemType),
+        durationSeconds === null
+          ? isNull(storeItems.durationSeconds)
+          : eq(storeItems.durationSeconds, durationSeconds)
+      )
+    )
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+interface ListStoreItemTypesAndDurationsProps {
+  db: Transaction | DbClient;
+}
+
+export async function listStoreItemTypesAndDurations({
+  db,
+}: ListStoreItemTypesAndDurationsProps): Promise<Pick<StoreItem, "type" | "durationSeconds">[]> {
+  return db
+    .select({ type: storeItems.type, durationSeconds: storeItems.durationSeconds })
+    .from(storeItems);
 }
 
 export async function listStoreItemsByIds({
@@ -98,4 +117,26 @@ export async function listStoreItemsByIds({
     })
     .from(storeItems)
     .where(inArray(storeItems.id, storeItemIds));
+}
+
+interface ListAvailableStoreItemsProps {
+  db: Transaction | DbClient;
+}
+
+export async function listAvailableStoreItems({
+  db,
+}: ListAvailableStoreItemsProps): Promise<Omit<StoreItemEconomyRow, "isAvailableInStore">[]> {
+  return db
+    .select({
+      id: storeItems.id,
+      name: storeItems.name,
+      type: storeItems.type,
+      durationSeconds: storeItems.durationSeconds,
+      pricingType: storeItems.pricingType,
+      coinPriceCents: storeItems.coinPriceCents,
+      realMoneyPriceCents: storeItems.realMoneyPriceCents,
+    })
+    .from(storeItems)
+    .where(eq(storeItems.isAvailableInStore, true))
+    .orderBy(asc(storeItems.type), asc(storeItems.durationSeconds), asc(storeItems.name));
 }
