@@ -18,12 +18,14 @@ type WallPlayerProps = {
   sequenceRef: RefObject<PenaltySequence>;
   clips: PenaltyClips;
   player: WallPlayerData;
+  // How far he is turned to face the ball, in radians.
+  turnAngle: number;
   kit: WallKit;
   look: WallPlayerLook;
 };
 
 /** One of the wall: a copy of the goalkeeper, who is already downloaded, dressed as another player of the rival. */
-export function WallPlayer({ sequenceRef, clips, player, kit, look }: Readonly<WallPlayerProps>) {
+export function WallPlayer({ sequenceRef, clips, player, turnAngle, kit, look }: Readonly<WallPlayerProps>) {
   const colors = useMemo(() => getWallPlayerColors(kit, look), [kit, look]);
   const { character, mixerRef } = useGoalkeeperCharacter(colors, look.shirtNumber);
   const shadowRef = useRef<THREE.Group>(null);
@@ -37,7 +39,7 @@ export function WallPlayer({ sequenceRef, clips, player, kit, look }: Readonly<W
 
   return (
     <>
-      <primitive object={character} position={[x, y, z]} />
+      <primitive object={character} position={[x, y, z]} rotation-y={turnAngle} />
       <group ref={shadowRef}>
         <Avatar3dGroundShadow />
       </group>

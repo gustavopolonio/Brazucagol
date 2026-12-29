@@ -13,7 +13,7 @@ export const PENALTY_FRAMING_PRESETS: FramingPresets = {
   landscape: { position: { x: 1.5, y: 3.6, z: 9.8 }, target: { x: 0.2, y: 0.1, z: -5 }, fieldOfView: 34 },
 };
 // A left-footed kicker comes from the other side of the ball and would hide it, so the camera changes sides too.
-const CAMERA_SIDES: Record<Avatar3dFoot, 1 | -1> = { right: 1, left: -1 };
+export const CAMERA_SIDES: Record<Avatar3dFoot, 1 | -1> = { right: 1, left: -1 };
 const PORTRAIT_ASPECT = 0.6;
 const LANDSCAPE_ASPECT = 1.5;
 const GOAL_MARGIN = 0.4;

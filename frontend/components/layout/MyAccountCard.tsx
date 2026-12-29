@@ -4,10 +4,12 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import type { AccountOption } from "@/components/layout/layoutTypes";
+import { getVipText } from "@/components/layout/player-summary-view";
 import { useUnreadCount } from "@/components/messages/useUnreadCounts";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { SERVER_URL } from "@/lib/server-url";
+import { usePlayerProfileStore } from "@/stores/playerProfileStore";
 import { ArrowLeftRight, Mail, Settings, Backpack, User } from "lucide-react";
 
 const accountOptionIcons = {
@@ -26,10 +28,13 @@ const accountOptions: AccountOption[] = [
   { label: "Configurações", href: "/configuracoes", iconName: "settings", primaryColor: "var(--account-settings-primary)", secondaryColor: "var(--account-settings-secondary)" },
 ];
 
+const MOCK_VIP_TEXT = "VIP 7 dias 10 minutos";
+
 export function MyAccountCard() {
   const pathname = usePathname();
   const router = useRouter();
   const serverUnreadCount = useUnreadCount();
+  const vipText = usePlayerProfileStore(getVipText);
 
   return (
     <PanelCard title="MINHA CONTA">
@@ -88,7 +93,9 @@ export function MyAccountCard() {
         </div>
 
         <div className="mt-4 rounded-2xl border border-(--homepage-vip-border) bg-[linear-gradient(180deg,var(--homepage-vip-start)_0%,var(--homepage-vip-end)_100%)] px-2 py-1 text-center shadow-[0_4px_0_var(--homepage-vip-shadow)]">
-          <p className="text-[12px] font-black tracking-[0.18em] text-(--homepage-vip-text)">VIP 7 dias 10 minutos</p>
+          <p className="text-[12px] font-black tracking-[0.18em] text-(--homepage-vip-text)">
+            {SERVER_URL ? vipText : MOCK_VIP_TEXT}
+          </p>
         </div>
       </div>
     </PanelCard>

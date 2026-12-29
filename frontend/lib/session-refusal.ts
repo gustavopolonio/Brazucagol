@@ -17,25 +17,36 @@ export function isSessionRefusal(error: unknown): boolean {
 }
 
 /**
- * The same client, that also tells when the session is refused, at most once in each interval. So requests
- * that fail together, or again when the socket connects, reload the session one time. A later refusal counts
- * again, because the session may have ended only after the last reload.
+ * The same function, that runs at most once in each interval. So requests that fail together, or again when the
+ * socket connects, reload the session one time. A later refusal counts again, because the session may have ended
+ * only after the last reload.
  */
+export function limitSessionRefusals(
+  onSessionRefused: () => void,
+  getCurrentTimestamp: () => number = Date.now,
+): () => void {
+  let lastRefusalTimestamp = -Infinity;
+
+  return () => {
+    const currentTimestamp = getCurrentTimestamp();
+
+    if (currentTimestamp - lastRefusalTimestamp >= REFUSAL_INTERVAL_MILLISECONDS) {
+      lastRefusalTimestamp = currentTimestamp;
+      onSessionRefused();
+    }
+  };
+}
+
+/** The same client, that also tells when the session is refused. */
 export function watchSessionRefusals(
   client: Pick<ApiClient, "get" | "patch" | "post">,
   onSessionRefused: () => void,
-  getCurrentTimestamp: () => number = Date.now,
 ): Pick<ApiClient, "get" | "patch" | "post"> {
-  let lastRefusalTimestamp = -Infinity;
-
   async function watch<ResponseBody>(request: Promise<ResponseBody>): Promise<ResponseBody> {
     try {
       return await request;
     } catch (error) {
-      const currentTimestamp = getCurrentTimestamp();
-
-      if (isSessionRefusal(error) && currentTimestamp - lastRefusalTimestamp >= REFUSAL_INTERVAL_MILLISECONDS) {
-        lastRefusalTimestamp = currentTimestamp;
+      if (isSessionRefusal(error)) {
         onSessionRefused();
       }
 

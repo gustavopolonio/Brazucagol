@@ -12,7 +12,7 @@ import { insertItemTransferLog } from "@/repositories/itemTransferLogsRepository
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
 import { assertClubManagementRoleAccess } from "@/services/clubAccess";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationBestEffort } from "@/services/notification";
 import { assertPositiveInteger, assertStoreItemAllowsCoins } from "@/utils/validation";
 
 export const CLUB_VIP_MANAGER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
@@ -255,8 +255,9 @@ export async function giveClubItemToPlayer({
     };
   });
 
+  // The item is already given. Failing here would make the client retry and give it twice.
   if (transactionResult.itemType === "vip") {
-    await createAndDeliverNotification({
+    await createAndDeliverNotificationBestEffort({
       playerId: transactionResult.targetPlayerId,
       type: "vip_received",
       payload: {
@@ -266,7 +267,7 @@ export async function giveClubItemToPlayer({
       },
     });
   } else if (transactionResult.itemType === "transfer_pass") {
-    await createAndDeliverNotification({
+    await createAndDeliverNotificationBestEffort({
       playerId: transactionResult.targetPlayerId,
       type: "transfer_pass_received",
       payload: {
@@ -276,7 +277,7 @@ export async function giveClubItemToPlayer({
       },
     });
   } else {
-    await createAndDeliverNotification({
+    await createAndDeliverNotificationBestEffort({
       playerId: transactionResult.targetPlayerId,
       type: "system",
       payload: {

@@ -22,12 +22,15 @@ import { usePlayerAvatarStore } from "@/stores/playerAvatarStore";
 
 type ProfileAvatarClientProps = {
   avatarClassName?: string;
+  /** The captain wears an armband. */
+  isCaptain: boolean;
   isViewingOwnProfile: boolean;
   playerName: string;
 };
 
 export function ProfileAvatarClient({
   avatarClassName,
+  isCaptain,
   isViewingOwnProfile,
   playerName,
 }: Readonly<ProfileAvatarClientProps>) {
@@ -46,8 +49,6 @@ export function ProfileAvatarClient({
   const setAvatar3dConfig = usePlayerAvatar3dStore((state) => state.setAvatar3dConfig);
   const buyAvatar3dOption = usePlayerAvatar3dStore((state) => state.buyOption);
   const displayedAvatar3dConfig = isViewingOwnProfile ? avatar3dConfig : DEFAULT_AVATAR_3D_CONFIG;
-  // Mock until the club roles exist: only the player's own avatar wears the captain's armband.
-  const isCaptain = isViewingOwnProfile;
   const backgroundImageUrl =
     AVATAR_BACKGROUND_OPTIONS.find((option) => option.id === avatarConfig.backgroundId)?.imageUrl ??
     AVATAR_BACKGROUND_OPTIONS[0].imageUrl;

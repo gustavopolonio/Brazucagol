@@ -20,8 +20,9 @@ import {
 import { LevelIconBadge } from "@/components/layout/LevelIconBadge";
 import { ProgressBar } from "@/components/layout/ProgressBar";
 import { PanelCard } from "@/components/layout/PanelCard";
-import type { LevelRow } from "@/components/levels/levels-view";
+import { getLevelProgress, type LevelRow, type LevelsPlayer } from "@/components/levels/levels-view";
 import { useLevels } from "@/components/levels/useLevels";
+import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerListContent } from "@/components/ui/ServerListContent";
 import {
   Table,
@@ -50,9 +51,8 @@ const iconByName: Record<string, LucideIcon> = {
 };
 
 export function LevelsPage() {
-  const { currentPlayer, list, reload } = useLevels();
-  const currentLevel =
-    currentPlayer && list.status === "ready" ? getCurrentLevel(list.items, currentPlayer.totalGoals) : null;
+  const { list, playerList, reload, reloadPlayer } = useLevels();
+  const currentLevelNumber = playerList.status === "ready" ? playerList.items[0].levelNumber : null;
 
   return (
     <PanelCard
@@ -65,20 +65,17 @@ export function LevelsPage() {
     >
       <main className="rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-4 pt-10 pb-4 opacity-95">
         <section className="overflow-hidden rounded-[28px] border border-[var(--homepage-panel-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(245,245,245,0.98)_100%)] shadow-[0_20px_38px_rgba(73,54,20,0.12)]">
-          {currentPlayer && currentLevel && list.status === "ready" ? (
-            <CurrentLevelSummary
-              currentLevel={currentLevel}
-              levelRows={list.items}
-              playerName={currentPlayer.name}
-              totalGoals={currentPlayer.totalGoals}
-            />
+          {list.status === "ready" && list.items.length > 0 ? (
+            <div className="border-b border-[var(--homepage-panel-divider)] bg-[linear-gradient(135deg,rgba(132,212,0,0.18)_0%,rgba(78,182,255,0.16)_100%)] px-5 py-5 md:px-7">
+              <ServerListContent emptyMessage="Jogador não encontrado." list={playerList} onReload={reloadPlayer}>
+                {([player]) => <CurrentLevelSummary levelRows={list.items} player={player} />}
+              </ServerListContent>
+            </div>
           ) : null}
 
           <div className="px-3 py-3 md:px-5 md:py-5">
             <ServerListContent emptyMessage="Nenhum nível cadastrado ainda." list={list} onReload={reload}>
-              {(levelRows) => (
-                <LevelsTable currentLevelNumber={currentLevel?.levelNumber ?? null} levelRows={levelRows} />
-              )}
+              {(levelRows) => <LevelsTable currentLevelNumber={currentLevelNumber} levelRows={levelRows} />}
             </ServerListContent>
           </div>
         </section>
@@ -87,48 +84,34 @@ export function LevelsPage() {
   );
 }
 
-function getCurrentLevel(levelRows: LevelRow[], totalGoals: number): LevelRow | undefined {
-  return [...levelRows].reverse().find((level) => totalGoals >= level.goalsRequired) ?? levelRows[0];
-}
-
 function CurrentLevelSummary({
-  currentLevel,
   levelRows,
-  playerName,
-  totalGoals,
+  player,
 }: Readonly<{
-  currentLevel: LevelRow;
   levelRows: LevelRow[];
-  playerName: string;
-  totalGoals: number;
+  player: LevelsPlayer;
 }>) {
-  const nextLevel = levelRows.find((level) => level.levelNumber === currentLevel.levelNumber + 1);
-  const currentLevelIcon = iconByName[currentLevel.iconName];
-  const goalsRemaining = nextLevel
-    ? Math.max(0, nextLevel.goalsRequired - totalGoals)
-    : 0;
-  const currentLevelProgressStart = currentLevel.goalsRequired;
-  const currentLevelProgressEnd = nextLevel?.goalsRequired ?? currentLevel.goalsRequired;
-  const currentLevelProgressPercent = nextLevel
-    ? ((totalGoals - currentLevelProgressStart) /
-        (currentLevelProgressEnd - currentLevelProgressStart)) *
-      100
-    : 100;
-  const currentLevelProgressPercentLabel = `${Math.round(currentLevelProgressPercent)}%`;
+  const levelProgress = getLevelProgress(levelRows, player);
+
+  if (!levelProgress) {
+    return <InfoBox>Não encontramos o seu nível na lista.</InfoBox>;
+  }
+
+  const { currentLevel, goalsRemaining, nextLevel, progressPercent } = levelProgress;
 
   return (
-    <div className="border-b border-[var(--homepage-panel-divider)] bg-[linear-gradient(135deg,rgba(132,212,0,0.18)_0%,rgba(78,182,255,0.16)_100%)] px-5 py-5 md:px-7">
+    <>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
           <LevelIconBadge
             className="h-12 w-12"
-            icon={currentLevelIcon}
+            icon={iconByName[currentLevel.iconName]}
             iconClassName="w-full h-full p-1"
             imageUrl={currentLevel.iconImageUrl}
           />
           <div className="min-w-0">
             <p className="text-lg font-black text-[var(--homepage-panel-text-strong)]">
-              {playerName}
+              {player.name}
             </p>
             <p className="mt-1 text-sm font-bold text-[var(--homepage-panel-text)] md:text-base">
               Você está {currentLevel.name} - Nível {currentLevel.levelNumber}
@@ -142,7 +125,7 @@ function CurrentLevelSummary({
                 Gols atuais
             </p>
             <p className="mt-3 text-3xl leading-none font-black text-[var(--homepage-record-value)]">
-              {totalGoals}
+              {player.totalGoals.toLocaleString("pt-BR")}
             </p>
           </div>
 
@@ -163,16 +146,16 @@ function CurrentLevelSummary({
         <div className="mt-7">
           <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-left text-sm font-black text-[var(--homepage-highlight-label)]">
-              Faltam {goalsRemaining} gols para o Nível {nextLevel.levelNumber}
+              Faltam {goalsRemaining.toLocaleString("pt-BR")} gols para o Nível {nextLevel.levelNumber}
             </p>
             <p className="shrink-0 text-right text-sm font-black text-[var(--homepage-highlight-label)]">
-              {currentLevelProgressPercentLabel}
+              {Math.round(progressPercent)}%
             </p>
           </div>
-          <ProgressBar progressPercent={currentLevelProgressPercent} />
+          <ProgressBar progressPercent={progressPercent} />
         </div>
       )}
-    </div>
+    </>
   );
 }
 

@@ -1,3 +1,5 @@
+"use client";
+
 import { NotificationsBell } from "@/components/layout/NotificationsBell";
 import { PlayerAvatar } from "@/components/layout/PlayerAvatar";
 import { PlayerJerseyNameplate } from "@/components/layout/PlayerJerseyNameplate";
@@ -7,6 +9,7 @@ import { LogoutButton } from "@/components/session/LogoutButton";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/cn";
 import { SERVER_URL } from "@/lib/server-url";
+import { usePlayerProfileStore } from "@/stores/playerProfileStore";
 import { Search } from "lucide-react";
 
 const topBarData: TopBarData = {
@@ -22,6 +25,10 @@ const topBarData: TopBarData = {
 };
 
 export function TopBar() {
+  const serverPlayerName = usePlayerProfileStore((state) => state.profile?.name);
+  // The other values are still mock data (#120).
+  const playerName = SERVER_URL ? serverPlayerName ?? "–" : topBarData.playerName;
+
   return (
     <section
       className={cn(
@@ -50,9 +57,9 @@ export function TopBar() {
 
       <div className={cn("flex items-center justify-end", SERVER_URL ? "gap-3" : "gap-6")}>
         <div className="flex min-w-0 items-center gap-2">
-          <PlayerAvatar playerName={topBarData.playerName} />
+          <PlayerAvatar playerName={playerName} />
           <PlayerJerseyNameplate
-            playerName={topBarData.playerName}
+            playerName={playerName}
             primaryColor={topBarData.clubPrimaryColor}
           />
         </div>

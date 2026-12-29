@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import type { Avatar3dBuild, Avatar3dFoot } from "../avatar3d/avatar3dConfig.ts";
 import { getBallState, getBounceHeight, getNetHit, NET_BULGE_DEPTH } from "./ballMotion.ts";
-import { fillClipUserData, getAllKickMoments, getGoalkeeperPoses, getKickerClipName, getKickerPlace, getKickerPoses, selectPenaltyClips, type ClipPose, type Kicker } from "./penaltyClips.ts";
+import { fillClipUserData, getAllKickMoments, getGoalkeeperPoses, getGoalkeeperTurnAngle, getKickerClipName, getKickerPlace, getKickerPoses, selectPenaltyClips, type ClipPose, type Kicker } from "./penaltyClips.ts";
 import { BALL_RADIUS, BALL_SPOT, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, GOALKEEPER_Z, getNetDepth } from "./penaltyField.ts";
 import { getPenaltyFraming, getPenaltyPixelRatio } from "./penaltyFraming.ts";
 import { getPenaltyKickType, PENALTY_KICK_TYPES } from "./penaltyKickTypes.ts";
@@ -458,6 +458,19 @@ test("clips: the goalkeeper plays the ones of the direction and of the outcome",
   assert.deepEqual(names("left", "missed"), ["keeper_dive_left", "keeper_dive_left"]);
   assert.deepEqual(names("center", "missed"), ["keeper_jump_center", "keeper_wait"]);
   assert.deepEqual(names("right", "missed"), ["keeper_dive_right", "keeper_dive_right"]);
+});
+
+test("clips: the goalkeeper of the penalty never turns, guesses a side in the middle nor starts later", () => {
+  for (const { id, goalkeeperSteps } of PENALTY_KICK_TYPES) {
+    for (const outcome of OUTCOMES) {
+      for (const step of goalkeeperSteps[outcome]) assert.ok(step.delaySeconds === undefined && step.thereAndBack === undefined);
+      for (let seconds = 0; seconds < 5; seconds += 0.1) {
+        const sequence = wait(startKick(id, outcome), seconds);
+        assert.equal(getGoalkeeperTurnAngle(sequence, CLIPS, BALL_SPOT), 0);
+        assert.deepEqual(getGoalkeeperPoses(sequence, CLIPS, 0, "left"), getGoalkeeperPoses(sequence, CLIPS, 0, "right"));
+      }
+    }
+  }
 });
 
 test("clips: a missing one of this kicker is an error before the kick, and never replaced by one of the other foot", () => {

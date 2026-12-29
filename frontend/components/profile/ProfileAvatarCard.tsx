@@ -1,10 +1,12 @@
-import Image from "next/image";
+import { Shield } from "lucide-react";
 
+import { ClubBadge } from "@/components/layout/ClubBadge";
 import { ProfileAvatarClient } from "@/components/profile/ProfileAvatarClient";
 import { ProfileHoverRevealTag } from "@/components/profile/ProfileHoverRevealTag";
 import { ProfileInventoryTag } from "@/components/profile/ProfileInventoryTag";
 import type { PlayerProfileData } from "@/components/profile/profileTypes";
 import { getRolePresentation } from "@/components/profile/profileUtils";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 export function ProfileAvatarCard({
   profileData,
@@ -16,10 +18,11 @@ export function ProfileAvatarCard({
   const clubRolePresentation = profileData.clubRoleLabel
     ? getRolePresentation(profileData.clubRoleLabel)
     : null;
+  const clubLabel = profileData.clubName ?? "Sem time";
 
   return (
     <section className="h-full space-y-5">
-      <div className="relative h-full overflow-hidden rounded-[16px] border border-white/80 bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+      <div className="relative h-full overflow-hidden rounded-[16px] border border-white/80 bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] xl:min-h-120">
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-[linear-gradient(180deg,rgba(7,18,30,0.84)_0%,rgba(7,18,30,0.12)_78%,rgba(7,18,30,0)_100%)] px-4 pb-10 pt-3">
           <div className="mx-auto flex max-w-[calc(100%-1rem)] flex-col items-center">
             <div className="grid max-w-full grid-cols-[2.75rem_minmax(0,auto)_2.75rem] items-center gap-2">
@@ -42,6 +45,7 @@ export function ProfileAvatarCard({
 
         <ProfileAvatarClient
           avatarClassName="xl:h-full xl:aspect-auto"
+          isCaptain={profileData.isCaptain ?? false}
           isViewingOwnProfile={isViewingOwnProfile}
           playerName={profileData.playerName}
         />
@@ -50,26 +54,25 @@ export function ProfileAvatarCard({
           <div className="flex flex-col gap-2">
             <div
               className="group/club inline-flex h-10 w-fit items-center overflow-hidden rounded-[16px] border border-(--homepage-highlight-border) bg-[linear-gradient(180deg,rgba(255,255,255,0.96)_0%,rgba(238,248,208,0.94)_100%)] shadow-[0_1px_0_var(--homepage-highlight-inset)_inset,0_8px_18px_rgba(0,0,0,0.12)]"
-              title={profileData.clubName}
+              title={clubLabel}
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center">
-                {profileData.clubImageUrl ? (
-                  <Image
-                    alt={`Escudo ${profileData.clubName}`}
-                    className="shrink-0"
-                    src={profileData.clubImageUrl}
-                    height={24}
-                    width={24}
-                  />
-                ) : (
-                  <span className="shrink-0 text-[11px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text-strong)">
-                    {profileData.clubShortName}
-                  </span>
-                )}
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                  {profileData.clubShortName ? (
+                    <ClubBadge imageUrl={profileData.clubImageUrl} shortName={profileData.clubShortName} />
+                  ) : (
+                    <RemoteImage
+                      alt={`Escudo ${clubLabel}`}
+                      fallback={<Shield aria-label={clubLabel} className="h-5 w-5 text-muted-foreground" role="img" />}
+                      imageUrl={profileData.clubImageUrl}
+                      key={profileData.clubImageUrl}
+                    />
+                  )}
+                </span>
               </div>
 
               <p className="max-w-0 overflow-hidden whitespace-nowrap pr-0 text-[13px] font-black uppercase tracking-[0.08em] text-(--homepage-panel-text-strong) opacity-0 transition-all duration-200 ease-out group-hover/club:max-w-44 group-hover/club:pr-3 group-hover/club:opacity-100 group-focus-within/club:max-w-44 group-focus-within/club:pr-3 group-focus-within/club:opacity-100">
-                {profileData.clubName}
+                {clubLabel}
               </p>
             </div>
 

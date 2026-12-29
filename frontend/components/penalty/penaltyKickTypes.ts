@@ -1,3 +1,4 @@
+import type { GuessSide, ThereAndBack } from "./goalkeeperGuess.ts";
 import type { GoalPoint } from "./penaltyField.ts";
 import type { PenaltyOutcome } from "./penaltySequence.ts";
 
@@ -11,7 +12,14 @@ export type ClipStep<ClipName extends string = string> = {
   fadeSeconds: number;
   // Goes around until the scene closes. The others stop in their last pose.
   isLoop: boolean;
+  // How much later it starts (before, when negative) than right after the clip before it. For the first clip of the
+  // goalkeeper: than when he gets to the ball in time.
+  delaySeconds?: number;
+  // Instead of the whole clip.
+  thereAndBack?: ThereAndBack;
 };
+
+type GoalkeeperSteps = readonly ClipStep[];
 
 /** The clips of the kicker, by the names of the right-footed one of medium build. penaltyClips.ts finds the ones of the player. */
 export type KickerClipName =
@@ -34,11 +42,11 @@ type KickTypeBase = {
   direction: "left" | "center" | "right";
   // The first clip has the moment of the contact with the ball.
   kickerSteps: readonly ClipStep<KickerClipName>[];
-  // The first clip has the moment in which the gloves get to the ball. Left and right are the sides of whoever kicks.
-  goalkeeperSteps: Record<PenaltyOutcome, readonly ClipStep[]>;
 };
 
 export type PenaltyKickType = KickTypeBase & {
+  // The first clip has the moment in which the gloves get to the ball. Left and right are the sides of whoever kicks.
+  goalkeeperSteps: Record<PenaltyOutcome, GoalkeeperSteps>;
   // Where the ball crosses the goal line when it is a goal. When he saves, the clip of the goalkeeper says where.
   target: GoalPoint;
   // Where the ball goes when the player misses.
@@ -48,7 +56,11 @@ export type PenaltyKickType = KickTypeBase & {
 };
 
 /** The way of the ball depends on the foot (over the wall or around it), so the clip of the kick says it. */
-export type FreeKickType = KickTypeBase & { turnsPerSecond: number };
+export type FreeKickType = KickTypeBase & {
+  turnsPerSecond: number;
+  // When he guesses a side, there are steps for each one.
+  goalkeeperSteps: Record<PenaltyOutcome, GoalkeeperSteps> | (Record<"saved" | "missed", GoalkeeperSteps> & { goal: Record<GuessSide, GoalkeeperSteps> });
+};
 
 export type KickType = PenaltyKickType | FreeKickType;
 
@@ -106,6 +118,16 @@ const FREE_KICK_CENTER: ClipStep<KickerClipName> = { clipName: "freekick_kick_ce
 const FREE_KICK_RIGHT: ClipStep<KickerClipName> = { clipName: "freekick_kick_right", fadeSeconds: 0.2, isLoop: false };
 const FREE_KICK_WATCH: ClipStep<KickerClipName> = { clipName: "freekick_watch", fadeSeconds: 0.2, isLoop: true };
 
+// The ball of a free kick takes longer, so the goalkeeper always sees where it goes. When it is a goal he dives to that side too late.
+const LATE_DIVE_SECONDS = 0.2;
+const LATE_DIVE_LEFT: ClipStep = { ...DIVE_LEFT, delaySeconds: LATE_DIVE_SECONDS };
+const LATE_DIVE_RIGHT: ClipStep = { ...DIVE_RIGHT, delaySeconds: LATE_DIVE_SECONDS };
+// And in the middle he takes a step to a side, and is still coming back when the ball passes beside him.
+const GUESS = { delaySeconds: -0.05, thereAndBack: { clipSeconds: 0.28, thereSeconds: 0.45, pauseSeconds: 0.1, backSeconds: 0.45 } };
+const GUESS_LEFT: ClipStep = { ...DIVE_LEFT, ...GUESS };
+const GUESS_RIGHT: ClipStep = { ...DIVE_RIGHT, ...GUESS };
+const BEATEN: ClipStep = { clipName: "keeper_beaten", fadeSeconds: 0.12, isLoop: false };
+
 // The goalkeeper saves with the clips of the penalty (avatar-source/README-freekick.md).
 export const FREE_KICK_TYPES: readonly FreeKickType[] = [
   {
@@ -114,7 +136,7 @@ export const FREE_KICK_TYPES: readonly FreeKickType[] = [
     direction: "left",
     turnsPerSecond: 5,
     kickerSteps: [FREE_KICK_LEFT, FREE_KICK_WATCH],
-    goalkeeperSteps: { saved: [DIVE_LEFT, HOLD_BALL_LEFT], goal: [DIVE_RIGHT, BEATEN_RIGHT], missed: [DIVE_LEFT, BEATEN_LEFT] },
+    goalkeeperSteps: { saved: [DIVE_LEFT, HOLD_BALL_LEFT], goal: [LATE_DIVE_LEFT, BEATEN_LEFT], missed: [DIVE_LEFT, BEATEN_LEFT] },
   },
   {
     id: "center",
@@ -122,7 +144,11 @@ export const FREE_KICK_TYPES: readonly FreeKickType[] = [
     direction: "center",
     turnsPerSecond: 4,
     kickerSteps: [FREE_KICK_CENTER, FREE_KICK_WATCH],
-    goalkeeperSteps: { saved: [JUMP, HOLD_BALL], goal: [DIVE_RIGHT, BEATEN_RIGHT], missed: [JUMP, STAND_READY] },
+    goalkeeperSteps: {
+      saved: [JUMP, HOLD_BALL],
+      goal: { left: [GUESS_LEFT, BEATEN], right: [GUESS_RIGHT, BEATEN] },
+      missed: [JUMP, STAND_READY],
+    },
   },
   {
     id: "right",
@@ -130,7 +156,7 @@ export const FREE_KICK_TYPES: readonly FreeKickType[] = [
     direction: "right",
     turnsPerSecond: 5,
     kickerSteps: [FREE_KICK_RIGHT, FREE_KICK_WATCH],
-    goalkeeperSteps: { saved: [DIVE_RIGHT, HOLD_BALL_RIGHT], goal: [DIVE_LEFT, BEATEN_LEFT], missed: [DIVE_RIGHT, BEATEN_RIGHT] },
+    goalkeeperSteps: { saved: [DIVE_RIGHT, HOLD_BALL_RIGHT], goal: [LATE_DIVE_RIGHT, BEATEN_RIGHT], missed: [DIVE_RIGHT, BEATEN_RIGHT] },
   },
 ];
 

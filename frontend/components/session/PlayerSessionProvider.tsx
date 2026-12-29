@@ -6,8 +6,10 @@ import { useSession } from "@/lib/auth-client";
 import { getGameSocketClient } from "@/lib/game-socket";
 import { getGameplayClient } from "@/lib/gameplay";
 import { startMessages } from "@/lib/messages";
+import { getPlayerProfileClient } from "@/lib/player-profile";
 import { LOADING_PLAYER_SESSION, resolvePlayerSession, type PlayerSessionStatus } from "@/lib/player-session";
 import { SERVER_URL } from "@/lib/server-url";
+import { limitSessionRefusals } from "@/lib/session-refusal";
 
 type PlayerSessionContextValue = {
   reloadSession: () => void;
@@ -43,13 +45,18 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
 
     const gameSocketClient = getGameSocketClient();
     const gameplayClient = getGameplayClient();
-    const stopMessages = startMessages(() => handleSessionRefused());
+    const playerProfileClient = getPlayerProfileClient();
+    // Only one for all of them: a session that ended is refused to the profile, the chat and the notifications.
+    const reportSessionRefusal = limitSessionRefusals(() => handleSessionRefused());
     gameplayClient?.start();
+    playerProfileClient?.start({ onSessionRefused: reportSessionRefusal });
+    const stopMessages = startMessages(reportSessionRefusal);
     gameSocketClient?.connect();
 
     return () => {
       stopMessages();
       gameplayClient?.stop();
+      playerProfileClient?.stop();
       gameSocketClient?.disconnect();
     };
   }, [status, userId]);
