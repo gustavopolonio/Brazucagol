@@ -2,7 +2,10 @@ import { type SeasonRecordType } from "@/db/schema";
 import { db } from "@/lib/drizzle";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
-import { listSeasonRecordHoldersByRecordId } from "@/repositories/seasonRecordHoldersRepository";
+import {
+  listSeasonRecordHoldersByRecordId,
+  type SeasonRecordHolderPlayerRow,
+} from "@/repositories/seasonRecordHoldersRepository";
 import { getSeasonRecord } from "@/repositories/seasonRecordsRepository";
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
@@ -103,6 +106,8 @@ export async function processSeasonRecordRewards({
       throw new Error(`VIP reward item not found for season record type ${type}.`);
     }
 
+    const paidRecordHolders: SeasonRecordHolderPlayerRow[] = [];
+
     for (const recordHolder of recordHolders) {
       const updatedPlayerCoins = await incrementPlayerCoins({
         db: transaction,
@@ -110,8 +115,12 @@ export async function processSeasonRecordRewards({
         amount: reward.coinReward,
       });
 
+      // The player was deleted. The other record holders are still paid.
       if (!updatedPlayerCoins) {
-        throw new Error("Unable to grant season record coin reward.");
+        console.warn(
+          `[season_record_reward] skipped deleted player seasonId=${seasonId} type=${type} playerId=${recordHolder.playerId}`
+        );
+        continue;
       }
 
       await upsertPlayerItemQuantityIncrease({
@@ -120,9 +129,11 @@ export async function processSeasonRecordRewards({
         itemId: vipItem.id,
         quantityToIncrease: reward.vipQuantity,
       });
+
+      paidRecordHolders.push(recordHolder);
     }
 
-    return recordHolders.map((recordHolder) => ({
+    return paidRecordHolders.map((recordHolder) => ({
       playerId: recordHolder.playerId,
       vipItemId: vipItem.id,
     }));

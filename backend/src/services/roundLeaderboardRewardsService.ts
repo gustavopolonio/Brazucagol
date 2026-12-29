@@ -184,6 +184,8 @@ export async function processRoundLeaderboardRewards({
       rewardVipItemByPlacement.set(placement, vipItem.id);
     }
 
+    const paidWinners: RoundLeaderboardWinner[] = [];
+
     for (const winner of winners) {
       const reward = ROUND_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement);
@@ -198,8 +200,12 @@ export async function processRoundLeaderboardRewards({
         amount: reward.coinReward,
       });
 
+      // The player was deleted. The others keep their placement and are still paid.
       if (!updatedPlayerCoins) {
-        throw new Error("Unable to grant round leaderboard coin reward.");
+        console.warn(
+          `[leaderboard_reward] skipped deleted player periodKey=${periodKey} playerId=${winner.playerId} placement=${winner.placement}`
+        );
+        continue;
       }
 
       await upsertPlayerItemQuantityIncrease({
@@ -208,9 +214,11 @@ export async function processRoundLeaderboardRewards({
         itemId: vipItemId,
         quantityToIncrease: 1,
       });
+
+      paidWinners.push(winner);
     }
 
-    return winners.map((winner) => {
+    return paidWinners.map((winner) => {
       const reward = ROUND_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement)!;
 

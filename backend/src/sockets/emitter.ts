@@ -34,15 +34,20 @@ export function emitToRooms(roomNames: string[], event: string, payload: unknown
   }
 }
 
-export function disconnectPlayerSockets(playerId: string) {
-  getSocketServer().in(`player:${playerId}`).disconnectSockets(true);
-}
-
 export function emitToAll(event: string, payload: unknown) {
   try {
     const io = getSocketServer();
     io.emit(event, payload);
   } catch {
     // Socket.IO server not initialized; ignore emits in worker-only processes.
+  }
+}
+
+export function disconnectPlayerSockets(playerId: string) {
+  try {
+    const io = getSocketServer();
+    io.in(`player:${playerId}`).disconnectSockets(true);
+  } catch {
+    // Socket.IO server not initialized; there are no sockets in worker-only processes.
   }
 }
