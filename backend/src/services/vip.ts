@@ -6,6 +6,7 @@ import {
 } from "@/repositories/playerItemsRepository";
 import { getPlayerVipForUpdate, updatePlayerVipExpiresAt } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { isVipActive } from "@/utils/gameplay";
 import { assertPositiveInteger } from "@/utils/validation";
 
 const VIP_USAGE_REASON = "vip_consumed";
@@ -91,10 +92,9 @@ async function consumeVipItemQuantity({
     assertPositiveInteger(totalDurationSeconds, "totalDurationSeconds");
 
     const currentDate = new Date();
-    // TODO: hasActivevip is already used
-    const hasActiveVip = player.vipExpiresAt !== null && player.vipExpiresAt >= currentDate;
-
-    const vipDurationStartAt = hasActiveVip ? player.vipExpiresAt : currentDate;
+    const vipDurationStartAt = isVipActive(player.vipExpiresAt, currentDate)
+      ? player.vipExpiresAt
+      : currentDate;
     const newVipExpiresAt = new Date(
       vipDurationStartAt.getTime() + totalDurationSeconds * SECONDS_TO_MILLISECONDS
     );
