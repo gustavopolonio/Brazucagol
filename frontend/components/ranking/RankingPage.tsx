@@ -5,8 +5,10 @@ import { Trophy } from "lucide-react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import { RankingPlayerCell } from "@/components/ranking/RankingPlayerCell";
-import { rankingPlayers } from "@/components/ranking/ranking-data";
+import type { RankingRow } from "@/components/ranking/ranking-view";
+import { useRanking } from "@/components/ranking/useRanking";
 import { Button } from "@/components/ui/Button";
+import { ServerListContent } from "@/components/ui/ServerListContent";
 import {
   Table,
   TableBody,
@@ -21,17 +23,7 @@ const PLAYERS_PER_PAGE = 20;
 const MAX_PLAYERS_VISIBLE = 100;
 
 export function RankingPage() {
-  const [visiblePlayersCount, setVisiblePlayersCount] = useState(PLAYERS_PER_PAGE);
-
-  const totalPlayersAvailable = Math.min(rankingPlayers.length, MAX_PLAYERS_VISIBLE);
-  const visibleRankingPlayers = rankingPlayers.slice(0, visiblePlayersCount);
-  const hasMorePlayersToShow = visiblePlayersCount < totalPlayersAvailable;
-
-  function handleLoadMorePlayers() {
-    setVisiblePlayersCount((currentVisiblePlayersCount) =>
-      Math.min(currentVisiblePlayersCount + PLAYERS_PER_PAGE, totalPlayersAvailable),
-    );
-  }
+  const { list, reload } = useRanking();
 
   return (
     <PanelCard
@@ -59,63 +51,84 @@ export function RankingPage() {
           </div>
 
           <div className="px-3 py-3 md:px-5 md:py-5">
-            <TableContainer>
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-[linear-gradient(180deg,rgba(247,247,247,0.95)_0%,rgba(238,248,208,0.75)_100%)] text-[var(--homepage-panel-text-strong)]">
-                    <TableHead>Posição</TableHead>
-                    <TableHead>Jogador</TableHead>
-                    <TableHead>Gols</TableHead>
-                  </TableRow>
-                </TableHeader>
-
-                <TableBody>
-                  {visibleRankingPlayers.map((player, index) => (
-                    <TableRow
-                      className="border-t border-[var(--homepage-panel-divider-soft)] text-[var(--homepage-panel-text)] even:bg-[rgba(247,247,247,0.65)]"
-                      key={`${player.clubShortName}-${player.playerName}`}
-                    >
-                      <TableCell>
-                        <span className="inline-flex min-w-12 items-center justify-center rounded-full bg-[var(--homepage-highlight-start)] px-3 py-1 text-sm font-black text-[var(--homepage-highlight-value)]">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                      </TableCell>
-
-                      <TableCell>
-                        <RankingPlayerCell
-                          clubImageUrl={player.clubImageUrl}
-                          clubShortName={player.clubShortName}
-                          playerName={player.playerName}
-                          totalGoals={player.totalGoals}
-                        />
-                      </TableCell>
-
-                      <TableCell>
-                        <span className="text-xl font-black text-[var(--homepage-record-value)]">
-                          {player.totalGoals}
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-
-            {hasMorePlayersToShow ? (
-              <div className="mt-4 flex justify-center">
-                <Button
-                  className="rounded-full px-5 py-3 text-sm"
-                  onClick={handleLoadMorePlayers}
-                  radius="full"
-                  variant="secondary"
-                >
-                  Carregar mais 20
-                </Button>
-              </div>
-            ) : null}
+            <ServerListContent
+              emptyMessage="Ninguém marcou gols ainda."
+              list={list}
+              onReload={reload}
+            >
+              {(rankingRows) => <RankingTable rankingRows={rankingRows} />}
+            </ServerListContent>
           </div>
         </section>
       </main>
     </PanelCard>
+  );
+}
+
+function RankingTable({ rankingRows }: Readonly<{ rankingRows: RankingRow[] }>) {
+  const [visiblePlayersCount, setVisiblePlayersCount] = useState(PLAYERS_PER_PAGE);
+
+  const totalPlayersAvailable = Math.min(rankingRows.length, MAX_PLAYERS_VISIBLE);
+  const visibleRankingRows = rankingRows.slice(0, visiblePlayersCount);
+  const hasMorePlayersToShow = visiblePlayersCount < totalPlayersAvailable;
+
+  function handleLoadMorePlayers() {
+    setVisiblePlayersCount((currentVisiblePlayersCount) =>
+      Math.min(currentVisiblePlayersCount + PLAYERS_PER_PAGE, totalPlayersAvailable),
+    );
+  }
+
+  return (
+    <>
+      <TableContainer>
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-[linear-gradient(180deg,rgba(247,247,247,0.95)_0%,rgba(238,248,208,0.75)_100%)] text-[var(--homepage-panel-text-strong)]">
+              <TableHead className="max-sm:px-2 max-sm:tracking-normal">Posição</TableHead>
+              <TableHead className="max-sm:px-2 max-sm:tracking-normal">Jogador</TableHead>
+              <TableHead className="max-sm:px-2 max-sm:tracking-normal">Gols</TableHead>
+            </TableRow>
+          </TableHeader>
+
+          <TableBody>
+            {visibleRankingRows.map((rankingRow) => (
+              <TableRow
+                className="border-t border-[var(--homepage-panel-divider-soft)] text-[var(--homepage-panel-text)] even:bg-[rgba(247,247,247,0.65)]"
+                key={rankingRow.id}
+              >
+                <TableCell className="max-sm:px-2">
+                  <span className="inline-flex min-w-12 items-center justify-center rounded-full bg-[var(--homepage-highlight-start)] px-3 py-1 text-sm font-black text-[var(--homepage-highlight-value)] max-sm:min-w-8 max-sm:px-1">
+                    {String(rankingRow.position).padStart(2, "0")}
+                  </span>
+                </TableCell>
+
+                <TableCell className="max-sm:px-2">
+                  <RankingPlayerCell {...rankingRow} />
+                </TableCell>
+
+                <TableCell className="max-sm:px-2">
+                  <span className="text-xl font-black text-[var(--homepage-record-value)] max-sm:text-base">
+                    {rankingRow.totalGoals.toLocaleString("pt-BR")}
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {hasMorePlayersToShow ? (
+        <div className="mt-4 flex justify-center">
+          <Button
+            className="rounded-full px-5 py-3 text-sm"
+            onClick={handleLoadMorePlayers}
+            radius="full"
+            variant="secondary"
+          >
+            Carregar mais 20
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }
