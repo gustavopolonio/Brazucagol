@@ -213,7 +213,7 @@ Taken in the browser with `Avatar3dModel` and the files of the game. The red mom
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python frontend/avatar-source/check_freekick.py
 ```
 
-It loads the files that the game loads and measures every pose (60 per second) with the functions **and the limits** of `check_penalty_animations.py`, which are explained in `README-penalty-animations.md`. No limit is wider here, and this run applies no exceptions: `check_penalty_animations.py` keeps a short list of known issues for the goalkeeper dives, and the free kick run empties it, so the reused dives (`keeper_dive_*`, `keeper_jump_center`) are measured here too, with the stricter rule. It prints the tables below and ends with an error when a value is out of its limits. It takes about ten minutes, nearly all of them for the kicker; with `-- goalkeeper wall` at the end of the command it leaves him out and takes 15 seconds.
+It loads the files that the game loads and measures every pose (60 per second) with the functions **and the limits** of `check_penalty_animations.py`, which are explained in `README-penalty-animations.md`. No limit is wider here, and this run applies no exceptions (it empties the list of known issues that `check_penalty_animations.py` keeps for the goalkeeper dives). The dives and the jump that the free kick reuses (`keeper_dive_*`, `keeper_jump_center`) are covered only by the penalty check. It prints the tables below and ends with an error when a value is out of its limits. It takes about ten minutes, nearly all of them for the kicker; with `-- goalkeeper wall` at the end of the command it leaves him out and takes 15 seconds.
 
 What the penalty does not have, with limits of its own:
 
