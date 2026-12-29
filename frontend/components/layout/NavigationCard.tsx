@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import type { MenuItem } from "@/components/layout/layoutTypes";
+import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { ChevronRight } from "lucide-react";
@@ -24,11 +25,13 @@ const menuItems: MenuItem[] = [
 export function NavigationCard() {
   const pathname = usePathname();
   const router = useRouter();
+  const { isAdmin } = usePlayerSession();
+  const visibleMenuItems = isAdmin ? [...menuItems, { label: "Administração", href: "/admin" }] : menuItems;
 
   return (
     <PanelCard title="MENU">
       <div className="flex flex-col overflow-hidden rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-muted)_100%)]">
-        {menuItems.map((item, index) => {
+        {visibleMenuItems.map((item, index) => {
           const itemHref = item.href;
 
           return (
@@ -38,7 +41,7 @@ export function NavigationCard() {
                 itemHref && pathname === itemHref
                   ? "bg-[linear-gradient(180deg,var(--rounds-highlight-start)_0%,var(--rounds-highlight-end)_100%)] text-[var(--rounds-highlight-text)]"
                   : "",
-                index !== menuItems.length - 1 ? "border-b border-(--homepage-panel-divider)" : "",
+                index !== visibleMenuItems.length - 1 ? "border-b border-(--homepage-panel-divider)" : "",
                 index === 0 ? "pt-7" : ""
               )}
               disabled={!itemHref}

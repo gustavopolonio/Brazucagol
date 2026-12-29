@@ -13,13 +13,19 @@ import { SERVER_URL } from "@/lib/server-url";
 import { limitSessionRefusals } from "@/lib/session-refusal";
 
 type PlayerSessionContextValue = {
+  isAdmin: boolean;
   reloadSession: () => void;
   status: PlayerSessionStatus;
   /** `null` with mock data and without a session. */
   userId: string | null;
 };
 
-const MOCK_SESSION_VALUE: PlayerSessionContextValue = { reloadSession: () => {}, status: "mock", userId: null };
+const MOCK_SESSION_VALUE: PlayerSessionContextValue = {
+  isAdmin: true,
+  reloadSession: () => {},
+  status: "mock",
+  userId: null,
+};
 
 const PlayerSessionContext = createContext<PlayerSessionContextValue>(MOCK_SESSION_VALUE);
 
@@ -31,9 +37,9 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
   const { data, error, isPending, refetch } = useSession();
   const [session, setSession] = useState(LOADING_PLAYER_SESSION);
   const currentSession = resolvePlayerSession(session, { data, error, isPending });
-  const { status, userId } = currentSession;
+  const { isAdmin, status, userId } = currentSession;
 
-  if (status !== session.status || userId !== session.userId) {
+  if (status !== session.status || userId !== session.userId || isAdmin !== session.isAdmin) {
     setSession(currentSession);
   }
 
@@ -68,8 +74,8 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
   }, [status, userId]);
 
   const contextValue = useMemo(
-    () => ({ reloadSession: () => void refetch(), status, userId }),
-    [refetch, status, userId],
+    () => ({ isAdmin, reloadSession: () => void refetch(), status, userId }),
+    [isAdmin, refetch, status, userId],
   );
 
   return <PlayerSessionContext value={contextValue}>{children}</PlayerSessionContext>;

@@ -62,6 +62,13 @@ and the code is taken out of the address. A user without a player sees "Crie seu
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
+- `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (`isAdmin` of
+  `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
+  `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
+  a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`.
+- `components/admin/news`: a post is saved only from its preview, which is the `NewsArticleContent` of the page of the
+  post. So the preview always follows that page: it is plain text now, and will show the markdown when that page does
+  (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
@@ -109,6 +116,15 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
 - The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
   but it is shown as plain text, with its marks: no HTML is ever made from it.
+- `/admin` cannot show the messages of the chat, because the API refuses `GET /chat/*` to an admin and has no other
+  list. To delete a message, its id has to be found in the database. Private messages cannot be deleted.
+- `/admin` does not ask for a reason to mute a player: `PATCH /admin/players/:playerId/chat-mute` does not have one.
+  It also cannot show who is muted, because no endpoint tells it to an admin.
+- `/admin` finds a player in the list of a club, or by the id: `GET /players?playerName=` does not send the id. A
+  player without a club can only be muted by the id.
+- An admin that already had a player still sees the game, but the API refuses everything of that player, so its
+  screens show errors and the socket keeps trying to connect.
+- "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
   because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
@@ -220,6 +236,9 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
    - `http://localhost:3312/login/with-player`: the socket connects and sends heartbeats;
    - `http://localhost:3312/login/without-player`: "create player" prompt, no socket;
    - `http://localhost:3312/login/missing-player`: the client connects and the server rejects it.
+
+   For `/admin`, open `without-player` once, and then make it an admin in the **throwaway** database:
+   `psql -h localhost -p 55416 -U postgres throwaway_brazucagol -c "update users set role = 'admin' where name = 'without-player'"`.
 
    `redis-cli -p 56416 zrange gameplay:v1:online_players 0 -1 withscores` shows the last heartbeat. Use
    `localhost`, not `127.0.0.1`: the API answers there too, but without the socket.
