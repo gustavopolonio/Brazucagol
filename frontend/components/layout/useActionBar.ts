@@ -5,14 +5,12 @@ import { useState } from "react";
 import type { ActionButtonState } from "@/components/layout/layoutTypes";
 import { getActionBarMessage, type ActionBarMessage } from "@/lib/action-bar-messages";
 import { getActionAvailability } from "@/lib/action-availability";
-import { getGameplayClient } from "@/lib/gameplay";
 import { SERVER_URL } from "@/lib/server-url";
-import type { GoalActionType, ManualGoalActionType } from "@/lib/socket-events";
+import type { GoalActionType } from "@/lib/socket-events";
 import { useGameplayStore } from "@/stores/gameplayStore";
 import { useSocketConnectionStore } from "@/stores/socketConnectionStore";
 
 type ActionBarState = {
-  attemptGoal: (actionType: ManualGoalActionType) => void;
   buttonStates: Record<GoalActionType, ActionButtonState>;
   message: ActionBarMessage | null;
 };
@@ -42,7 +40,6 @@ function useServerActionBar(): ActionBarState {
   }
 
   return {
-    attemptGoal: (actionType) => void getGameplayClient()?.attemptGoal(actionType),
     buttonStates: {
       auto: getButtonState("auto"),
       free_kick: getButtonState("free_kick"),
@@ -68,7 +65,6 @@ function useMockActionBar(): ActionBarState {
   }
 
   return {
-    attemptGoal: () => {},
     buttonStates: {
       auto: getButtonState("auto"),
       free_kick: getButtonState("free_kick"),

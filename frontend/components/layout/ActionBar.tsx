@@ -7,14 +7,17 @@ import { ActionButton } from "@/components/layout/ActionButton";
 import type { ActionButtonData } from "@/components/layout/layoutTypes";
 import { useActionBar } from "@/components/layout/useActionBar";
 import { isKickForcedReady } from "@/components/penalty/penaltyDevelopmentOptions";
-import type { KickActionId } from "@/components/penalty/penaltyKickTypes";
 import { PenaltyLoading } from "@/components/penalty/PenaltyLoading";
 import { cn } from "@/lib/cn";
-import type { GoalActionType } from "@/lib/socket-events";
+import type { ManualGoalActionType } from "@/lib/socket-events";
 import { usePenaltySceneStore } from "@/stores/penaltySceneStore";
 
-// Only downloaded when the player takes a penalty or a free kick.
+// Only downloaded when the player opens one.
 const PenaltyScene = dynamic(() => import("@/components/penalty/PenaltyScene").then((penaltyModule) => penaltyModule.PenaltyScene), {
+  loading: PenaltyLoading,
+  ssr: false,
+});
+const TrailScene = dynamic(() => import("@/components/trail/TrailScene").then((trailModule) => trailModule.TrailScene), {
   loading: PenaltyLoading,
   ssr: false,
 });
@@ -46,30 +49,28 @@ const actionButtons: ActionButtonData[] = [
   },
 ];
 
-// The actions that open the 3D scene.
-const kickActionIds: Partial<Record<GoalActionType, KickActionId>> = { penalty: "penalty", free_kick: "free_kick" };
-
 const subscribeToNothing = () => () => {};
 
-export function ActionBar() {
-  const { attemptGoal, buttonStates, message } = useActionBar();
+export function ActionBar({ clubCrestImageUrl }: Readonly<{ clubCrestImageUrl?: string }>) {
+  const { buttonStates, message } = useActionBar();
   const openActionId = usePenaltySceneStore((state) => state.openActionId);
   const openScene = usePenaltySceneStore((state) => state.open);
   const closeScene = usePenaltySceneStore((state) => state.close);
   const isPenaltyForcedReady = useSyncExternalStore(subscribeToNothing, () => isKickForcedReady("penalty"), () => false);
   const isFreeKickForcedReady = useSyncExternalStore(subscribeToNothing, () => isKickForcedReady("free_kick"), () => false);
-  const isForcedReady: Record<KickActionId, boolean> = { penalty: isPenaltyForcedReady, free_kick: isFreeKickForcedReady };
+  const isTrailForcedReady = useSyncExternalStore(subscribeToNothing, () => isKickForcedReady("trail"), () => false);
+  const isForcedReady: Record<ManualGoalActionType, boolean> = {
+    free_kick: isFreeKickForcedReady,
+    penalty: isPenaltyForcedReady,
+    trail: isTrailForcedReady,
+  };
 
-  function handleKickClick(event: MouseEvent<HTMLButtonElement>, actionId: KickActionId) {
+  // The scene makes the attempt (#108, #127, #177).
+  function handleActionClick(event: MouseEvent<HTMLButtonElement>, actionId: ManualGoalActionType) {
     // Safari does not focus a tapped button, and the scene gives the focus back to whatever had it.
     event.currentTarget.focus();
     openScene(actionId);
   }
-
-  // The scene makes the penalty and free kick attempts (#108, #127); the trail has no scene yet.
-  const clickHandlers: Partial<Record<GoalActionType, () => void>> = {
-    trail: () => attemptGoal("trail"),
-  };
 
   return (
     <section className="relative mx-auto w-115">
@@ -90,21 +91,22 @@ export function ActionBar() {
       </div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {actionButtons.map((actionButton) => {
-          const kickActionId = kickActionIds[actionButton.id];
+          const sceneActionId = actionButton.id === "auto" ? null : actionButton.id;
 
           return (
             <ActionButton
               key={actionButton.id}
               actionButton={actionButton}
-              isForcedReady={kickActionId !== undefined && isForcedReady[kickActionId]}
-              isInformational={actionButton.id === "auto"}
-              onClick={kickActionId ? (event) => handleKickClick(event, kickActionId) : clickHandlers[actionButton.id]}
+              isForcedReady={sceneActionId !== null && isForcedReady[sceneActionId]}
+              isInformational={sceneActionId === null}
+              onClick={sceneActionId ? (event) => handleActionClick(event, sceneActionId) : undefined}
               state={buttonStates[actionButton.id]}
             />
           );
         })}
       </div>
-      {openActionId ? <PenaltyScene actionId={openActionId} onClose={closeScene} /> : null}
+      {openActionId === "trail" ? <TrailScene crestImageUrl={clubCrestImageUrl} onClose={closeScene} /> : null}
+      {openActionId && openActionId !== "trail" ? <PenaltyScene actionId={openActionId} onClose={closeScene} /> : null}
     </section>
   );
 }

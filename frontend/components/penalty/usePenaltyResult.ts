@@ -15,7 +15,7 @@ function drawMockOutcome(): PenaltyOutcome {
   return draw < MOCK_GOAL_CHANCE + MOCK_SAVE_CHANCE ? "saved" : "missed";
 }
 
-const mockResultSource: PenaltyResultSource = {
+export const mockResultSource: PenaltyResultSource = {
   hasOwnTimeLimit: false,
   requestResult: (actionType) => new Promise((resolve, reject) => {
     window.setTimeout(() => {

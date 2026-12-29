@@ -14,15 +14,21 @@ const GOAL_TEXTS: Record<ManualGoalActionType, string> = {
   trail: "GOL de tiki-taka!",
 };
 
+const NO_GOAL_TEXT = "Não foi gol desta vez.";
 const FAILURE_TEXT = "Não foi possível fazer a jogada agora. Tente novamente.";
 const NO_MATCH_TEXT = "Nenhuma partida em andamento agora.";
+
+/** For the bar, and for a scene that shows the result with the same words. */
+export function getResultText(actionType: ManualGoalActionType, isGoal: boolean): string {
+  return isGoal ? GOAL_TEXTS[actionType] : NO_GOAL_TEXT;
+}
 
 export function getFeedbackMessage({ actionType, outcome }: GoalFeedback): ActionBarMessage {
   switch (outcome.status) {
   case "scored":
-    return { text: GOAL_TEXTS[actionType], tone: "goal" };
+    return { text: getResultText(actionType, true), tone: "goal" };
   case "missed":
-    return { text: "Não foi gol desta vez.", tone: "neutral" };
+    return { text: getResultText(actionType, false), tone: "neutral" };
   case "cooldown":
     return { text: `Aguarde ${formatCooldown(outcome.ttlRemainingSeconds)} para tentar de novo.`, tone: "neutral" };
   case "cooldown_unavailable":

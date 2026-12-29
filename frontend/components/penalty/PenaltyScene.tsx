@@ -8,6 +8,7 @@ import { DEFAULT_CLUB_KIT, type Avatar3dKit } from "@/components/avatar3d/avatar
 import { Avatar3dErrorBoundary } from "@/components/avatar3d/Avatar3dErrorBoundary";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { keepFocusInside } from "@/lib/keep-focus-inside";
 import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 import { DEFAULT_GOALKEEPER_KIT, DEFAULT_WALL_KIT, type GoalkeeperKit, type WallKit } from "./goalkeeperKit";
@@ -43,17 +44,6 @@ const ACTION_TEXTS: Record<KickActionId, { title: string; close: string; resultF
 function SceneUnavailable({ onReady }: Readonly<{ onReady: (kickMoments: Record<string, KickMoments>) => void }>) {
   useEffect(() => onReady({}), [onReady]);
   return null;
-}
-
-/** Tab goes around the buttons of the dialog and never reaches the page behind it. */
-function keepFocusInside(dialog: HTMLElement, event: KeyboardEvent) {
-  const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button:enabled"));
-  const focusedIndex = buttons.findIndex((button) => button === document.activeElement);
-  const step = event.shiftKey ? -1 : 1;
-  const firstIndex = event.shiftKey ? buttons.length - 1 : 0;
-  const nextIndex = focusedIndex === -1 ? firstIndex : (focusedIndex + step + buttons.length) % buttons.length;
-  event.preventDefault();
-  (buttons[nextIndex] ?? dialog).focus();
 }
 
 type PenaltySceneProps = {
