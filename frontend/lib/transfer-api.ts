@@ -95,7 +95,7 @@ function isClubOfPlayer(value: unknown): value is NonNullable<TransferPlayer["cl
   return isClub(value) && isClubRole((value as Unverified<{ role: ClubRole }>)?.role);
 }
 
-function isClubPlayer(value: unknown): value is ClubPlayer {
+export function isClubPlayer(value: unknown): value is ClubPlayer {
   const player = value as Unverified<ClubPlayer>;
 
   return typeof player?.id === "string" && typeof player.name === "string" && isClubRole(player.role);

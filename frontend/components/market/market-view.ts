@@ -20,6 +20,8 @@ export type SentProposal = {
   proposalId: string;
   proposerClubId: string;
   sentTimestamp: number;
+  /** Missing in the proposals that an older version of the app stored. */
+  targetClubId?: string;
   targetClubName: string;
   targetPlayerName: string;
 };

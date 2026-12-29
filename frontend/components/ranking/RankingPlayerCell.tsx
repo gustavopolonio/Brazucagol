@@ -1,5 +1,6 @@
 import { Shield } from "lucide-react";
 
+import { ClubLink } from "@/components/clubs/ClubLink";
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { LevelIconBadge } from "@/components/layout/LevelIconBadge";
 import { levelIconByName } from "@/components/ranking/ranking-level-utils";
@@ -7,6 +8,7 @@ import type { RankingRow } from "@/components/ranking/ranking-view";
 import { RemoteImage } from "@/components/ui/RemoteImage";
 
 export function RankingPlayerCell({
+  clubId,
   clubImageUrl,
   clubName,
   clubShortName,
@@ -18,7 +20,10 @@ export function RankingPlayerCell({
 
   return (
     <div className="flex min-w-0 items-center">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[16px] border border-[var(--homepage-panel-divider)] bg-white shadow-[0_10px_22px_rgba(73,54,20,0.08)]">
+      <ClubLink
+        className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[16px] border border-[var(--homepage-panel-divider)] bg-white shadow-[0_10px_22px_rgba(73,54,20,0.08)]"
+        clubId={clubId}
+      >
         {clubShortName ? (
           <ClubBadge imageUrl={clubImageUrl} shortName={clubShortName} />
         ) : (
@@ -29,7 +34,7 @@ export function RankingPlayerCell({
             key={clubImageUrl}
           />
         )}
-      </div>
+      </ClubLink>
 
       <div className="ml-4 flex min-w-0 items-center gap-1 max-sm:ml-2 max-sm:flex-col max-sm:items-start">
         {levelIconName ? (

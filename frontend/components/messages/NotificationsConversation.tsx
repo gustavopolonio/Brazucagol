@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { ConversationNotice } from "@/components/messages/ConversationNotice";
 import { ConversationPlaceholder } from "@/components/messages/ConversationPlaceholder";
@@ -12,22 +13,45 @@ import { Button } from "@/components/ui/Button";
 import { getMessagesClients } from "@/lib/messages";
 import { useNotificationsStore } from "@/stores/notificationsStore";
 
-function renderMarkAsReadButton({ id, isUnread }: MessageItemView) {
-  return isUnread ? (
-    <Button
-      className="w-fit rounded-full bg-[var(--homepage-panel-surface-subtle)] px-3 py-1.5 text-xs font-black text-[var(--homepage-panel-text-strong)] hover:underline"
-      onClick={() => getMessagesClients()?.notificationsClient.markAsRead(id)}
-    >
-      Marcar como lido
-    </Button>
-  ) : null;
+function markAsRead(notificationId: string) {
+  getMessagesClients()?.notificationsClient.markAsRead(notificationId);
+}
+
+function renderNotificationActions({ id, isUnread, link }: MessageItemView, onLinkOpen?: () => void) {
+  return (
+    <>
+      {link ? (
+        // Its `after` covers the whole bubble, so a click anywhere in it opens the link. The button stays above.
+        <Link
+          className="static! w-fit text-sm font-black text-[var(--homepage-highlight-label)] underline after:absolute after:inset-0 after:z-10"
+          href={link.href}
+          onClick={isUnread ? () => markAsRead(id) : undefined}
+          // Not called when the link opens in another tab.
+          onNavigate={onLinkOpen}
+        >
+          {link.label}
+        </Link>
+      ) : null}
+      {isUnread ? (
+        <Button
+          className="w-fit rounded-full bg-[var(--homepage-panel-surface-subtle)] px-3 py-1.5 text-xs font-black text-[var(--homepage-panel-text-strong)] hover:underline"
+          onClick={() => markAsRead(id)}
+        >
+          Marcar como lido
+        </Button>
+      ) : null}
+    </>
+  );
 }
 
 export function NotificationsConversation({
   layout,
+  onLinkOpen,
   showChatBackground,
 }: Readonly<{
   layout: "floating" | "page";
+  /** Called when the link of a notification opens in this tab. Must not change between renders. */
+  onLinkOpen?: () => void;
   showChatBackground: boolean;
 }>) {
   const hasMarkFailed = useNotificationsStore((state) => state.hasMarkFailed);
@@ -35,6 +59,11 @@ export function NotificationsConversation({
   const list = useNotificationsStore((state) => state.list);
   const unreadCount = useUnreadNotificationsCount();
   const messages = useMemo(() => (list.status === "ready" ? toNotificationItems(list.items) : []), [list]);
+
+  const renderMessageAction = useCallback(
+    (message: MessageItemView) => renderNotificationActions(message, onLinkOpen),
+    [onLinkOpen],
+  );
 
   useEffect(() => getMessagesClients()?.notificationsClient.openList(), []);
 
@@ -76,7 +105,7 @@ export function NotificationsConversation({
       }
       onDraftChange={() => {}}
       onSubmit={(event) => event.preventDefault()}
-      renderMessageAction={renderMarkAsReadButton}
+      renderMessageAction={renderMessageAction}
       showChatBackground={showChatBackground}
       thread={NOTIFICATIONS_THREAD}
     />

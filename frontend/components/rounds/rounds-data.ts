@@ -9,6 +9,7 @@ import {
 import { competitionColors, type CompetitionColors } from "@/components/rounds/competition-colors";
 
 export type ClubDefinition = {
+  id: string;
   name: string;
   shortName: string;
   primaryColor: string;
@@ -16,8 +17,9 @@ export type ClubDefinition = {
   imageUrl?: string;
 };
 
-/** The clubs of the API have no short name. */
+/** The clubs of the API have no short name. A club that is not known yet has no `id`. */
 export type RoundClub = Pick<ClubDefinition, "imageUrl" | "name"> & {
+  id?: string;
   shortName?: string;
 };
 
@@ -40,6 +42,8 @@ export type RoundMatch = {
   homeScore: number;
   awayScore: number;
   status: MatchStatus;
+  /** Only in the cup matches that are finished. */
+  winnerClubId?: string;
   /** Only in the mock data. */
   minuteLabel?: string;
 };
@@ -100,12 +104,12 @@ const leagueClubs: ClubDefinition[] = [
   createClub("Juventude", "JUV", "#166534", "#ecfccb"),
 ];
 
-const cupClubs: ClubDefinition[] = [
+export const cupClubs: ClubDefinition[] = [
   ...leagueClubs,
   createClub("Remo", "REM", "#1e3a8a", "#dbeafe"),
   createClub("Vila Nova", "VIL", "#dc2626", "#fee2e2"),
   createClub("Portuguesa", "LUS", "#dc2626", "#fef3c7"),
-  createClub("Campinense", "CAM", "#ef4444", "#fff1f2"),
+  createClub("Campinense", "CPN", "#ef4444", "#fff1f2"),
   createClub("Goiania", "GOE", "#374151", "#f3f4f6"),
   createClub("Ponte Preta", "PON", "#111827", "#f3f4f6"),
   createClub("Criciuma", "CRI", "#f59e0b", "#111827"),
@@ -385,6 +389,11 @@ function getCompetitionAppearanceNumber(roundNumber: number, competitionId: Comp
   return appearanceCount;
 }
 
+/** The id of a mock club, for the screens that only have its short name. */
+export function getMockClubId(shortName: string): string {
+  return shortName.toLowerCase();
+}
+
 function createClub(
   name: string,
   shortName: string,
@@ -393,6 +402,7 @@ function createClub(
   imageUrl?: string
 ): ClubDefinition {
   return {
+    id: getMockClubId(shortName),
     name,
     shortName,
     primaryColor,
