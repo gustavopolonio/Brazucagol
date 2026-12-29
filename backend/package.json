@@ -8,12 +8,17 @@
     "dev": "tsx --watch --env-file .env src/app.ts",
     "build": "tsc && tsc-alias",
     "start": "node --env-file .env dist/src/app.js",
+    "test": "tsx --experimental-test-module-mocks --test \"src/**/*.test.ts\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prettier:format": "prettier --write .",
+    "db:push": "drizzle-kit push --config drizzle.config.ts",
     "seed:clubs": "tsx --env-file .env src/scripts/seed-clubs.ts",
     "seed:cup-rounds": "tsx --env-file .env src/scripts/seed-cup-rounds.ts",
     "seed:store-items": "tsx --env-file .env src/scripts/seed-store-items.ts",
+    "seed:levels": "tsx --env-file .env src/scripts/seed-levels.ts",
+    "seed:achievements": "tsx --env-file .env src/scripts/seed-achievements.ts",
+    "backfill-achievements": "tsx --env-file .env src/scripts/backfill-achievements.ts",
     "bootstrap-league": "tsx --env-file .env src/scripts/bootstrap-league.ts",
     "bootstrap-cup": "tsx --env-file .env src/scripts/bootstrap-cup.ts",
     "rollover-season": "tsx --env-file .env src/scripts/rollover-season.ts",
@@ -25,6 +30,7 @@
     "start-president-activity-worker": "tsx --env-file .env src/workers/presidentActivity.ts",
     "start-transfer-proposal-expiration-worker": "tsx --env-file .env src/workers/transferProposalExpiration.ts",
     "start-season-leaderboard-rewards-worker": "tsx --env-file .env src/workers/seasonLeaderboardRewardsWorker.ts",
+    "start-news-publication-worker": "tsx --env-file .env src/workers/newsPublicationWorker.ts",
     "start-season-rollover-worker": "tsx --env-file .env src/workers/seasonRolloverWorker.ts",
     "start-workers": "tsx --env-file .env src/workers/index.ts"
   },
@@ -54,6 +60,7 @@
     "eslint-plugin-prettier": "^5.5.4",
     "prettier": "^3.7.4",
     "socket.io-client": "^4.8.3",
+    "tsc-alias": "^1.8.16",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }

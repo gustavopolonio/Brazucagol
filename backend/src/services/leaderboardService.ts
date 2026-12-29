@@ -13,6 +13,7 @@ import {
   getCachedHourLeaderboard,
   getCachedRoundLeaderboard,
   getCachedSeasonLeaderboard,
+  listLeaderboardPlayersByIds,
 } from "@/repositories/leaderboardRepository";
 import { getMatchCompetitionContextById } from "@/repositories/matchRepository";
 import {
@@ -38,6 +39,18 @@ export function buildLeagueRoundId({
   leagueRound: number;
 }) {
   return `${competitionId}:${leagueRound}`;
+}
+
+// The competition is part of the id because cup_rounds is a lookup table shared by every cup: the
+// cup round id alone would mix the goals of two cups at the same stage.
+export function buildCupLeaderboardRoundId({
+  competitionId,
+  cupRoundId,
+}: {
+  competitionId: string;
+  cupRoundId: string;
+}) {
+  return `${competitionId}:${cupRoundId}`;
 }
 
 export async function updateLeaderboardsOnGoal({
@@ -89,6 +102,36 @@ function buildLeaderboardEntriesFromZset(rawEntries: string[]): LeaderboardEntry
   return leaderboardEntries;
 }
 
+async function addPlayersToLeaderboardEntries(
+  leaderboardEntries: LeaderboardEntry[]
+): Promise<Required<LeaderboardEntry>[]> {
+  if (leaderboardEntries.length === 0) {
+    return [];
+  }
+
+  const leaderboardPlayers = await listLeaderboardPlayersByIds({
+    db,
+    playerIds: leaderboardEntries.map((entry) => entry.playerId),
+  });
+  const leaderboardPlayerById = new Map(
+    leaderboardPlayers.map((leaderboardPlayer) => [leaderboardPlayer.playerId, leaderboardPlayer])
+  );
+
+  return leaderboardEntries.map(({ playerId, goals }) => {
+    // Missing when the player was deleted: the entry stays, so the ranking keeps its order
+    const leaderboardPlayer = leaderboardPlayerById.get(playerId);
+
+    return {
+      playerId,
+      goals,
+      playerName: leaderboardPlayer?.playerName ?? null,
+      clubId: leaderboardPlayer?.clubId ?? null,
+      clubName: leaderboardPlayer?.clubName ?? null,
+      clubLogoUrl: leaderboardPlayer?.clubLogoUrl ?? null,
+    };
+  });
+}
+
 async function buildRecordLeadersSnapshot(
   leaderboardKey: string,
   leaderboardSnapshot: LeaderboardSnapshot | null
@@ -135,7 +178,9 @@ export async function refreshLeaderboardSnapshot({
 }: RefreshLeaderboardSnapshotProps): Promise<LeaderboardSnapshot | null> {
   try {
     const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
-    const snapshot: LeaderboardSnapshot = buildLeaderboardEntriesFromZset(rawEntries);
+    const snapshot: LeaderboardSnapshot = await addPlayersToLeaderboardEntries(
+      buildLeaderboardEntriesFromZset(rawEntries)
+    );
 
     await redisClient.set(cacheKey, JSON.stringify(snapshot));
     return snapshot;
@@ -168,7 +213,12 @@ export async function updateLeaderboardsForMatchGoal({
             competitionId: matchCompetitionContext.competitionId,
             leagueRound: matchCompetitionContext.leagueRound,
           })
-        : matchCompetitionContext.cupRoundId;
+        : matchCompetitionContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: matchCompetitionContext.competitionId,
+              cupRoundId: matchCompetitionContext.cupRoundId,
+            })
+          : null;
 
     await updateLeaderboardsOnGoal({
       playerId,

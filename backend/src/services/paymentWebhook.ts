@@ -10,6 +10,7 @@ import {
   markPaymentOrderAsPaid,
 } from "@/repositories/paymentOrdersRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
 import { checkInfinitePayPayment } from "@/services/infinitePay";
 
@@ -179,6 +180,10 @@ export async function confirmInfinitePayWebhookPayment(
       alreadyProcessed: false,
     };
   });
+
+  if (!transactionResult.alreadyProcessed) {
+    await unlockAchievement(transactionResult.playerId, "first_purchase");
+  }
 
   if (transactionResult.captureMethod !== null && transactionResult.items.length > 0) {
     await notifyFulfilledPaymentOrderItems({

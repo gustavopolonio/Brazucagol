@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { Transaction } from "@/lib/drizzle";
 import {
   FinalizableMatch,
@@ -15,6 +16,14 @@ type FinalizeMatchProps = {
   match: FinalizableMatch;
 };
 
+function flipCoinForCupWinner(match: FinalizableMatch): string | null {
+  const winnerClubId = randomInt(2) === 0 ? match.clubHomeId : match.clubAwayId;
+
+  console.log(`Cup match ${match.id} ended in a draw. Coin flip winner club: ${winnerClubId}.`);
+
+  return winnerClubId;
+}
+
 // Returns the bonuses paid to the clubs, so the caller can notify them after the commit.
 export async function finalizeMatch({ db, match }: FinalizeMatchProps): Promise<PaidClubPrize[]> {
   if (match.type === "cup") {
@@ -29,7 +38,7 @@ export async function finalizeMatch({ db, match }: FinalizeMatchProps): Promise<
     }
   }
 
-  const winnerClubId =
+  let winnerClubId =
     match.homeGoals > match.awayGoals
       ? match.clubHomeId
       : match.awayGoals > match.homeGoals
@@ -37,8 +46,8 @@ export async function finalizeMatch({ db, match }: FinalizeMatchProps): Promise<
         : null;
 
   if (match.type === "cup" && !winnerClubId) {
-    // TODO: Implement cup tie-breakers (extra time / penalties) before finalizing.
-    throw new Error(`Cup match ${match.id} ended in a draw without a tie-breaker.`);
+    // Idempotency: a winner already stored for this match is kept, so the coin is flipped only once.
+    winnerClubId = match.winnerClubId ?? flipCoinForCupWinner(match);
   }
 
   await updateMatchWinner({
