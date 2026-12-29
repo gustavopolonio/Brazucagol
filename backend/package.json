@@ -8,6 +8,7 @@
     "dev": "tsx --watch --env-file .env src/app.ts",
     "build": "tsc && tsc-alias",
     "start": "node --env-file .env dist/src/app.js",
+    "test": "tsx --experimental-test-module-mocks --test \"src/**/*.test.ts\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prettier:format": "prettier --write .",
@@ -52,6 +53,7 @@
     "eslint-plugin-prettier": "^5.5.4",
     "prettier": "^3.7.4",
     "socket.io-client": "^4.8.3",
+    "tsc-alias": "^1.8.16",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }
