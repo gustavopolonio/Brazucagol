@@ -11,7 +11,7 @@ import {
 } from "@/repositories/paymentOrdersRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { unlockAchievement } from "@/services/achievements";
-import { createAndDeliverNotification } from "@/services/notification";
+import { createAndDeliverNotificationBestEffort } from "@/services/notification";
 import { checkInfinitePayPayment } from "@/services/infinitePay";
 
 export interface InfinitePayWebhookPayload {
@@ -43,7 +43,7 @@ async function notifyFulfilledPaymentOrderItems({
 }): Promise<void> {
   for (const item of items) {
     if (item.type === "vip") {
-      await createAndDeliverNotification({
+      await createAndDeliverNotificationBestEffort({
         playerId,
         type: "vip_received",
         payload: {
@@ -57,7 +57,7 @@ async function notifyFulfilledPaymentOrderItems({
     }
 
     if (item.type === "transfer_pass") {
-      await createAndDeliverNotification({
+      await createAndDeliverNotificationBestEffort({
         playerId,
         type: "transfer_pass_received",
         payload: {
@@ -70,7 +70,7 @@ async function notifyFulfilledPaymentOrderItems({
       continue;
     }
 
-    await createAndDeliverNotification({
+    await createAndDeliverNotificationBestEffort({
       playerId,
       type: "system",
       payload: {
