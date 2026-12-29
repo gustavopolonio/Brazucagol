@@ -1,5 +1,7 @@
 import { type NotificationType } from "@/db/schema";
 import { db } from "@/lib/drizzle";
+import { redisClient } from "@/lib/redis";
+import { PLAYER_NOTIFICATION_CREATED_CHANNEL } from "@/redis/keys/notification";
 import {
   createPlayerNotification,
   getPlayerNotificationByIdForPlayer,
@@ -116,6 +118,25 @@ export async function createNotification({
   });
 }
 
+// Works from any process: the API process subscribes to this channel and is the only one that emits
+// to sockets, so each notification is emitted once. Failures are only logged (the row is saved).
+async function publishPlayerNotification(notification: PlayerNotificationRow): Promise<void> {
+  try {
+    await redisClient.publish(
+      PLAYER_NOTIFICATION_CREATED_CHANNEL,
+      JSON.stringify({
+        playerId: notification.playerId,
+        notification: toPlayerNotificationSocketPayload(notification),
+      })
+    );
+  } catch (error) {
+    console.warn(
+      `[notification] failed to publish realtime notification playerId=${notification.playerId} notificationId=${notification.id}`,
+      error
+    );
+  }
+}
+
 export async function createAndDeliverNotification({
   playerId,
   type,
@@ -127,27 +148,8 @@ export async function createAndDeliverNotification({
     payload,
   });
 
-  try {
-    const [{ isPlayerOffline }, { emitToPlayer }] = await Promise.all([
-      import("@/services/gameplayPresenceStore"),
-      import("@/sockets/emitter"),
-    ]);
-
-    const isOffline = await isPlayerOffline(playerId);
-
-    if (!isOffline) {
-      emitToPlayer(
-        playerId,
-        "player:notification",
-        toPlayerNotificationSocketPayload(createdNotification)
-      );
-    }
-  } catch (error) {
-    console.warn(
-      `[notification] failed to deliver realtime notification playerId=${playerId} notificationId=${createdNotification.id}`,
-      error
-    );
-  }
+  // Not awaited: a slow or unavailable Redis must not delay the caller.
+  void publishPlayerNotification(createdNotification);
 
   return createdNotification;
 }
