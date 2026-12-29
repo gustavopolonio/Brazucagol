@@ -15,6 +15,7 @@ import { getPlayerById } from "@/repositories/playerRepository";
 import { getLevelForTotalGoals } from "@/repositories/levelsRepository";
 import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPresenceStore";
+import { doesGoalCountForClub } from "@/services/cup/squad";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
 import {
@@ -186,11 +187,16 @@ async function processAutoGoalForPlayer(playerId: string, now: number): Promise<
         columnNames: ["autoGoalAttempts", "autoGoal"],
       });
 
-      const updatedMatch = await incrementMatchGoals({
+      const isClubGoal = await doesGoalCountForClub({
         db: transaction,
-        matchId: match.id,
-        scoringSide,
+        match,
+        clubId: playerClubMembership.clubId,
+        playerId,
       });
+
+      const updatedMatch = isClubGoal
+        ? await incrementMatchGoals({ db: transaction, matchId: match.id, scoringSide })
+        : match;
 
       const playerTotalStats = await getPlayerTotalStats({ db: transaction, playerId });
 

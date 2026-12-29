@@ -31,7 +31,10 @@ export function assertClubManagementRoleAccess(
   }
 }
 
-async function getActorMembershipForClub({ userId, clubId }: AssertClubMembershipAccessParams) {
+export async function getActorMembershipForClub({
+  userId,
+  clubId,
+}: AssertClubMembershipAccessParams) {
   const actorPlayer = await getPlayerIdByUserId({
     db,
     userId,

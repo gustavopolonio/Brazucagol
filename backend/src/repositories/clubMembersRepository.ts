@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { clubMembers, players, type ClubMember } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { removePlayerFromClubCupSquads } from "@/repositories/cupSquadRepository";
 
 export type PlayerClubMembershipRow = Pick<ClubMember, "clubId">;
 export type ClubMemberRoleRow = Pick<ClubMember, "clubId" | "playerId" | "role" | "leftAt">;
@@ -213,6 +214,34 @@ export async function listActiveClubMembersByRoles({
     );
 }
 
+interface ListActiveClubMemberPlayerIdsProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  playerIds: string[];
+}
+
+// Returns only the given players that are active members of the club.
+export async function listActiveClubMemberPlayerIds({
+  db,
+  clubId,
+  playerIds,
+}: ListActiveClubMemberPlayerIdsProps): Promise<string[]> {
+  const rows = await db
+    .select({ playerId: clubMembers.playerId })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.playerId, playerIds),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
+
+  return rows.map((row) => row.playerId);
+}
+
 interface AssignClubMemberRoleProps {
   db: Transaction;
   playerId: string;
@@ -338,6 +367,8 @@ interface MarkPlayerLeftClubProps {
   leftAt?: Date;
 }
 
+// Every way of leaving a club (transfer, deleted account) goes through here, so this is also where
+// the player leaves the cup squads of the club.
 export async function markPlayerLeftClub({
   db,
   playerId,
@@ -363,6 +394,8 @@ export async function markPlayerLeftClub({
       role: clubMembers.role,
       leftAt: clubMembers.leftAt,
     });
+
+  await removePlayerFromClubCupSquads({ db, playerId, clubId });
 
   return rows[0] ?? null;
 }

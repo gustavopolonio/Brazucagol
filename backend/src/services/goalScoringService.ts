@@ -5,7 +5,11 @@ import { clearGameplayPresence, isPlayerOffline } from "@/services/gameplayPrese
 import { resolveCooldownTtlInSeconds } from "@/utils/gameplay";
 import { getPlayerClubMembership } from "@/repositories/clubMembersRepository";
 import { getLevelForTotalGoals } from "@/repositories/levelsRepository";
-import { getMatchByIdForUpdate, incrementMatchGoals } from "@/repositories/matchRepository";
+import {
+  getMatchByIdForUpdate,
+  incrementMatchGoals,
+  type MatchRow,
+} from "@/repositories/matchRepository";
 import {
   getPlayerById,
   incrementPlayerCoins,
@@ -19,6 +23,7 @@ import {
 } from "@/repositories/playerRoundStatsRepository";
 import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { GoalActionType } from "@/types/goal.types";
+import { doesGoalCountForClub } from "@/services/cup/squad";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
 import {
@@ -204,7 +209,7 @@ export async function attemptGoalAction({
 
       const didScore = rollGoalScoringChance(actionType);
       let updatedPlayerRoundStats = updatedPlayerRoundStatsAfterAttempt;
-      let updatedMatch = match;
+      let updatedMatch: MatchRow = match;
 
       if (didScore) {
         updatedPlayerRoundStats = await incrementPlayerRoundStatsColumns({
@@ -214,11 +219,20 @@ export async function attemptGoalAction({
           columnNames: [goalColumnName],
         });
 
-        updatedMatch = await incrementMatchGoals({
+        const isClubGoal = await doesGoalCountForClub({
           db: transaction,
-          matchId,
-          scoringSide,
+          match,
+          clubId: playerClubMembership.clubId,
+          playerId,
         });
+
+        if (isClubGoal) {
+          updatedMatch = await incrementMatchGoals({
+            db: transaction,
+            matchId,
+            scoringSide,
+          });
+        }
 
         const coinReward = resolveCoinReward(actionType);
 

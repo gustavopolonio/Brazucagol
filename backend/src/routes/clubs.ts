@@ -18,6 +18,7 @@ import {
   removeOwnClubRoleForUser,
 } from "@/services/clubRoleManagement";
 import { buyClubStoreItemWithCoins } from "@/services/clubStorePurchase";
+import { getClubCupSquad, setClubCupSquad } from "@/services/cup/squad";
 
 export const publicClubsRoutes = async (fastify: FastifyInstance) => {
   fastify.get("/clubs/:clubId/players", async (request, reply) => {
@@ -524,6 +525,105 @@ export const protectedClubsRoutes = async (fastify: FastifyInstance) => {
           error.message === "Unable to remove president role."
         ) {
           return reply.status(400).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/clubs/:clubId/cups/:competitionId/squad", async (request, reply) => {
+    const getClubCupSquadParamsSchema = z.object({
+      clubId: z.uuid(),
+      competitionId: z.uuid(),
+    });
+
+    const { clubId, competitionId } = getClubCupSquadParamsSchema.parse(request.params);
+    const session = request.authSession!;
+
+    try {
+      const cupSquad = await getClubCupSquad({
+        userId: session.user.id,
+        clubId,
+        competitionId,
+      });
+
+      return reply.status(200).send(cupSquad);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch club cup squad");
+
+      if (error instanceof Error) {
+        if (error.message === "Club not found." || error.message === "Competition not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Actor player not found." ||
+          error.message === "Actor player does not belong to this club."
+        ) {
+          return reply.status(403).send({ error: error.message });
+        }
+
+        if (error.message === "Competition does not use squads.") {
+          return reply.status(400).send({ error: error.message });
+        }
+      }
+
+      throw new Error(error);
+    }
+  });
+
+  fastify.put("/clubs/:clubId/cups/:competitionId/squad", async (request, reply) => {
+    const setClubCupSquadParamsSchema = z.object({
+      clubId: z.uuid(),
+      competitionId: z.uuid(),
+    });
+
+    const setClubCupSquadBodySchema = z.object({
+      // Lower case like the ids in the database, so the same player cannot be sent twice
+      playerIds: z.array(z.uuid().toLowerCase()),
+    });
+
+    const { clubId, competitionId } = setClubCupSquadParamsSchema.parse(request.params);
+    const { playerIds } = setClubCupSquadBodySchema.parse(request.body);
+    const session = request.authSession!;
+
+    try {
+      const cupSquad = await setClubCupSquad({
+        userId: session.user.id,
+        clubId,
+        competitionId,
+        playerIds,
+      });
+
+      return reply.status(200).send(cupSquad);
+    } catch (error) {
+      request.log.error(error, "Failed to change club cup squad");
+
+      if (error instanceof Error) {
+        if (error.message === "Club not found." || error.message === "Competition not found.") {
+          return reply.status(404).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Actor player not found." ||
+          error.message === "Actor player does not belong to this club." ||
+          error.message === "Actor does not have permission to manage the cup squad."
+        ) {
+          return reply.status(403).send({ error: error.message });
+        }
+
+        if (
+          error.message === "Competition does not use squads." ||
+          error.message === "Cup squad has too many players." ||
+          error.message === "Cup squad has duplicate players." ||
+          error.message === "Cup squad has players that do not belong to this club."
+        ) {
+          return reply.status(400).send({ error: error.message });
+        }
+
+        if (error.message === "Cup squad cannot be changed while the club is playing.") {
+          return reply.status(409).send({ error: error.message });
         }
       }
 
