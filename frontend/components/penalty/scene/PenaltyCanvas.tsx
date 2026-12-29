@@ -12,8 +12,11 @@ import { Avatar3dFrameLimiter } from "@/components/avatar3d/Avatar3dStudio";
 import { useAvatar3dQualityStore, type Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import { WALL_PLAYER_LOOKS, type GoalkeeperKit, type WallKit } from "../goalkeeperKit";
-import { PENALTY_STAGE, readFreeKickStage, type KickStage } from "../kickStage";
+import { pickFreeKickPlace } from "../freeKickPlace";
+import { moveKickStage, PENALTY_STAGE, readFreeKickStage, type KickStage } from "../kickStage";
 import { getAllKickMoments, selectPenaltyClips } from "../penaltyClips";
+import { getForcedFreeKickSide } from "../penaltyDevelopmentOptions";
+import { getKickAngle } from "../penaltyField";
 import { getPenaltyPixelRatio } from "../penaltyFraming";
 import type { KickActionId } from "../penaltyKickTypes";
 import type { KickMoments, PenaltySequence } from "../penaltySequence";
@@ -46,6 +49,8 @@ const MODEL_URLS: Record<KickActionId, readonly string[]> = {
   penalty: PENALTY_URLS,
   free_kick: [...PENALTY_URLS, FREE_KICK_MODEL_URL, FREE_KICK_ANIMATIONS_URL],
 };
+// Meters. From the farthest place of a free kick on one side, the end of the stand on the other side is about 75 m away.
+const FARTHEST_VISIBLE_DISTANCES: Record<KickActionId, number> = { penalty: 60, free_kick: 80 };
 const NO_ANIMATIONS: THREE.AnimationClip[] = [];
 // The first picture compiles the materials, so the player can only choose after it.
 const FRAMES_UNTIL_READY = 2;
@@ -136,7 +141,7 @@ function Players({ actionId, stage, extraAnimations, sequenceRef, kickerConfig, 
 
   return (
     <>
-      <Goalkeeper clips={clips} heldBallRef={heldBallRef} kit={goalkeeperKit} sequenceRef={sequenceRef} />
+      <Goalkeeper ballSpot={stage.ballSpot} clips={clips} heldBallRef={heldBallRef} kit={goalkeeperKit} sequenceRef={sequenceRef} />
       {stage.wall.map((player, playerIndex) => (
         <WallPlayer
           clips={clips}
@@ -145,9 +150,10 @@ function Players({ actionId, stage, extraAnimations, sequenceRef, kickerConfig, 
           look={WALL_PLAYER_LOOKS[playerIndex % WALL_PLAYER_LOOKS.length]}
           player={player}
           sequenceRef={sequenceRef}
+          turnAngle={getKickAngle(stage.ballSpot)}
         />
       ))}
-      <Ball ballSpot={stage.ballSpot} heldBallRef={heldBallRef} quality={quality} sequenceRef={sequenceRef} />
+      <Ball heldBallRef={heldBallRef} quality={quality} sequenceRef={sequenceRef} stage={stage} />
       <KickerAvatar
         ballSpot={stage.ballSpot}
         clips={clips}
@@ -170,7 +176,7 @@ function Stage(props: Readonly<StageProps>) {
       <PenaltyCamera dominantFoot={kickerConfig.dominantFoot} presets={stage.framingPresets} />
       <StadiumBackdrop quality={quality} />
       <Pitch quality={quality} />
-      <Goal ballSpot={stage.ballSpot} quality={quality} sequenceRef={sequenceRef} />
+      <Goal quality={quality} sequenceRef={sequenceRef} stage={stage} />
       <Players {...props} />
       <ModelRelease url={PENALTY_MODEL_URL} />
     </>
@@ -181,7 +187,10 @@ function Stage(props: Readonly<StageProps>) {
 function FreeKickStage(props: Readonly<SceneProps>) {
   const { scene } = useGLTF(FREE_KICK_MODEL_URL, USES_DRACO);
   const freeKickAnimations = usePenaltyAnimations(FREE_KICK_ANIMATIONS_URL);
-  const stage = useMemo(() => readFreeKickStage(scene), [scene]);
+  // Once: every kick opens the scene again, and nothing may move while it is open.
+  const [place] = useState(() => pickFreeKickPlace(Math.random, getForcedFreeKickSide()));
+  const { dominantFoot } = props.kickerConfig;
+  const stage = useMemo(() => moveKickStage(readFreeKickStage(scene), place, dominantFoot), [dominantFoot, place, scene]);
   const nearPitch = usePartCopy(scene, "freekick_pitch_near", props.quality);
 
   return (
@@ -223,7 +232,7 @@ export function PenaltyCanvas({ onLoadFailed, ...sceneProps }: Readonly<PenaltyC
 
   return (
     <Canvas
-      camera={{ near: 0.5, far: 60 }}
+      camera={{ near: 0.5, far: FARTHEST_VISIBLE_DISTANCES[actionId] }}
       dpr={pixelRatio}
       frameloop={isLowQuality ? "demand" : "always"}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }}

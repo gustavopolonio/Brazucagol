@@ -1,9 +1,13 @@
+"use client";
+
 import { PlayerAvatar } from "@/components/layout/PlayerAvatar";
 import { PlayerJerseyNameplate } from "@/components/layout/PlayerJerseyNameplate";
 import { ScoreboardTimer } from "@/components/layout/ScoreboardTimer";
 import type { TopBarData } from "@/components/layout/layoutTypes";
 import { LogoutButton } from "@/components/session/LogoutButton";
 import { Input } from "@/components/ui/Input";
+import { SERVER_URL } from "@/lib/server-url";
+import { usePlayerProfileStore } from "@/stores/playerProfileStore";
 import { Search } from "lucide-react";
 
 const topBarData: TopBarData = {
@@ -19,6 +23,10 @@ const topBarData: TopBarData = {
 };
 
 export function TopBar() {
+  const serverPlayerName = usePlayerProfileStore((state) => state.profile?.name);
+  // The other values are still mock data (#120).
+  const playerName = SERVER_URL ? serverPlayerName ?? "–" : topBarData.playerName;
+
   return (
     <section className="px-3 py-1.5 grid gap-2 text-white bg-[linear-gradient(180deg,var(--homepage-header-overlay-start)_0%,var(--homepage-header-overlay-mid)_48%,var(--homepage-header-overlay-end)_100%)] xl:grid-cols-[300px_minmax(0,1fr)_300px] xl:items-center">
       <label className="block rounded-full border border-(--homepage-search-border) bg-[linear-gradient(180deg,var(--homepage-search-start)_0%,var(--homepage-search-end)_100%)] px-3 py-1 shadow-[0_1px_0_var(--homepage-topbar-inset)_inset]">
@@ -41,9 +49,9 @@ export function TopBar() {
 
       <div className="flex items-center justify-end gap-6">
         <div className="flex min-w-0 items-center gap-2">
-          <PlayerAvatar playerName={topBarData.playerName} />
+          <PlayerAvatar playerName={playerName} />
           <PlayerJerseyNameplate
-            playerName={topBarData.playerName}
+            playerName={playerName}
             primaryColor={topBarData.clubPrimaryColor}
           />
         </div>

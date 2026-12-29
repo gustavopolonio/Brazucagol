@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ChartColumn, History } from "lucide-react";
+import { ChartColumn, History, Star } from "lucide-react";
 
 import { LevelIconBadge } from "@/components/layout/LevelIconBadge";
 import { ProgressBar } from "@/components/layout/ProgressBar";
@@ -23,7 +23,8 @@ export function ProfileStatsSection({
         <div className="min-w-0 space-y-2">
           <div className="flex min-w-0 items-center gap-3 rounded-[22px] border border-(--homepage-panel-divider) bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(245,245,245,0.94)_100%)] py-2.5 pl-2 pr-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.96),0_12px_24px_rgba(73,54,20,0.05)]">
             <LevelIconBadge
-              icon={profileData.level.icon}
+              icon={profileData.level.icon ?? Star}
+              imageUrl={profileData.level.iconImageUrl}
               variant="softAccent"
               className="h-11 w-11 shrink-0 rounded-[16px]"
               iconClassName="h-6 w-6"
@@ -34,8 +35,7 @@ export function ProfileStatsSection({
                 Nível Atual
               </p>
               <span className="truncate font-black uppercase tracking-[0.08em] text-(--homepage-panel-text-strong)">
-                {profileData.level.name}
-                {" "}-{" "}
+                {profileData.level.name ? `${profileData.level.name} - ` : null}
                 {profileData.level.number}
               </span>
             </div>
@@ -99,47 +99,49 @@ export function ProfileStatsSection({
           </dl>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-center gap-2 text-(--homepage-record-label)">
-            <ChartColumn className="h-4 w-4" strokeWidth={2.4} />
-            <p className="text-sm text-center font-black uppercase tracking-[0.16em]">
-              Aproveitamento
-            </p>
-          </div>
+        {profileData.conversionMetrics.length > 0 ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-center gap-2 text-(--homepage-record-label)">
+              <ChartColumn className="h-4 w-4" strokeWidth={2.4} />
+              <p className="text-sm text-center font-black uppercase tracking-[0.16em]">
+                Aproveitamento
+              </p>
+            </div>
 
-          <div className="space-y-3">
-            {profileData.conversionMetrics.map((conversionMetric) => {
-              const conversionPercent = calculateConversionPercent(
-                conversionMetric.convertedGoals,
-                conversionMetric.totalTries,
-              );
+            <div className="space-y-3">
+              {profileData.conversionMetrics.map((conversionMetric) => {
+                const conversionPercent = calculateConversionPercent(
+                  conversionMetric.convertedGoals,
+                  conversionMetric.totalTries,
+                );
 
-              return (
-                <div
-                  className="rounded-2xl border border-(--homepage-panel-divider-soft) px-3 py-2"
-                  key={conversionMetric.label}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[13px] font-black uppercase tracking-[0.1em] text-(--homepage-panel-text-muted)">
-                      {conversionMetric.label}
-                    </p>
-                    <p className="text-[14px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
-                      {numberFormatter.format(conversionMetric.convertedGoals)}/
-                      {numberFormatter.format(conversionMetric.totalTries)}
-                    </p>
+                return (
+                  <div
+                    className="rounded-2xl border border-(--homepage-panel-divider-soft) px-3 py-2"
+                    key={conversionMetric.label}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[13px] font-black uppercase tracking-[0.1em] text-(--homepage-panel-text-muted)">
+                        {conversionMetric.label}
+                      </p>
+                      <p className="text-[14px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
+                        {numberFormatter.format(conversionMetric.convertedGoals)}/
+                        {numberFormatter.format(conversionMetric.totalTries)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <ProgressBar className="h-2.5 flex-1" progressPercent={conversionPercent} />
+                      <span className="w-14 text-right text-[15px] font-black uppercase tracking-[0.03em] text-[var(--homepage-highlight-label)]">
+                        {conversionPercent}%
+                      </span>
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-3">
-                    <ProgressBar className="h-2.5 flex-1" progressPercent={conversionPercent} />
-                    <span className="w-14 text-right text-[15px] font-black uppercase tracking-[0.03em] text-[var(--homepage-highlight-label)]">
-                      {conversionPercent}%
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : null}
       </section>
     </div>
   );

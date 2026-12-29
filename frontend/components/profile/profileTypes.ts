@@ -1,8 +1,10 @@
 import type { LucideIcon } from "lucide-react";
 
 export type LevelData = {
-  icon: LucideIcon;
-  name: string;
+  /** Only in the mock data: the API sends `iconImageUrl`. */
+  icon?: LucideIcon;
+  iconImageUrl?: string;
+  name: string | null;
   number: number;
 };
 
@@ -55,23 +57,31 @@ export type RolePresentation = {
   colorClassName: string;
 };
 
-export type PlayerProfileData = {
-  playerName: string;
-  clubName: string;
-  clubShortName: string;
-  clubImageUrl?: string;
-  clubRoleLabel?: string;
-  isClubRepresentative?: boolean;
-  bio?: string;
-  avatarUrl: string;
-  level: LevelData;
-  overallTopRank?: number;
-  currentGoals: number;
-  nextLevelGoalsRequired: number;
-  kickSummaryStats: KickSummaryStat[];
-  conversionMetrics: ConversionMetric[];
+export type PlayerHonors = {
   individualSeasonTopFinishes: SeasonalTopFinish[];
   clubAchievementCounts: ClubAchievementCounts;
   rankingHistory: PlayerRankingHistory;
   transferHistory: PlayerTransferHistoryEntry[];
+};
+
+/** The screen hides the optional fields that are missing and a `conversionMetrics` without items. */
+export type PlayerProfileData = {
+  playerName: string;
+  /** `null` when the player has no club. */
+  clubName: string | null;
+  /** Only in the mock data: the clubs of the API have no short name. */
+  clubShortName?: string;
+  clubImageUrl?: string;
+  clubRoleLabel?: string;
+  isCaptain?: boolean;
+  isClubRepresentative?: boolean;
+  bio?: string;
+  avatarUrl?: string;
+  level: LevelData;
+  overallTopRank?: number;
+  currentGoals?: number;
+  nextLevelGoalsRequired?: number;
+  kickSummaryStats: KickSummaryStat[];
+  conversionMetrics: ConversionMetric[];
+  honors?: PlayerHonors;
 };
