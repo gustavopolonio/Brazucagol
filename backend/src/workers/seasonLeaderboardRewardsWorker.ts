@@ -6,7 +6,7 @@ import {
   buildSeasonLeaderboardRewardProcessedKey,
   buildSeasonRecordRewardProcessedKey,
 } from "@/redis/keys/leaderboard";
-import { listFinishedCupFinals } from "@/repositories/cupRepository";
+import { listFinishedCups } from "@/repositories/cupRepository";
 import { listEndedSeasonsWithAllMatchesFinished } from "@/repositories/seasonRepository";
 import { processCupPrizes, processLeaguePrizes } from "@/services/clubPrizesService";
 import { processRewardBatchIfPending } from "@/services/rewardBatch";
@@ -47,18 +47,19 @@ export async function runSeasonLeaderboardRewardsWorkerOnce(
   }
 }
 
-// A cup is paid as soon as its final is finished, the league only when the whole season is over. One
-// failing season or cup must not block the others: it is retried on the next tick.
+// A cup is paid as soon as its final and third-place match are finished, the league only when the
+// whole season is over. One failing season or cup must not block the others: it is retried on the
+// next tick.
 export async function runClubPrizesOnce(currentDate: Date = new Date()): Promise<void> {
-  for (const cupFinal of await listFinishedCupFinals({ db })) {
+  for (const finishedCup of await listFinishedCups({ db })) {
     try {
       await processRewardBatchIfPending({
-        processedKey: buildCupPrizesProcessedKey(cupFinal.competitionId),
+        processedKey: buildCupPrizesProcessedKey(finishedCup.competitionId),
         processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
-        processRewards: () => processCupPrizes(cupFinal),
+        processRewards: () => processCupPrizes(finishedCup),
       });
     } catch (error) {
-      console.error(`Cup prizes failed competitionId=${cupFinal.competitionId}`, error);
+      console.error(`Cup prizes failed competitionId=${finishedCup.competitionId}`, error);
     }
   }
 

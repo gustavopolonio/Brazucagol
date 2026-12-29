@@ -9,6 +9,7 @@ import {
   updateMatchWinner,
 } from "@/repositories/matchFinalizationRepository";
 import { payLeagueMatchBonuses, type PaidClubPrize } from "@/services/clubPrizesService";
+import { ensureThirdPlaceMatch } from "@/services/cup/thirdPlace";
 
 type FinalizeMatchProps = {
   db: Transaction;
@@ -69,6 +70,8 @@ export async function finalizeMatch({ db, match }: FinalizeMatchProps): Promise<
       matchId: match.id,
       winnerClubId: winnerClubId!,
     });
+
+    await ensureThirdPlaceMatch({ db, matchId: match.id });
   }
 
   return [];
