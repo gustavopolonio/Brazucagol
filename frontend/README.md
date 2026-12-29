@@ -42,6 +42,12 @@ again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then thi
 ### Known gaps
 
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
+- `/niveis` and `/ranking` need `GET /levels` and `GET /rankings/all-time`, which are only in PR #90. Without it
+  both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).
+- `/niveis` does not show the level and the goals of the player with real data: they come from `GET /players/me`,
+  which is only in PR #91.
+- The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
+  they have an image. The ranking shows the number of the level, because the API does not send its icon there.
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 
