@@ -10,7 +10,7 @@ export type LeaderboardEntry = {
   goals: number;
   /** Null when the player was deleted. */
   playerName?: string | null;
-  /** The club fields are null when the player has no club or was deleted. */
+  /** The club fields are null when the player has no club, the player was deleted or the club was deleted. */
   clubId?: string | null;
   clubName?: string | null;
   /** Also null when the club has no logo. */
