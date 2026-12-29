@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { competitions, matches, type Match } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -77,6 +77,30 @@ export async function getEarliestInProgressRoundDate({
     return null;
   }
   return new Date(row.roundDate);
+}
+
+interface ListFinishedRoundDatesProps {
+  db: Transaction | DbClient;
+  finishedSince: Date;
+}
+
+export async function listFinishedRoundDates({
+  db,
+  finishedSince,
+}: ListFinishedRoundDatesProps): Promise<Date[]> {
+  const rows = await db
+    .selectDistinct({ roundDate: matches.date })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.status, "finished"),
+        // A round lasts 24 hours from its date.
+        gte(sql`${matches.date} + interval '24 hours'`, finishedSince)
+      )
+    )
+    .orderBy(asc(matches.date));
+
+  return rows.map((row) => row.roundDate);
 }
 
 interface LockMatchesByDateProps {
