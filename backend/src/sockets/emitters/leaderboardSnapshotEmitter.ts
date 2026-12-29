@@ -1,11 +1,12 @@
 import { env } from "@/env";
 import { db } from "@/lib/drizzle";
 import {
-  getInProgressCupRoundId,
+  getInProgressCupRound,
   getInProgressLeagueRound,
   getInProgressSeasonId,
 } from "@/repositories/matchRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
   getCurrentHourLeaderboardSnapshot,
   getCurrentSeasonLeaderboardSnapshot,
@@ -30,13 +31,17 @@ async function emitRoundSnapshot(io: ReturnType<typeof getSocketServer>) {
     return;
   }
 
-  const cupRoundId = await getInProgressCupRoundId({ db });
+  const cupRound = await getInProgressCupRound({ db });
 
-  if (!cupRoundId) {
+  if (!cupRound) {
     return;
   }
 
-  const roundSnapshot = await getRoundLeaderboardSnapshot(cupRoundId);
+  const roundId = buildCupLeaderboardRoundId({
+    competitionId: cupRound.competitionId,
+    cupRoundId: cupRound.cupRoundId,
+  });
+  const roundSnapshot = await getRoundLeaderboardSnapshot(roundId);
 
   if (roundSnapshot) {
     io.emit("leaderboard:round_snapshot", roundSnapshot);

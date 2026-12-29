@@ -5,7 +5,6 @@ import {
   listExpiredPendingClubTransferProposals,
 } from "@/repositories/clubTransferProposalsRepository";
 import { notifyClubLeaders } from "@/services/clubLeaderNotification";
-import { createNotification } from "@/services/notification";
 import { resolveTransferProposalWithRefund } from "@/services/transferProposalRefund";
 
 async function expireTransferProposal(proposalId: string): Promise<void> {
@@ -53,7 +52,6 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
 
   await notifyClubLeaders({
     clubId: transactionResult.proposerClubId,
-    notifyPlayer: createNotification,
     type: "transfer_pass_received",
     payload: {
       clubId: transactionResult.proposerClubId,
@@ -66,7 +64,6 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
 
   await notifyClubLeaders({
     clubId: transactionResult.proposerClubId,
-    notifyPlayer: createNotification,
     type: "transfer_proposal_denied",
     payload: {
       proposalId: transactionResult.proposalId,

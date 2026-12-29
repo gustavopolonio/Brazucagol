@@ -31,6 +31,21 @@ export async function listClubInventoryItemsByClubId({
     .orderBy(asc(storeItems.name));
 }
 
+interface GetClubVipsCountProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+export async function getClubVipsCount({ db, clubId }: GetClubVipsCountProps): Promise<number> {
+  const [result] = await db
+    .select({ vipsCount: sql<number>`coalesce(sum(${clubItems.quantity}), 0)::int` })
+    .from(clubItems)
+    .innerJoin(storeItems, eq(clubItems.itemId, storeItems.id))
+    .where(and(eq(clubItems.clubId, clubId), eq(storeItems.type, "vip")));
+
+  return result.vipsCount;
+}
+
 interface GetClubItemQuantityForUpdateProps {
   db: Transaction;
   clubId: string;

@@ -2,10 +2,15 @@ import { type SeasonRecordType } from "@/db/schema";
 import { db } from "@/lib/drizzle";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
-import { listSeasonRecordHoldersByRecordId } from "@/repositories/seasonRecordHoldersRepository";
+import {
+  listSeasonRecordHoldersByRecordId,
+  type SeasonRecordHolderPlayerRow,
+} from "@/repositories/seasonRecordHoldersRepository";
 import { getSeasonRecord } from "@/repositories/seasonRecordsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
-import { createAndDeliverNotification } from "@/services/notification";
+import { unlockAchievementForPlayers } from "@/services/achievements";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonRecordReward = {
   vipDurationSeconds: number;
@@ -40,6 +45,8 @@ export interface ProcessSeasonRecordRewardsResult {
   seasonId: string;
   type: SeasonRecordType;
   rewardedPlayersCount: number;
+  // False when there was nobody to reward, so no reward_payouts row exists.
+  isPaid: boolean;
 }
 
 export async function processSeasonRecordRewards({
@@ -57,6 +64,7 @@ export async function processSeasonRecordRewards({
       seasonId,
       type,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
@@ -70,6 +78,7 @@ export async function processSeasonRecordRewards({
       seasonId,
       type,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
@@ -77,6 +86,17 @@ export async function processSeasonRecordRewards({
   const rewardReason = SEASON_RECORD_REWARD_REASON[type];
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "season_record",
+      periodKey: `${seasonId}:${type}`,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[season_record_reward] already paid seasonId=${seasonId} type=${type}`);
+      return [];
+    }
+
     const vipItem = await getStoreItemByTypeAndDurationSeconds({
       db: transaction,
       itemType: "vip",
@@ -87,6 +107,8 @@ export async function processSeasonRecordRewards({
       throw new Error(`VIP reward item not found for season record type ${type}.`);
     }
 
+    const paidRecordHolders: SeasonRecordHolderPlayerRow[] = [];
+
     for (const recordHolder of recordHolders) {
       const updatedPlayerCoins = await incrementPlayerCoins({
         db: transaction,
@@ -94,8 +116,12 @@ export async function processSeasonRecordRewards({
         amount: reward.coinReward,
       });
 
+      // The player was deleted. The other record holders are still paid.
       if (!updatedPlayerCoins) {
-        throw new Error("Unable to grant season record coin reward.");
+        console.warn(
+          `[season_record_reward] skipped deleted player seasonId=${seasonId} type=${type} playerId=${recordHolder.playerId}`
+        );
+        continue;
       }
 
       await upsertPlayerItemQuantityIncrease({
@@ -104,17 +130,19 @@ export async function processSeasonRecordRewards({
         itemId: vipItem.id,
         quantityToIncrease: reward.vipQuantity,
       });
+
+      paidRecordHolders.push(recordHolder);
     }
 
-    return recordHolders.map((recordHolder) => ({
+    return paidRecordHolders.map((recordHolder) => ({
       playerId: recordHolder.playerId,
       vipItemId: vipItem.id,
     }));
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -125,8 +153,8 @@ export async function processSeasonRecordRewards({
           recordType: type,
           recordValue: seasonRecord.recordValue,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -139,8 +167,13 @@ export async function processSeasonRecordRewards({
           vipDurationSeconds: reward.vipDurationSeconds,
           vipQuantity: reward.vipQuantity,
         },
-      }),
+      },
     ])
+  );
+
+  await unlockAchievementForPlayers(
+    rewardedPlayers.map((rewardedPlayer) => rewardedPlayer.playerId),
+    "season_record_holder"
   );
 
   console.log(
@@ -151,5 +184,6 @@ export async function processSeasonRecordRewards({
     seasonId,
     type,
     rewardedPlayersCount: rewardedPlayers.length,
+    isPaid: true,
   };
 }

@@ -2,7 +2,7 @@ export function isFiniteNumber(value: number) {
   return Number.isFinite(value);
 }
 
-export const ROUND_START_HOUR_LOCAL = 18;
+export const ROUND_START_HOUR_LOCAL = 19;
 export const ROUND_TIME_ZONE = "America/Sao_Paulo";
 
 const DATE_TIME_PARTS_FORMATTER = new Intl.DateTimeFormat("en-US", {
@@ -112,6 +112,17 @@ export function toRoundStartDate(date: Date) {
   });
 }
 
+// Whole calendar day in ROUND_TIME_ZONE -> [local midnight, next local midnight)
+export function toZonedDayRange(date: Date) {
+  const { year, month, day } = getZonedParts(date);
+  const midnight = { hour: 0, minute: 0, second: 0 };
+
+  return {
+    start: zonedTimeToUtcDate({ year, month, day, ...midnight }),
+    end: zonedTimeToUtcDate({ year, month, day: day + 1, ...midnight }),
+  };
+}
+
 interface AddDaysKeepingRoundStartProps {
   date: Date;
   daysToAdd: number;
@@ -130,6 +141,12 @@ export function addDaysKeepingRoundStart({ date, daysToAdd }: AddDaysKeepingRoun
     minute: 0,
     second: 0,
   });
+}
+
+const ROUND_DURATION_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+export function getRoundEndDate(roundStartsAt: Date) {
+  return new Date(roundStartsAt.getTime() + ROUND_DURATION_MILLISECONDS);
 }
 
 export function nearestPowerOfTwoCeil(number: number) {
@@ -152,4 +169,18 @@ export function ceilHalf(number: number) {
 
 export function sortByDateAsc<T extends { date: Date }>(items: T[]) {
   return items.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export function shuffle<T>(items: T[]): T[] {
+  const shuffledItems = [...items];
+
+  for (let index = shuffledItems.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffledItems[index], shuffledItems[randomIndex]] = [
+      shuffledItems[randomIndex],
+      shuffledItems[index],
+    ];
+  }
+
+  return shuffledItems;
 }

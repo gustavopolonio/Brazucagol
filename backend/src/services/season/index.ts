@@ -1,7 +1,35 @@
-import { db } from "@/lib/drizzle";
-import { seasons } from "@/db/schema";
+import { db as databaseClient, type Transaction } from "@/lib/drizzle";
+import {
+  getSeasonByPreviousSeasonId,
+  getSeasonForUpdate,
+  insertSeason,
+  updateSeasonNextSeasonDelayDays,
+} from "@/repositories/seasonRepository";
+
+const SEASON_NAME_PATTERN = /^(\d{4})\/(\d{4})$/;
+
+export function isValidSeasonName(seasonName: string): boolean {
+  const years = SEASON_NAME_PATTERN.exec(seasonName);
+
+  return years !== null && Number(years[2]) === Number(years[1]) + 1;
+}
+
+// "2025/2026" -> "2026/2027"
+export function getNextSeasonName(seasonName: string): string {
+  if (!isValidSeasonName(seasonName)) {
+    throw new Error(
+      `Season name must be two consecutive years like 2025/2026, got "${seasonName}".`
+    );
+  }
+
+  const lastYear = Number(seasonName.split("/")[1]);
+
+  return `${lastYear}/${lastYear + 1}`;
+}
 
 type CreateSeasonOptions = {
+  db?: Transaction;
+  previousSeasonId?: string;
   startsAt?: Date;
   endsAt?: Date;
 };
@@ -9,14 +37,15 @@ type CreateSeasonOptions = {
 export async function createSeason(seasonName: string, options: CreateSeasonOptions = {}) {
   console.log("Creating season...");
 
-  const [season] = await db
-    .insert(seasons)
-    .values({
+  const season = await insertSeason({
+    db: options.db ?? databaseClient,
+    season: {
       name: seasonName,
       startsAt: options.startsAt,
       endsAt: options.endsAt,
-    })
-    .returning();
+      previousSeasonId: options.previousSeasonId,
+    },
+  });
 
   console.log(`
     Season created:
@@ -25,4 +54,39 @@ export async function createSeason(seasonName: string, options: CreateSeasonOpti
   `);
 
   return season;
+}
+
+interface ChangeNextSeasonDelayProps {
+  seasonId: string;
+  nextSeasonDelayDays: number;
+}
+
+export type ChangeNextSeasonDelayResult = "updated" | "season_not_found" | "already_rolled_over";
+
+// Takes the same season row lock as the rollover, so the change is either used by the rollover or
+// refused because the next season already exists.
+export async function changeNextSeasonDelay({
+  seasonId,
+  nextSeasonDelayDays,
+}: ChangeNextSeasonDelayProps): Promise<ChangeNextSeasonDelayResult> {
+  return databaseClient.transaction(async (transaction) => {
+    const season = await getSeasonForUpdate({ db: transaction, seasonId });
+
+    if (!season) {
+      return "season_not_found";
+    }
+
+    const nextSeason = await getSeasonByPreviousSeasonId({
+      db: transaction,
+      previousSeasonId: seasonId,
+    });
+
+    if (nextSeason) {
+      return "already_rolled_over";
+    }
+
+    await updateSeasonNextSeasonDelayDays({ db: transaction, seasonId, nextSeasonDelayDays });
+
+    return "updated";
+  });
 }
