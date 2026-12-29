@@ -19,6 +19,7 @@
     "seed:levels": "tsx --env-file .env src/scripts/seed-levels.ts",
     "bootstrap-league": "tsx --env-file .env src/scripts/bootstrap-league.ts",
     "bootstrap-cup": "tsx --env-file .env src/scripts/bootstrap-cup.ts",
+    "rollover-season": "tsx --env-file .env src/scripts/rollover-season.ts",
     "start-match-lifecycle-worker": "tsx --env-file .env src/workers/matchLifecycleWorker.ts",
     "start-auto-goal-worker": "tsx --env-file .env src/workers/autoGoalWorker.ts",
     "start-presence-cleanup": "tsx --env-file .env src/workers/presenceCleanupWorker.ts",
@@ -28,6 +29,7 @@
     "start-transfer-proposal-expiration-worker": "tsx --env-file .env src/workers/transferProposalExpiration.ts",
     "start-season-leaderboard-rewards-worker": "tsx --env-file .env src/workers/seasonLeaderboardRewardsWorker.ts",
     "start-news-publication-worker": "tsx --env-file .env src/workers/newsPublicationWorker.ts",
+    "start-season-rollover-worker": "tsx --env-file .env src/workers/seasonRolloverWorker.ts",
     "start-workers": "tsx --env-file .env src/workers/index.ts"
   },
   "keywords": [],

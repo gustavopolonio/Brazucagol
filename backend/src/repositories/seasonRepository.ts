@@ -1,4 +1,19 @@
-import { and, asc, eq, gte, isNotNull, lte, lt, ne, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  gte,
+  isNotNull,
+  lte,
+  lt,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   competitions,
   cupRounds,
@@ -7,6 +22,7 @@ import {
   type Competition,
   type CupRound,
   type Match,
+  type NewSeason,
   type Season,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
@@ -62,6 +78,131 @@ export async function listEndedSeasonsWithAllMatchesFinished({
       and(isNotNull(seasons.endsAt), lte(seasons.endsAt, now), notExists(unfinishedSeasonMatches))
     )
     .orderBy(asc(seasons.endsAt));
+}
+
+interface ListSeasonsPendingRolloverProps {
+  db: Transaction | DbClient;
+  now: Date;
+}
+
+// Ended seasons without a next one. A season is left out when a later season exists, even if it was
+// not created by the rollover.
+export async function listSeasonsPendingRollover({
+  db,
+  now,
+}: ListSeasonsPendingRolloverProps): Promise<SeasonIdRow[]> {
+  const otherSeasons = alias(seasons, "other_seasons");
+  const nextOrLaterSeasons = db
+    .select({ id: otherSeasons.id })
+    .from(otherSeasons)
+    .where(
+      or(eq(otherSeasons.previousSeasonId, seasons.id), gt(otherSeasons.startsAt, seasons.startsAt))
+    );
+  const seasonMatches = db
+    .select({ id: matches.id })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(eq(competitions.seasonId, seasons.id));
+
+  return db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(and(lte(seasons.endsAt, now), exists(seasonMatches), notExists(nextOrLaterSeasons)));
+}
+
+interface GetSeasonForUpdateProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+export async function getSeasonForUpdate({
+  db,
+  seasonId,
+}: GetSeasonForUpdateProps): Promise<Season | null> {
+  const rows = await db.select().from(seasons).where(eq(seasons.id, seasonId)).for("update");
+
+  return rows[0] ?? null;
+}
+
+interface GetSeasonByPreviousSeasonIdProps {
+  db: Transaction | DbClient;
+  previousSeasonId: string;
+}
+
+export async function getSeasonByPreviousSeasonId({
+  db,
+  previousSeasonId,
+}: GetSeasonByPreviousSeasonIdProps): Promise<SeasonIdRow | null> {
+  const rows = await db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(eq(seasons.previousSeasonId, previousSeasonId));
+
+  return rows[0] ?? null;
+}
+
+interface GetSeasonByNameOrStartedAfterProps {
+  db: Transaction | DbClient;
+  seasonName: string;
+  startedAfter: Date | null;
+}
+
+export async function getSeasonByNameOrStartedAfter({
+  db,
+  seasonName,
+  startedAfter,
+}: GetSeasonByNameOrStartedAfterProps): Promise<SeasonIdRow | null> {
+  const rows = await db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(
+      or(
+        eq(seasons.name, seasonName),
+        startedAfter ? gt(seasons.startsAt, startedAfter) : undefined
+      )
+    )
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface InsertSeasonProps {
+  db: Transaction | DbClient;
+  season: NewSeason;
+}
+
+export async function insertSeason({ db, season }: InsertSeasonProps): Promise<Season> {
+  const [createdSeason] = await db.insert(seasons).values(season).returning();
+
+  return createdSeason;
+}
+
+interface GetSeasonMatchesProgressProps {
+  db: Transaction | DbClient;
+  seasonId: string;
+}
+
+type SeasonMatchesProgress = {
+  totalMatches: number;
+  unfinishedMatches: number;
+  totalGoals: number;
+};
+
+export async function getSeasonMatchesProgress({
+  db,
+  seasonId,
+}: GetSeasonMatchesProgressProps): Promise<SeasonMatchesProgress> {
+  const [progress] = await db
+    .select({
+      totalMatches: sql<number>`count(*)::int`,
+      unfinishedMatches: sql<number>`(count(*) filter (where ${matches.status} <> 'finished'))::int`,
+      totalGoals: sql<number>`coalesce(sum(${matches.homeGoals} + ${matches.awayGoals}), 0)::int`,
+    })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(eq(competitions.seasonId, seasonId));
+
+  return progress;
 }
 
 interface GetSeasonStartsAtByIdProps {

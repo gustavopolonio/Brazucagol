@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import { rewardPayouts, type RewardPayoutType } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -19,6 +20,25 @@ export async function tryCreateRewardPayout({
     .values({ type, periodKey })
     .onConflictDoNothing({ target: [rewardPayouts.type, rewardPayouts.periodKey] })
     .returning({ id: rewardPayouts.id });
+
+  return rows.length > 0;
+}
+
+interface HasRewardPayoutProps {
+  db: Transaction;
+  type: RewardPayoutType;
+  periodKey: string;
+}
+
+export async function hasRewardPayout({
+  db,
+  type,
+  periodKey,
+}: HasRewardPayoutProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: rewardPayouts.id })
+    .from(rewardPayouts)
+    .where(and(eq(rewardPayouts.type, type), eq(rewardPayouts.periodKey, periodKey)));
 
   return rows.length > 0;
 }

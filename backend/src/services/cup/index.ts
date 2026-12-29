@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { Transaction } from "@/lib/drizzle";
 import { matches, cupRounds } from "@/db/schema";
-import { nearestPowerOfTwoCeil } from "@/utils";
+import { createCompetition } from "@/services/competition";
+import { nearestPowerOfTwoCeil, shuffle } from "@/utils";
+
+export const COPA_DO_BRASIL_NAME = "Copa do Brasil";
+export const COPA_BRAZUCA_NAME = "Copa Brazuca";
 
 type BracketMatch = {
   clubHomeId?: string; // club id (uuid)
@@ -195,4 +199,28 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
   }
 
   console.log("Cup matches persisted successfully");
+}
+
+interface BootstrapCupProps {
+  db: Transaction;
+  seasonId: string;
+  cupName: string;
+  clubIds: string[];
+}
+
+export async function bootstrapCup({ db, seasonId, cupName, clubIds }: BootstrapCupProps) {
+  const cup = await createCompetition({
+    db,
+    seasonId,
+    competitionName: cupName,
+    competitionType: "cup",
+  });
+
+  await persistCupMatches({
+    db,
+    competitionId: cup.id,
+    bracket: buildFixedCupBracket({ clubIds: shuffle(clubIds) }),
+  });
+
+  return cup;
 }
