@@ -22,6 +22,7 @@ import {
   type Kicker,
   type PenaltyClips,
 } from "./penaltyClips.ts";
+import { getForcedPenaltyOutcome, isKickForcedReady } from "./penaltyDevelopmentOptions.ts";
 import { BALL_RADIUS, GOAL_DEPTH_AT_GRASS, GOAL_HALF_WIDTH, GOAL_HEIGHT, GOAL_LINE_Z, GOALKEEPER_Z, type FieldPoint } from "./penaltyField.ts";
 import { getPenaltyFraming, PENALTY_FRAMING_PRESETS } from "./penaltyFraming.ts";
 import { FREE_KICK_TYPES } from "./penaltyKickTypes.ts";
@@ -368,4 +369,20 @@ test("free kick framing: the ball, the wall, the goal and the goalkeeper are on 
       }
     }
   }
+});
+
+test("free kick mock: has its own development options, which a production build ignores", (context) => {
+  const previousEnvironment = process.env.NODE_ENV;
+  context.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    if (previousEnvironment === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Reflect.set(process.env, "NODE_ENV", previousEnvironment);
+  });
+  Reflect.set(globalThis, "window", { location: { search: "?freeKickOutcome=saved&freeKickReady" } });
+  Reflect.set(process.env, "NODE_ENV", "development");
+  assert.deepEqual([getForcedPenaltyOutcome("free_kick"), isKickForcedReady("free_kick")], ["saved", true]);
+  assert.deepEqual([getForcedPenaltyOutcome("penalty"), isKickForcedReady("penalty")], [null, false]);
+
+  Reflect.set(process.env, "NODE_ENV", "production");
+  assert.deepEqual([getForcedPenaltyOutcome("free_kick"), isKickForcedReady("free_kick")], [null, false]);
 });

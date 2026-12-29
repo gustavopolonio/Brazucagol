@@ -75,7 +75,7 @@ export function PenaltyScene({
   wallKit = DEFAULT_WALL_KIT,
 }: Readonly<PenaltySceneProps>) {
   const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
-  const resultSource = usePenaltyResult(actionId);
+  const resultSource = usePenaltyResult();
   const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(actionId, resultSource, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome, failureText } = sequence;

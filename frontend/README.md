@@ -37,8 +37,8 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
   attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
-  penalty scene sends its only attempt when the player chooses a direction, and the run-up starts with the answer:
-  an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
+  scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
+  run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
   that arrives later is shown by the action bar. With mock data the scene draws its own result.
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is

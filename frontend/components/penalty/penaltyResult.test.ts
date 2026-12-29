@@ -9,10 +9,14 @@ import { INITIAL_GAMEPLAY_STATE, useGameplayStore } from "../../stores/gameplayS
 import { useSocketConnectionStore } from "../../stores/socketConnectionStore.ts";
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt.ts";
 import { createServerPenaltyResultSource, getPenaltyResult, type PenaltyResultSource } from "./penaltyResult.ts";
+import type { KickActionId } from "./penaltyKickTypes.ts";
 import { PENALTY_RESULT_TIMEOUT_MILLISECONDS } from "./penaltyResultDeadline.ts";
 import { advancePenaltySequence, canClosePenalty, INITIAL_PENALTY_SEQUENCE, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence.ts";
 
 const ACTION_TYPES: ManualGoalActionType[] = ["penalty", "free_kick", "trail"];
+// The actions that have a scene, with the text of their goal in the bar.
+const KICK_GOAL_TEXTS: Record<KickActionId, string> = { penalty: "GOL de pênalti!", free_kick: "GOL de falta!" };
+const KICK_ACTION_IDS = Object.keys(KICK_GOAL_TEXTS) as KickActionId[];
 const COOLDOWN_MILLISECONDS = 600_000;
 
 let startedClient: GameplayClient | null = null;
@@ -160,25 +164,29 @@ for (const actionType of ACTION_TYPES) {
   });
 }
 
-test("attempt: a goal leaves the bar with the values of the server, and only the scene shows the result", async () => {
-  const { scene, sendResult, server } = await openSceneWithServer();
-  void scene.attempt.chooseKick("center");
-  server.coins = 110;
-  server.remainingMilliseconds = { free_kick: 0, penalty: COOLDOWN_MILLISECONDS, trail: 0 };
-  await sendResult(createGoalResult("scored", "penalty"));
+for (const actionId of KICK_ACTION_IDS) {
+  test(`attempt, ${actionId}: a goal leaves the bar with the values of the server, and only the scene shows the result`, async () => {
+    const { scene, sendResult, server } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("center");
+    server.coins = 110;
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    await sendResult(createGoalResult("scored", actionId));
 
-  const { coins, cooldownDeadlines, totalGoals } = useGameplayStore.getState();
-  assert.deepEqual([coins, cooldownDeadlines?.penalty, totalGoals], [110, Date.now() + COOLDOWN_MILLISECONDS, 7]);
-  assert.equal(getBarMessage(), null);
-});
+    const { coins, cooldownDeadlines, totalGoals } = useGameplayStore.getState();
+    assert.deepEqual([coins, cooldownDeadlines?.[actionId], totalGoals], [110, Date.now() + COOLDOWN_MILLISECONDS, 7]);
+    assert.equal(getBarMessage(), null);
+  });
+}
 
-test("attempt: a miss of the server is never a goal in the scene", async () => {
-  const { scene, sendResult } = await openSceneWithServer();
-  void scene.attempt.chooseKick("center");
-  await sendResult(createGoalResult("missed", "penalty"));
-  assert.equal(scene.sequence.phase, "kick");
-  assert.ok(scene.sequence.outcome === "saved" || scene.sequence.outcome === "missed");
-});
+for (const actionId of KICK_ACTION_IDS) {
+  test(`attempt, ${actionId}: a miss of the server is never a goal in the scene`, async () => {
+    const { scene, sendResult } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("center");
+    await sendResult(createGoalResult("missed", actionId));
+    assert.equal(scene.sequence.phase, "kick");
+    assert.ok(scene.sequence.outcome === "saved" || scene.sequence.outcome === "missed");
+  });
+}
 
 const RESULTS_WITHOUT_KICK: GoalResult[] = [
   { status: "cooldown", ttlRemainingSeconds: 95 },
@@ -188,35 +196,39 @@ const RESULTS_WITHOUT_KICK: GoalResult[] = [
   { status: "offline" },
 ];
 
-for (const result of RESULTS_WITHOUT_KICK) {
-  test(`attempt: "${result.status}" plays no kick and lets the player leave`, async () => {
-    const { scene, sendResult } = await openSceneWithServer();
-    void scene.attempt.chooseKick("left");
-    await sendResult(result);
-    assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
-    assert.equal(scene.sequence.failureText === null, result.status === "error");
-    assert.equal(canClosePenalty(scene.sequence), true);
-  });
+for (const actionId of KICK_ACTION_IDS) {
+  for (const result of RESULTS_WITHOUT_KICK) {
+    test(`attempt, ${actionId}: "${result.status}" plays no kick and lets the player leave`, async () => {
+      const { scene, sendResult } = await openSceneWithServer(actionId);
+      void scene.attempt.chooseKick("left");
+      await sendResult(result);
+      assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
+      assert.equal(scene.sequence.failureText === null, result.status === "error");
+      assert.equal(canClosePenalty(scene.sequence), true);
+    });
+  }
 }
 
-test("attempt: without an answer the scene fails in eight seconds, and the late result goes to the bar once", async () => {
-  const { attempts, scene, sendResult, server } = await openSceneWithServer();
-  void scene.attempt.chooseKick("left");
-  await advance(GOAL_RESULT_TIMEOUT_MILLISECONDS - 1);
-  assert.equal(scene.sequence.phase, "choosing");
-  await advance(1);
-  assert.deepEqual([scene.sequence.phase, scene.sequence.failureText], ["failed", null]);
+for (const actionId of KICK_ACTION_IDS) {
+  test(`attempt, ${actionId}: without an answer the scene fails in eight seconds, and the late result goes to the bar once`, async () => {
+    const { attempts, scene, sendResult, server } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("left");
+    await advance(GOAL_RESULT_TIMEOUT_MILLISECONDS - 1);
+    assert.equal(scene.sequence.phase, "choosing");
+    await advance(1);
+    assert.deepEqual([scene.sequence.phase, scene.sequence.failureText], ["failed", null]);
 
-  server.coins = 110;
-  server.remainingMilliseconds = { free_kick: 0, penalty: COOLDOWN_MILLISECONDS, trail: 0 };
-  await sendResult(createGoalResult("scored", "penalty"));
-  assert.equal(scene.sequence.phase, "failed");
-  assert.deepEqual(scene.eventTypes, ["sceneReady", "kickChosen", "resultFailed"]);
-  assert.equal(getBarMessage(), "GOL de pênalti!");
-  const { coins, cooldownDeadlines } = useGameplayStore.getState();
-  assert.deepEqual([coins, cooldownDeadlines?.penalty], [110, Date.now() + COOLDOWN_MILLISECONDS]);
-  assert.equal(attempts.length, 1);
-});
+    server.coins = 110;
+    server.remainingMilliseconds = { ...server.remainingMilliseconds, [actionId]: COOLDOWN_MILLISECONDS };
+    await sendResult(createGoalResult("scored", actionId));
+    assert.equal(scene.sequence.phase, "failed");
+    assert.deepEqual(scene.eventTypes, ["sceneReady", "kickChosen", "resultFailed"]);
+    assert.equal(getBarMessage(), KICK_GOAL_TEXTS[actionId]);
+    const { coins, cooldownDeadlines } = useGameplayStore.getState();
+    assert.deepEqual([coins, cooldownDeadlines?.[actionId]], [110, Date.now() + COOLDOWN_MILLISECONDS]);
+    assert.equal(attempts.length, 1);
+  });
+}
 
 test("attempt: a result just after the eight seconds is never lost between two clocks", async () => {
   const { scene, sendResult } = await openSceneWithServer();
@@ -246,25 +258,29 @@ test("attempt: a lost connection and an action that is not available fail at onc
   assert.equal(sceneWithoutClient.sequence.phase, "failed");
 });
 
-test("other tabs: the goal of another action is not shown as this kick", async () => {
-  const { scene, sendResult } = await openSceneWithServer();
-  void scene.attempt.chooseKick("left");
-  await sendResult(createGoalResult("scored", "free_kick"));
-  await sendResult(createGoalResult("scored", "auto"));
-  assert.equal(scene.sequence.phase, "choosing");
-  await sendResult(createGoalResult("missed", "penalty"));
-  assert.equal(scene.sequence.phase, "kick");
-  assert.notEqual(scene.sequence.outcome, "goal");
-});
+for (const actionId of KICK_ACTION_IDS) {
+  test(`other tabs, ${actionId}: the goal of another action is not shown as this kick`, async () => {
+    const { scene, sendResult } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("left");
+    await sendResult(createGoalResult("scored", actionId === "penalty" ? "free_kick" : "penalty"));
+    await sendResult(createGoalResult("scored", "auto"));
+    assert.equal(scene.sequence.phase, "choosing");
+    await sendResult(createGoalResult("missed", actionId));
+    assert.equal(scene.sequence.phase, "kick");
+    assert.notEqual(scene.sequence.outcome, "goal");
+  });
+}
 
-test("other tabs: an answer without an action plays no kick, and the real result still gets to the bar", async () => {
-  const { scene, sendResult } = await openSceneWithServer();
-  void scene.attempt.chooseKick("left");
-  await sendResult({ status: "cooldown", ttlRemainingSeconds: 300 });
-  await sendResult(createGoalResult("scored", "penalty"));
-  assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
-  assert.equal(getBarMessage(), "GOL de pênalti!");
-});
+for (const actionId of KICK_ACTION_IDS) {
+  test(`other tabs, ${actionId}: an answer without an action plays no kick, and the real result still gets to the bar`, async () => {
+    const { scene, sendResult } = await openSceneWithServer(actionId);
+    void scene.attempt.chooseKick("left");
+    await sendResult({ status: "cooldown", ttlRemainingSeconds: 300 });
+    await sendResult(createGoalResult("scored", actionId));
+    assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["failed", null]);
+    assert.equal(getBarMessage(), KICK_GOAL_TEXTS[actionId]);
+  });
+}
 
 test("other tabs: the same kick at the same moment shows the one result that the server accepted, once", async () => {
   const { scene, sendResult } = await openSceneWithServer();

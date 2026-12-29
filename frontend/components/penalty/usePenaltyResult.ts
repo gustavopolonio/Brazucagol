@@ -2,7 +2,6 @@ import { getGameplayClient } from "@/lib/gameplay";
 import { SERVER_URL } from "@/lib/server-url";
 
 import { getForcedPenaltyOutcome } from "./penaltyDevelopmentOptions";
-import type { KickActionId } from "./penaltyKickTypes";
 import { createServerPenaltyResultSource, type PenaltyResultSource } from "./penaltyResult";
 import type { PenaltyOutcome } from "./penaltySequence";
 
@@ -28,13 +27,9 @@ const mockResultSource: PenaltyResultSource = {
   }),
 };
 
-const serverResultSource = createServerPenaltyResultSource(getGameplayClient);
+const resultSource = SERVER_URL ? createServerPenaltyResultSource(getGameplayClient) : mockResultSource;
 
-/**
- * The server decides the result of the penalty, or a mock when the app runs without one. The direction is not sent: it is
- * only visual.
- * MOCK: the free kick always draws its own result, even with a server, until #127.
- */
-export function usePenaltyResult(actionId: KickActionId): PenaltyResultSource {
-  return SERVER_URL && actionId === "penalty" ? serverResultSource : mockResultSource;
+/** The server decides the result, or a mock when the app runs without one. The direction is not sent: it is only visual. */
+export function usePenaltyResult(): PenaltyResultSource {
+  return resultSource;
 }
