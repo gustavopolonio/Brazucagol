@@ -5,9 +5,11 @@ import type { LeaderboardSnapshot } from "../lib/socket-events.ts";
 /**
  * - `isCurrent: false`: not received since the socket connected. `value` is the last known one, if any.
  * - `isCurrent: true` with `value: null`: the server is not sending it, for example without a round in progress.
+ * - `isLate`: not current, and the server had enough time to send it since the socket connected.
  */
 export type RealtimeValue<Value> = {
   isCurrent: boolean;
+  isLate?: boolean;
   value: Value | null;
 };
 

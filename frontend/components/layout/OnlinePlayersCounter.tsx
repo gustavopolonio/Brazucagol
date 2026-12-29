@@ -17,11 +17,12 @@ export function OnlinePlayersCounter() {
 
 function RealtimeOnlinePlayersCounter() {
   const onlinePlayersCount = useRealtimeStore((state) => state.onlinePlayersCount);
-  const connection = useSocketConnectionStore();
+  const lastError = useSocketConnectionStore((state) => state.lastError);
+  const status = useSocketConnectionStore((state) => state.status);
 
   return (
     <CounterDisplay
-      notice={getRealtimeNotice(onlinePlayersCount, connection)}
+      notice={getRealtimeNotice(onlinePlayersCount, { lastError, status })}
       onlineCount={onlinePlayersCount.value?.toString() ?? unknownOnlineCount}
     />
   );
