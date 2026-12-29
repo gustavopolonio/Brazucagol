@@ -2,7 +2,7 @@ import { PlayerAvatar } from "@/components/layout/PlayerAvatar";
 import { PlayerJerseyNameplate } from "@/components/layout/PlayerJerseyNameplate";
 import { ScoreboardTimer } from "@/components/layout/ScoreboardTimer";
 import type { TopBarData } from "@/components/layout/layoutTypes";
-import { Button } from "@/components/ui/Button";
+import { LogoutButton } from "@/components/session/LogoutButton";
 import { Input } from "@/components/ui/Input";
 import { Search } from "lucide-react";
 
@@ -47,14 +47,7 @@ export function TopBar() {
             primaryColor={topBarData.clubPrimaryColor}
           />
         </div>
-        <Button
-          className="text-[13px] font-black tracking-[0.06em]"
-          radius="sm"
-          size="compact"
-          variant="destructive"
-        >
-          {topBarData.logoutLabel}
-        </Button>
+        <LogoutButton label={topBarData.logoutLabel} />
       </div>
     </section>
   );

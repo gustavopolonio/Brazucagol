@@ -116,10 +116,40 @@ export async function getSeasonMatchesStatsBySeasonId({
   return rows[0] ?? null;
 }
 
+interface LockSeasonProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+// "for update" also conflicts with the foreign key lock taken when inserting a pause, so a concurrent
+// pause creation runs entirely before or after this transaction.
+export async function lockSeason({ db, seasonId }: LockSeasonProps): Promise<void> {
+  await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId)).for("update");
+}
+
+interface LockSeasonPendingMatchesProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+export async function lockSeasonPendingMatches({
+  db,
+  seasonId,
+}: LockSeasonPendingMatchesProps): Promise<void> {
+  // Waits for a round start in progress and prevents new ones until the transaction ends.
+  await db
+    .select({ id: matches.id })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .where(and(eq(competitions.seasonId, seasonId), eq(matches.status, "pending")))
+    .orderBy(asc(matches.id))
+    .for("update", { of: matches });
+}
+
 interface GetSeasonNonPendingMatchesByDateRangesProps {
   db: Transaction;
   seasonId: string;
-  ranges: Array<{ start: Date; end: Date }>;
+  ranges: Array<{ start: Date; end?: Date }>; // No end -> open-ended range
 }
 
 export async function getSeasonNonPendingMatchesByDateRanges({
@@ -130,7 +160,7 @@ export async function getSeasonNonPendingMatchesByDateRanges({
   if (ranges.length === 0) return [];
 
   const rangeConditions = ranges.map((range) =>
-    and(gte(matches.date, range.start), lt(matches.date, range.end))
+    and(gte(matches.date, range.start), range.end ? lt(matches.date, range.end) : undefined)
   );
 
   return db

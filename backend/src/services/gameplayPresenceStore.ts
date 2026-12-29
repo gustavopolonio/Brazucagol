@@ -1,7 +1,7 @@
 import { env } from "@/env";
 import { redisClient } from "@/lib/redis";
 import { getPlayerById } from "@/repositories/playerRepository";
-import { buildCooldownKey, initializeCooldownIfMissing } from "@/services/cooldown";
+import { buildCooldownKey } from "@/services/cooldown";
 import { GoalActionType } from "@/types/goal.types";
 import { db } from "@/lib/drizzle";
 import { isFiniteNumber } from "@/utils";
@@ -59,25 +59,53 @@ export async function startGameplayPresence(playerId: string): Promise<void> {
   const currentTimestamp = Date.now();
   const nextAutoGoalTimestamp = getNextAutoGoalTimestamp(currentTimestamp, cooldownTtlInSeconds);
 
-  await redisClient
+  // One transaction, so the player is never online without the schedule and the manual cooldowns
+  const presenceTransaction = redisClient
     .multi()
     .zadd(GAMEPLAY_ONLINE_PLAYERS_KEY, currentTimestamp, playerId)
-    .zadd(AUTO_GOAL_SCHEDULE_KEY, "NX", nextAutoGoalTimestamp, playerId)
-    .exec();
+    .zadd(AUTO_GOAL_SCHEDULE_KEY, "NX", nextAutoGoalTimestamp, playerId);
 
-  await Promise.all(
-    MANUAL_COOLDOWN_ACTIONS.map((actionType) =>
-      initializeCooldownIfMissing({
-        playerId,
-        actionType,
-        ttlInSeconds: cooldownTtlInSeconds,
-      })
-    )
-  );
+  for (const actionType of MANUAL_COOLDOWN_ACTIONS) {
+    presenceTransaction.set(
+      buildCooldownKey({ playerId, actionType }),
+      "init",
+      "EX",
+      cooldownTtlInSeconds,
+      "NX"
+    );
+  }
+
+  await presenceTransaction.exec();
 }
 
 export async function refreshGameplayPresence(playerId: string): Promise<void> {
-  await redisClient.zadd(GAMEPLAY_ONLINE_PLAYERS_KEY, Date.now(), playerId);
+  // XX: only refresh present players. Adding the player here, before the restore below succeeds, would
+  // leave them online without cooldowns, and the next heartbeat would no longer see them as missing.
+  const refreshedPlayersCount = await redisClient.zadd(
+    GAMEPLAY_ONLINE_PLAYERS_KEY,
+    "XX",
+    "CH",
+    Date.now(),
+    playerId
+  );
+
+  if (refreshedPlayersCount > 0) {
+    return;
+  }
+
+  // Zero also means "score unchanged" (two heartbeats in the same millisecond)
+  const lastSeen = await redisClient.zscore(GAMEPLAY_ONLINE_PLAYERS_KEY, playerId);
+
+  if (lastSeen !== null) {
+    return;
+  }
+
+  try {
+    await startGameplayPresence(playerId);
+  } catch (error) {
+    // The player stays out of the online set, so the next heartbeat tries again
+    console.error(`Failed to restore gameplay presence for player ${playerId}`, error);
+  }
 }
 
 export async function clearGameplayPresence(playerId: string): Promise<void> {

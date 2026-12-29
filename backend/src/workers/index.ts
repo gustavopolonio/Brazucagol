@@ -6,5 +6,6 @@ import "@/workers/onlinePlayersCountWorker";
 import "@/workers/presidentActivity";
 import "@/workers/seasonLeaderboardRewardsWorker";
 import "@/workers/transferProposalExpiration";
+import "@/workers/newsPublicationWorker";
 
 console.log("✅ All workers started");
