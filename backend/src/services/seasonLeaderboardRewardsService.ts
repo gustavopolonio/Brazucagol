@@ -2,9 +2,11 @@ import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
+import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildSeasonLeaderboardKey } from "@/redis/keys/leaderboard";
-import { createAndDeliverNotification } from "@/services/notification";
+import { evaluateRankAchievements } from "@/services/achievements";
+import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonLeaderboardReward = {
   vipDurationSeconds: number;
@@ -71,7 +73,7 @@ const SEASON_LEADERBOARD_REWARDS: Record<number, SeasonLeaderboardReward> = {
   },
 };
 
-const SEASON_LEADERBOARD_REWARD_REASON = "season_leaderboard_reward";
+export const SEASON_LEADERBOARD_REWARD_REASON = "season_leaderboard_reward";
 const MAX_REWARDED_SEASON_PLACEMENT = 10;
 
 function buildLeaderboardEntriesFromZset(
@@ -140,6 +142,8 @@ function resolveSeasonLeaderboardWinners(
 export interface ProcessSeasonLeaderboardRewardsResult {
   seasonId: string;
   rewardedPlayersCount: number;
+  // False when there was nobody to reward, so no reward_payouts row exists.
+  isPaid: boolean;
 }
 
 export async function processSeasonLeaderboardRewards(
@@ -154,10 +158,22 @@ export async function processSeasonLeaderboardRewards(
     return {
       seasonId,
       rewardedPlayersCount: 0,
+      isPaid: false,
     };
   }
 
   const rewardedPlayers = await db.transaction(async (transaction) => {
+    const isPayoutCreated = await tryCreateRewardPayout({
+      db: transaction,
+      type: "season_leaderboard",
+      periodKey: seasonId,
+    });
+
+    if (!isPayoutCreated) {
+      console.log(`[leaderboard_reward] already paid seasonId=${seasonId}`);
+      return [];
+    }
+
     const rewardVipItemByPlacement = new Map<number, string>();
 
     for (const [placementKey, reward] of Object.entries(SEASON_LEADERBOARD_REWARDS)) {
@@ -175,6 +191,8 @@ export async function processSeasonLeaderboardRewards(
       rewardVipItemByPlacement.set(placement, vipItem.id);
     }
 
+    const paidWinners: SeasonLeaderboardWinner[] = [];
+
     for (const winner of winners) {
       const reward = SEASON_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement);
@@ -189,8 +207,12 @@ export async function processSeasonLeaderboardRewards(
         amount: reward.coinReward,
       });
 
+      // The player was deleted. The others keep their placement and are still paid.
       if (!updatedPlayerCoins) {
-        throw new Error("Unable to grant season leaderboard coin reward.");
+        console.warn(
+          `[leaderboard_reward] skipped deleted player seasonId=${seasonId} playerId=${winner.playerId} placement=${winner.placement}`
+        );
+        continue;
       }
 
       await upsertPlayerItemQuantityIncrease({
@@ -199,9 +221,11 @@ export async function processSeasonLeaderboardRewards(
         itemId: vipItemId,
         quantityToIncrease: reward.vipQuantity,
       });
+
+      paidWinners.push(winner);
     }
 
-    return winners.map((winner) => {
+    return paidWinners.map((winner) => {
       const reward = SEASON_LEADERBOARD_REWARDS[winner.placement];
       const vipItemId = rewardVipItemByPlacement.get(winner.placement)!;
 
@@ -215,9 +239,9 @@ export async function processSeasonLeaderboardRewards(
     });
   });
 
-  await Promise.all(
+  await createAndDeliverNotificationsBestEffort(
     rewardedPlayers.flatMap((rewardedPlayer) => [
-      createAndDeliverNotification({
+      {
         playerId: rewardedPlayer.playerId,
         type: "vip_received",
         payload: {
@@ -228,8 +252,8 @@ export async function processSeasonLeaderboardRewards(
           placement: rewardedPlayer.placement,
           goals: rewardedPlayer.goals,
         },
-      }),
-      createAndDeliverNotification({
+      },
+      {
         playerId: rewardedPlayer.playerId,
         type: "system",
         payload: {
@@ -242,9 +266,11 @@ export async function processSeasonLeaderboardRewards(
           vipDurationSeconds: rewardedPlayer.vipDurationSeconds,
           vipQuantity: rewardedPlayer.vipQuantity,
         },
-      }),
+      },
     ])
   );
+
+  await evaluateRankAchievements({ ruleType: "season_rank", rankedPlayers: rewardedPlayers });
 
   console.log(
     `[leaderboard_reward] processed seasonId=${seasonId} rewardedPlayersCount=${rewardedPlayers.length}`
@@ -253,5 +279,6 @@ export async function processSeasonLeaderboardRewards(
   return {
     seasonId,
     rewardedPlayersCount: rewardedPlayers.length,
+    isPaid: true,
   };
 }

@@ -7,7 +7,7 @@ import {
 } from "@/repositories/clubTransferProposalsRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getPlayerById } from "@/repositories/playerRepository";
-import { createNotification } from "@/services/notification";
+import { createAndDeliverNotification } from "@/services/notification";
 
 async function expireTransferProposal(proposalId: string): Promise<void> {
   const transactionResult = await db.transaction(async (transaction) => {
@@ -75,7 +75,7 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
     return;
   }
 
-  await createNotification({
+  await createAndDeliverNotification({
     playerId: transactionResult.actorPlayerId,
     type: "transfer_pass_received",
     payload: {
@@ -86,7 +86,7 @@ async function expireTransferProposal(proposalId: string): Promise<void> {
     },
   });
 
-  await createNotification({
+  await createAndDeliverNotification({
     playerId: transactionResult.actorPlayerId,
     type: "transfer_proposal_denied",
     payload: {

@@ -1,38 +1,38 @@
-import { clubs } from "@/db/schema";
+import { parseArgs } from "node:util";
+import { z } from "zod";
 import { db } from "@/lib/drizzle";
-import { createCompetition } from "@/services/competition";
-import { buildFixedCupBracket, persistCupMatches } from "@/services/cup";
-import { isNull } from "drizzle-orm";
+import { listActiveClubs } from "@/repositories/clubRepository";
+import { bootstrapCup, COPA_DO_BRASIL_NAME } from "@/services/cup";
+import { getScriptArguments } from "@/utils/scriptArguments";
 
-const SEASON_ID = "c7923b56-212d-45fc-be30-68a85349bfc0";
-
-async function bootstrapCup(seasonId: string) {
-  await db.transaction(async (tx) => {
-    const cup = await createCompetition({
-      db: tx,
-      seasonId,
-      competitionName: "National Cup - test",
-      competitionType: "cup",
-    });
-
-    // Get all non deleted clubs
-    const clubsList = await tx.select({ id: clubs.id }).from(clubs).where(isNull(clubs.deletedAt));
-
-    const clubIds = clubsList.map((club) => club.id);
-
-    const bracket = buildFixedCupBracket({
-      clubIds,
-    });
-
-    await persistCupMatches({
-      db: tx,
-      competitionId: cup.id,
-      bracket,
-    });
+// Usage: pnpm bootstrap-cup -- --season-id <seasonId> [--cup-name "Copa Brazuca"]
+async function runBootstrapCup() {
+  const { values } = parseArgs({
+    args: getScriptArguments(),
+    options: {
+      "season-id": { type: "string" },
+      "cup-name": { type: "string", default: COPA_DO_BRASIL_NAME },
+    },
   });
+  const seasonId = values["season-id"];
+
+  if (!z.uuid().safeParse(seasonId).success) {
+    throw new Error('Usage: pnpm bootstrap-cup -- --season-id <seasonId> [--cup-name "<name>"]');
+  }
+
+  const clubsList = await listActiveClubs();
+
+  await db.transaction((transaction) =>
+    bootstrapCup({
+      db: transaction,
+      seasonId,
+      cupName: values["cup-name"],
+      clubIds: clubsList.map((club) => club.id),
+    })
+  );
 }
 
-bootstrapCup(SEASON_ID)
+runBootstrapCup()
   .then(() => {
     console.log("Cup Bootstrapped.");
     process.exit(0);

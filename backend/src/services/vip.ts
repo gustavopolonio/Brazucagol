@@ -6,9 +6,12 @@ import {
 } from "@/repositories/playerItemsRepository";
 import { getPlayerVipForUpdate, updatePlayerVipExpiresAt } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
+import { capCooldownsForActiveVip } from "@/services/gameplayPresenceStore";
+import { isVipActive } from "@/utils/gameplay";
 import { assertPositiveInteger } from "@/utils/validation";
 
-const VIP_USAGE_REASON = "vip_consumed";
+export const VIP_USAGE_REASON = "vip_consumed";
 const SECONDS_TO_MILLISECONDS = 1000;
 
 export interface ConsumeVipItemParams {
@@ -33,7 +36,7 @@ async function consumeVipItemQuantity({
   itemId,
   quantity,
 }: ConsumeVipItemQuantityParams): Promise<ConsumeVipItemResult> {
-  return db.transaction(async (transaction) => {
+  const consumeVipItemResult = await db.transaction(async (transaction) => {
     const player = await getPlayerVipForUpdate({
       db: transaction,
       playerId,
@@ -91,10 +94,9 @@ async function consumeVipItemQuantity({
     assertPositiveInteger(totalDurationSeconds, "totalDurationSeconds");
 
     const currentDate = new Date();
-    // TODO: hasActivevip is already used
-    const hasActiveVip = player.vipExpiresAt !== null && player.vipExpiresAt >= currentDate;
-
-    const vipDurationStartAt = hasActiveVip ? player.vipExpiresAt : currentDate;
+    const vipDurationStartAt = isVipActive(player.vipExpiresAt, currentDate)
+      ? player.vipExpiresAt
+      : currentDate;
     const newVipExpiresAt = new Date(
       vipDurationStartAt.getTime() + totalDurationSeconds * SECONDS_TO_MILLISECONDS
     );
@@ -129,6 +131,14 @@ async function consumeVipItemQuantity({
       newVipExpiresAt,
     };
   });
+
+  // After the commit, so a Redis failure cannot undo the activation. Not awaited (it never throws),
+  // so the activation does not hang on the Redis client retries while Redis is down.
+  void capCooldownsForActiveVip(playerId);
+
+  await unlockAchievement(playerId, "first_vip_activated");
+
+  return consumeVipItemResult;
 }
 
 export interface ConsumeVipItemResult {

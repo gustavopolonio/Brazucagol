@@ -14,6 +14,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import { isNull, sql } from "drizzle-orm";
+import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
 export const matchTypeEnum = pgEnum("match_type", ["league", "cup", "friendly"]);
 export const matchStatusEnum = pgEnum("match_status", ["pending", "in_progress", "finished"]);
@@ -27,6 +28,16 @@ export const clubRoleEnum = pgEnum("club_role", [
 export const competitionTypeEnum = pgEnum("competition_type", ["league", "cup"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const seasonRecordTypeEnum = pgEnum("season_record_type", ["hour_goals", "round_goals"]);
+export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
+  "hour",
+  "round",
+  "season_leaderboard",
+  "season_record",
+  "league_prize",
+  "cup_prize",
+  "league_match_bonus",
+]);
+export const divisionMovementTypeEnum = pgEnum("division_movement_type", ["promoted", "relegated"]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
 export const itemPricingTypeEnum = pgEnum("item_pricing_type", [
   "coins_only",
@@ -55,6 +66,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "transfer_proposal_accepted",
   "transfer_proposal_denied",
   "system",
+  "achievement_unlocked",
 ]);
 
 export const users = pgTable(
@@ -157,12 +169,30 @@ export const players = pgTable(
     level: integer("level").default(1).notNull(),
     coins: integer("coins").default(0).notNull(),
     vipExpiresAt: timestamp("vip_expires_at", { withTimezone: true }),
+    avatar: jsonb("avatar").$type<PlayerAvatarConfig>(),
+    chatMutedUntil: timestamp("chat_muted_until", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("players_user_id_unique").on(table.userId),
     uniqueIndex("players_name_unique").on(table.name).where(isNull(table.deletedAt)),
+  ]
+);
+
+export const playerSavedAvatars = pgTable(
+  "player_saved_avatars",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 40 }).notNull(),
+    config: jsonb("config").$type<PlayerAvatarConfig>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_saved_avatars_player_id_name_unique").on(table.playerId, table.name),
   ]
 );
 
@@ -178,13 +208,28 @@ export const levels = pgTable("levels", {
     .notNull(),
 });
 
-export const seasons = pgTable("seasons", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  name: varchar("name", { length: 50 }).notNull(),
-  startsAt: timestamp("starts_at", { withTimezone: true }),
-  endsAt: timestamp("ends_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const seasons = pgTable(
+  "seasons",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: varchar("name", { length: 50 }).notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    // Set only on seasons created by the season rollover. Unique, so a season is rolled over once.
+    previousSeasonId: uuid("previous_season_id"),
+    // Extra whole days without rounds before the next season, on top of its earliest possible start.
+    nextSeasonDelayDays: integer("next_season_delay_days").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.previousSeasonId],
+      foreignColumns: [table.id],
+    }).onDelete("set null"),
+    uniqueIndex("seasons_previous_season_unique").on(table.previousSeasonId),
+    check("seasons_next_season_delay_days_check", sql`${table.nextSeasonDelayDays} >= 0`),
+  ]
+);
 
 export const seasonPauses = pgTable(
   "season_pauses",
@@ -235,6 +280,25 @@ export const seasonRecordHolders = pgTable(
       table.playerId
     ),
   ]
+);
+
+// One row per paid reward batch, inserted in the same transaction as the coins/VIP grants.
+export const rewardPayouts = pgTable(
+  "reward_payouts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    type: rewardPayoutTypeEnum("type").notNull(),
+    // hour -> hour key
+    // round -> competition id + league round (or cup round id)
+    // season_leaderboard -> season id
+    // season_record -> season id + record type
+    // league_prize -> competition id + division number + placement
+    // cup_prize -> competition id + placement
+    // league_match_bonus -> match id + club id
+    periodKey: varchar("period_key", { length: 255 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("reward_payouts_type_period_unique").on(table.type, table.periodKey)]
 );
 
 export const competitions = pgTable("competitions", {
@@ -322,6 +386,7 @@ export const clubs = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: varchar("name", { length: 100 }).notNull(),
     stadium: varchar("stadium", { length: 100 }),
+    city: varchar("city", { length: 100 }),
     region: varchar("region", { length: 100 }),
     logoUrl: varchar("logo_url", { length: 255 }),
     coins: integer("coins").default(0).notNull(),
@@ -614,6 +679,10 @@ export const matches = pgTable(
 
     homeFromMatchId: uuid("home_from_match_id"), // Cup only (bracket)
     awayFromMatchId: uuid("away_from_match_id"), // Cup only (bracket)
+    bracketPosition: integer("bracket_position"), // Cup only (0-based match order inside the cup round)
+
+    // Cup only. The match between the two semifinal losers, stored in the cup round of the final
+    isThirdPlace: boolean("is_third_place").default(false).notNull(),
 
     winnerClubId: uuid("winner_club_id").references(() => clubs.id),
 
@@ -634,6 +703,9 @@ export const matches = pgTable(
       columns: [table.awayFromMatchId],
       foreignColumns: [table.id],
     }),
+    uniqueIndex("matches_competition_third_place_unique")
+      .on(table.competitionId)
+      .where(sql`${table.isThirdPlace}`),
   ]
 );
 
@@ -657,6 +729,29 @@ export const competitionClubs = pgTable(
   ]
 );
 
+// Clubs that changed division when a season was rolled over. Clubs that stayed have no row.
+export const clubDivisionMovements = pgTable(
+  "club_division_movements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    // The season that ended, whose final standings caused the movement
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    type: divisionMovementTypeEnum("type").notNull(),
+    fromDivisionNumber: integer("from_division_number").notNull(),
+    toDivisionNumber: integer("to_division_number").notNull(),
+    finalPosition: integer("final_position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("club_division_movements_season_club_unique").on(table.seasonId, table.clubId),
+  ]
+);
+
 export const clubMembers = pgTable(
   "club_members",
   {
@@ -669,6 +764,7 @@ export const clubMembers = pgTable(
       .references(() => clubs.id, { onDelete: "cascade" }),
     role: clubRoleEnum("role").default("player").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+    presidentAppointedAt: timestamp("president_appointed_at", { withTimezone: true }), // Last time this member became president
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
   (table) => [
@@ -676,17 +772,101 @@ export const clubMembers = pgTable(
   ]
 );
 
-export const clubChatMessages = pgTable("club_chat_messages", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  clubId: uuid("club_id")
-    .notNull()
-    .references(() => clubs.id, { onDelete: "cascade" }),
-  playerId: uuid("player_id")
-    .notNull()
-    .references(() => players.id, { onDelete: "cascade" }),
-  message: text("message").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+// Players picked by a club for a cup with squads (see services/cup/squad.ts). A club without rows has
+// an empty squad. Rows are removed when the player leaves the club.
+export const cupSquadPlayers = pgTable(
+  "cup_squad_players",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    competitionId: uuid("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    // Also serves the lookup made on every goal of a cup match
+    uniqueIndex("cup_squad_players_competition_club_player_unique").on(
+      table.competitionId,
+      table.clubId,
+      table.playerId
+    ),
+    index("cup_squad_players_player_id_idx").on(table.playerId),
+  ]
+);
+
+export const clubChatMessages = pgTable(
+  "club_chat_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The admin's user: admins have no player.
+    deletedBy: uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    index("club_chat_messages_club_created_at_idx").on(table.clubId, table.createdAt, table.id),
+  ]
+);
+
+export const globalChatMessages = pgTable(
+  "global_chat_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    senderPlayerId: uuid("sender_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    body: varchar("body", { length: 500 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The admin's user: admins have no player.
+    deletedBy: uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [index("global_chat_messages_created_at_idx").on(table.createdAt, table.id)]
+);
+
+export const playerPrivateMessages = pgTable(
+  "player_private_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    senderPlayerId: uuid("sender_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    recipientPlayerId: uuid("recipient_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    body: varchar("body", { length: 500 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "player_private_messages_not_self_check",
+      sql`${table.senderPlayerId} <> ${table.recipientPlayerId}`
+    ),
+    index("player_private_messages_conversation_idx").on(
+      table.senderPlayerId,
+      table.recipientPlayerId,
+      table.createdAt
+    ),
+    index("player_private_messages_recipient_read_at_idx").on(
+      table.recipientPlayerId,
+      table.readAt
+    ),
+  ]
+);
 
 export const playerNotifications = pgTable(
   "player_notifications",
@@ -704,6 +884,34 @@ export const playerNotifications = pgTable(
     index("player_notifications_player_id_idx").on(table.playerId),
     index("player_notifications_player_read_at_idx").on(table.playerId, table.readAt),
   ]
+);
+
+// `publishedAt` is null for a draft and in the future for a scheduled post.
+// `publishedAt` and `createdAt` have millisecond precision, so the JavaScript dates used as pagination
+// cursors are exact.
+export const newsPosts = pgTable(
+  "news_posts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 150 }).notNull(),
+    summary: varchar("summary", { length: 300 }),
+    body: text("body").notNull(),
+    coverImageUrl: varchar("cover_image_url", { length: 500 }),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    publishedAt: timestamp("published_at", { withTimezone: true, precision: 3 }),
+    // When the "news published" event was sent. Null while it still has to be sent.
+    publishedEventSentAt: timestamp("published_event_sent_at", {
+      withTimezone: true,
+      precision: 3,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("news_posts_published_at_id_idx").on(table.publishedAt, table.id)]
 );
 
 export const playerRoundStats = pgTable(
@@ -755,10 +963,40 @@ export const playerTotalStats = pgTable("player_total_stats", {
     .notNull(),
 });
 
+export const achievements = pgTable("achievements", {
+  code: varchar("code", { length: 50 }).primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description").notNull(),
+  iconKey: varchar("icon_key", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const playerAchievements = pgTable(
+  "player_achievements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    achievementCode: varchar("achievement_code", { length: 50 })
+      .notNull()
+      .references(() => achievements.code, { onDelete: "cascade" }),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_achievements_player_achievement_unique").on(
+      table.playerId,
+      table.achievementCode
+    ),
+  ]
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Player = typeof players.$inferSelect;
 export type NewPlayer = typeof players.$inferInsert;
+export type PlayerSavedAvatar = typeof playerSavedAvatars.$inferSelect;
+export type NewPlayerSavedAvatar = typeof playerSavedAvatars.$inferInsert;
 export type AuthUser = typeof users.$inferSelect;
 export type NewAuthUser = typeof users.$inferInsert;
 export type AuthSession = typeof sessions.$inferSelect;
@@ -776,6 +1014,7 @@ export type NewSeasonPause = typeof seasonPauses.$inferInsert;
 export type SeasonRecord = typeof seasonRecords.$inferSelect;
 export type NewSeasonRecord = typeof seasonRecords.$inferInsert;
 export type SeasonRecordType = (typeof seasonRecordTypeEnum.enumValues)[number];
+export type RewardPayoutType = (typeof rewardPayoutTypeEnum.enumValues)[number];
 export type ItemType = (typeof itemTypeEnum.enumValues)[number];
 export type ItemPricingType = (typeof itemPricingTypeEnum.enumValues)[number];
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
@@ -818,16 +1057,30 @@ export type ClubTransferProposal = typeof clubTransferProposals.$inferSelect;
 export type NewClubTransferProposal = typeof clubTransferProposals.$inferInsert;
 export type CompetitionClub = typeof competitionClubs.$inferSelect;
 export type NewCompetitionClub = typeof competitionClubs.$inferInsert;
+export type ClubDivisionMovement = typeof clubDivisionMovements.$inferSelect;
+export type NewClubDivisionMovement = typeof clubDivisionMovements.$inferInsert;
 export type ClubMember = typeof clubMembers.$inferSelect;
 export type NewClubMember = typeof clubMembers.$inferInsert;
+export type CupSquadPlayer = typeof cupSquadPlayers.$inferSelect;
+export type NewCupSquadPlayer = typeof cupSquadPlayers.$inferInsert;
 export type ClubChatMessage = typeof clubChatMessages.$inferSelect;
 export type NewClubChatMessage = typeof clubChatMessages.$inferInsert;
+export type GlobalChatMessage = typeof globalChatMessages.$inferSelect;
+export type NewGlobalChatMessage = typeof globalChatMessages.$inferInsert;
+export type PlayerPrivateMessage = typeof playerPrivateMessages.$inferSelect;
+export type NewPlayerPrivateMessage = typeof playerPrivateMessages.$inferInsert;
 export type PlayerNotification = typeof playerNotifications.$inferSelect;
 export type NewPlayerNotification = typeof playerNotifications.$inferInsert;
+export type NewsPost = typeof newsPosts.$inferSelect;
+export type NewNewsPost = typeof newsPosts.$inferInsert;
 export type PlayerRoundStat = typeof playerRoundStats.$inferSelect;
 export type NewPlayerRoundStat = typeof playerRoundStats.$inferInsert;
 export type PlayerTotalStat = typeof playerTotalStats.$inferSelect;
 export type NewPlayerTotalStat = typeof playerTotalStats.$inferInsert;
+export type Achievement = typeof achievements.$inferSelect;
+export type NewAchievement = typeof achievements.$inferInsert;
+export type PlayerAchievement = typeof playerAchievements.$inferSelect;
+export type NewPlayerAchievement = typeof playerAchievements.$inferInsert;
 
 export const schema = {
   users,
@@ -835,6 +1088,7 @@ export const schema = {
   sessions,
   verifications,
   players,
+  playerSavedAvatars,
   clubs,
   clubMembers,
   levels,
@@ -855,8 +1109,15 @@ export const schema = {
   clubTransferProposals,
   matches,
   competitionClubs,
+  clubDivisionMovements,
+  cupSquadPlayers,
   clubChatMessages,
+  globalChatMessages,
+  playerPrivateMessages,
   playerNotifications,
+  newsPosts,
   playerRoundStats,
   playerTotalStats,
+  achievements,
+  playerAchievements,
 };
