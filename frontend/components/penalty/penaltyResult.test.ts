@@ -266,6 +266,17 @@ test("other tabs: an answer without an action plays no kick, and the real result
   assert.equal(getBarMessage(), "GOL de pênalti!");
 });
 
+test("other tabs: the same kick at the same moment shows the one result that the server accepted, once", async () => {
+  const { scene, sendResult } = await openSceneWithServer();
+  void scene.attempt.chooseKick("left");
+  await sendResult(createGoalResult("scored", "penalty"));
+  // The attempt of this tab lost the race.
+  await sendResult({ status: "cooldown", ttlRemainingSeconds: 600 });
+  assert.deepEqual([scene.sequence.phase, scene.sequence.outcome], ["kick", "goal"]);
+  assert.deepEqual(scene.eventTypes, ["sceneReady", "kickChosen", "resultReceived"]);
+  assert.equal(getBarMessage(), null);
+});
+
 test("mock: a result without its own time limit is stopped by the deadline of the scene", async () => {
   const scene = openScene({ hasOwnTimeLimit: false, requestResult: () => new Promise(() => {}) });
   void scene.attempt.chooseKick("left");

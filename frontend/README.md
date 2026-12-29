@@ -33,8 +33,11 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
-  attempt and returns its outcome; the action bar shows it for free kicks and trails, and the penalty scene
-  must show its own (#108).
+  attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
+  penalty scene sends its only attempt when the player chooses a direction, and the run-up starts with the answer:
+  an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
+  that arrives later is shown by the action bar. With mock data the scene draws its own result.
 
 The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
 sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
@@ -49,6 +52,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 
 ### Known gaps
 
+- The server sends the results to every tab of the player and does not say which one asked. Only goals and misses
+  say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
+  result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
+  instead of the kick, and the action bar shows the real result.
 - The total goals and the level are unknown ("–") until the first result or auto goal, because no endpoint of
   these PRs gives them, and the season, round and hour goals of the header are still mock data (#120).
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
