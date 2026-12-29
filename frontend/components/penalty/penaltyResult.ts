@@ -41,7 +41,7 @@ export function getPenaltyResult(actionType: ManualGoalActionType, attemptOutcom
  * The result comes from the server, through the only gameplay client of the app: it also updates the action bar, limits
  * the time and shows in the bar a result that arrives after it.
  *
- * The server sends every result to all the tabs of the player, without saying which one asked:
+ * The server sends the results to all the tabs of the player (except "error"), without saying which one asked:
  * - A goal or a miss says its action, so the one of another action is never shown here.
  * - The same action in two tabs at the same moment: the server accepts only one, and both scenes show that result. It is a
  *   real result of this player, and nothing is counted twice.
