@@ -7,9 +7,14 @@ import { ProgressBar } from "@/components/layout/ProgressBar";
 import { OldScoreboardLogo } from "@/components/layout/OldScoreboardLogo";
 import { ProfileStat } from "@/components/layout/ProfileStat";
 import type { HeaderPanelData } from "@/components/layout/layoutTypes";
+import { toHeaderSummary, type HeaderSummary } from "@/components/layout/player-summary-view";
+import { RemoteImage } from "@/components/ui/RemoteImage";
+import { getImageUrl } from "@/lib/image-url";
+import type { PlayerProfile } from "@/lib/player-profile-api";
 import { SERVER_URL } from "@/lib/server-url";
 import { useGameplayStore } from "@/stores/gameplayStore";
-import { Flame } from "lucide-react";
+import { usePlayerProfileStore } from "@/stores/playerProfileStore";
+import { Flame, Shield, Star } from "lucide-react";
 
 const fixedProfileStatLabels = [
   "Gols",
@@ -38,24 +43,21 @@ const headerPanelData: HeaderPanelData = {
   ],
 };
 
-const numberFormatter = new Intl.NumberFormat("pt-BR");
-
-function formatServerNumber(value: number | null) {
-  return value === null ? "–" : numberFormatter.format(value);
-}
+const MOCK_HEADER_SUMMARY: HeaderSummary = {
+  goalsText: `${headerPanelData.currentGoals}/${headerPanelData.nextLevelGoalsRequired}`,
+  levelText: "Special Dark - 39",
+  progressPercent: (headerPanelData.currentGoals / headerPanelData.nextLevelGoalsRequired) * 100,
+  stats: headerPanelData.profileStats.map((value, index) => ({ label: fixedProfileStatLabels[index] ?? "", value })),
+};
 
 export function HeaderPanel() {
   const coins = useGameplayStore((state) => state.coins);
   const playerLevel = useGameplayStore((state) => state.playerLevel);
   const totalGoals = useGameplayStore((state) => state.totalGoals);
-  // The other values, and the goals of the next level, are still mock data (#120).
-  const serverStats: Record<string, string> = SERVER_URL
-    ? { Gols: formatServerNumber(totalGoals), Moedas: formatServerNumber(coins) }
-    : {};
-  const levelProgressPercent = Math.min(
-    100,
-    Math.max(0, (headerPanelData.currentGoals / headerPanelData.nextLevelGoalsRequired) * 100),
-  );
+  const profile = usePlayerProfileStore((state) => state.profile);
+  const { goalsText, levelIconImageUrl, levelText, progressPercent, stats } = SERVER_URL
+    ? toHeaderSummary({ coins, playerLevel, profile, totalGoals })
+    : MOCK_HEADER_SUMMARY;
 
   return (
     <section
@@ -67,38 +69,52 @@ export function HeaderPanel() {
         <div className="flex gap-6 p-4 rounded-[18px] border border-white/70 bg-[linear-gradient(180deg,var(--homepage-header-overlay-start)_0%,var(--homepage-header-overlay-mid)_48%,var(--homepage-header-overlay-end)_100%)]">
           <div>
             <div className="mb-2 flex items-center gap-2 text-[12px] font-black uppercase tracking-[0.12em] text-white">
-              <LevelIconBadge icon={Flame} />
+              <LevelIconBadge icon={SERVER_URL ? Star : Flame} imageUrl={levelIconImageUrl} />
               <div className="flex flex-col">
-                <span>{SERVER_URL ? `Nível ${formatServerNumber(playerLevel)}` : "Special Dark - 39"}</span>
-                <div className="text-[13px] font-black uppercase tracking-[0.04em] text-white/95">
-                  {SERVER_URL
-                    ? `${formatServerNumber(totalGoals)} gols`
-                    : `${headerPanelData.currentGoals}/${headerPanelData.nextLevelGoalsRequired}`}
-                </div>
+                <span>{levelText}</span>
+                <div className="text-[13px] font-black uppercase tracking-[0.04em] text-white/95">{goalsText}</div>
               </div>
             </div>
 
-            {SERVER_URL ? null : <ProgressBar className="mb-3" progressPercent={levelProgressPercent} />}
+            <ProgressBar className="mb-3" progressPercent={progressPercent} />
 
             <div className="flex gap-6">
-              {headerPanelData.profileStats.map((profileStatValue, index) => (
-                <ProfileStat
-                  key={fixedProfileStatLabels[index]}
-                  label={fixedProfileStatLabels[index] ?? ""}
-                  value={serverStats[fixedProfileStatLabels[index] ?? ""] ?? profileStatValue}
-                />
+              {stats.map(({ label, value }) => (
+                <ProfileStat key={label} label={label} value={value} />
               ))}
             </div>
           </div>
 
-          <ClubBadge
-            shortName={headerPanelData.teamBadge.shortName}
-            imageUrl={headerPanelData.teamBadge.imageUrl}
-          />
+          {SERVER_URL ? (
+            <HeaderClubCrest profile={profile} />
+          ) : (
+            <ClubBadge
+              shortName={headerPanelData.teamBadge.shortName}
+              imageUrl={headerPanelData.teamBadge.imageUrl}
+            />
+          )}
         </div>
       </div>
 
       <ActionBar />
     </section>
+  );
+}
+
+function HeaderClubCrest({ profile }: Readonly<{ profile: PlayerProfile | null }>) {
+  const imageUrl = getImageUrl(profile?.club?.logoUrl ?? null);
+  const clubName = profile?.club?.name ?? "Sem time";
+
+  return (
+    <span className="flex w-full max-w-23 items-center justify-center">
+      {profile ? (
+        <RemoteImage
+          alt={`Escudo ${clubName}`}
+          fallback={<Shield aria-label={clubName} className="h-14 w-14 text-white/80" role="img" />}
+          imageUrl={imageUrl}
+          key={imageUrl}
+        />
+      ) : null}
+    </span>
   );
 }

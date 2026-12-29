@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Medal, Shield, Trophy } from "lucide-react";
 
 import { MarketClubCell } from "@/components/market/MarketClubCell";
-import type { PlayerProfileData } from "@/components/profile/profileTypes";
+import type { PlayerHonors } from "@/components/profile/profileTypes";
 import {
   formatPlacementLabel,
   formatSeasonLabel,
@@ -19,19 +19,19 @@ import {
 } from "@/components/ui/Table";
 
 export function ProfileHonorsSection({
-  profileData,
+  honors,
 }: Readonly<{
-  profileData: PlayerProfileData;
+  honors: PlayerHonors;
 }>) {
-  const seasonTopFinishes = [...profileData.individualSeasonTopFinishes].sort(
+  const seasonTopFinishes = [...honors.individualSeasonTopFinishes].sort(
     (firstSeasonTopFinish, secondSeasonTopFinish) =>
       secondSeasonTopFinish.seasonNumber - firstSeasonTopFinish.seasonNumber,
   );
   const rankingHistoryTables = [
     {
       title: "Top Hora",
-      entries: profileData.rankingHistory.topHora,
-      totalTopAppearances: profileData.rankingHistory.topHora.reduce(
+      entries: honors.rankingHistory.topHora,
+      totalTopAppearances: honors.rankingHistory.topHora.reduce(
         (totalTopAppearances, rankingHistoryEntry) =>
           totalTopAppearances + rankingHistoryEntry.totalTimes,
         0,
@@ -39,8 +39,8 @@ export function ProfileHonorsSection({
     },
     {
       title: "Top Rodada",
-      entries: profileData.rankingHistory.topRodada,
-      totalTopAppearances: profileData.rankingHistory.topRodada.reduce(
+      entries: honors.rankingHistory.topRodada,
+      totalTopAppearances: honors.rankingHistory.topRodada.reduce(
         (totalTopAppearances, rankingHistoryEntry) =>
           totalTopAppearances + rankingHistoryEntry.totalTimes,
         0,
@@ -48,8 +48,8 @@ export function ProfileHonorsSection({
     },
     {
       title: "Top Temporada",
-      entries: profileData.rankingHistory.topTemporada,
-      totalTopAppearances: profileData.rankingHistory.topTemporada.reduce(
+      entries: honors.rankingHistory.topTemporada,
+      totalTopAppearances: honors.rankingHistory.topTemporada.reduce(
         (totalTopAppearances, rankingHistoryEntry) =>
           totalTopAppearances + rankingHistoryEntry.totalTimes,
         0,
@@ -115,7 +115,7 @@ export function ProfileHonorsSection({
                 </span>
               </div>
               <span className="text-[16px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
-                {numberFormatter.format(profileData.clubAchievementCounts.leagueTitles)}
+                {numberFormatter.format(honors.clubAchievementCounts.leagueTitles)}
               </span>
             </div>
 
@@ -127,7 +127,7 @@ export function ProfileHonorsSection({
                 </span>
               </div>
               <span className="text-[16px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
-                {numberFormatter.format(profileData.clubAchievementCounts.copaBrasilTitles)}
+                {numberFormatter.format(honors.clubAchievementCounts.copaBrasilTitles)}
               </span>
             </div>
 
@@ -139,7 +139,7 @@ export function ProfileHonorsSection({
                 </span>
               </div>
               <span className="text-[16px] font-black uppercase tracking-[0.03em] text-(--homepage-record-value)">
-                {numberFormatter.format(profileData.clubAchievementCounts.copaBrazucagolTitles)}
+                {numberFormatter.format(honors.clubAchievementCounts.copaBrazucagolTitles)}
               </span>
             </div>
           </div>
@@ -215,7 +215,7 @@ export function ProfileHonorsSection({
             </TableHeader>
 
             <TableBody>
-              {profileData.transferHistory.map((transferHistoryEntry) => (
+              {honors.transferHistory.map((transferHistoryEntry) => (
                 <TableRow
                   className="border-t border-[var(--homepage-panel-divider-soft)] text-[var(--homepage-panel-text)] even:bg-[rgba(247,247,247,0.65)]"
                   key={`${transferHistoryEntry.movedAt}-${transferHistoryEntry.previousClubShortName}-${transferHistoryEntry.arrivedClubShortName}`}
