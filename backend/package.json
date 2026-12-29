@@ -27,6 +27,7 @@
     "start-president-activity-worker": "tsx --env-file .env src/workers/presidentActivity.ts",
     "start-transfer-proposal-expiration-worker": "tsx --env-file .env src/workers/transferProposalExpiration.ts",
     "start-season-leaderboard-rewards-worker": "tsx --env-file .env src/workers/seasonLeaderboardRewardsWorker.ts",
+    "start-news-publication-worker": "tsx --env-file .env src/workers/newsPublicationWorker.ts",
     "start-workers": "tsx --env-file .env src/workers/index.ts"
   },
   "keywords": [],
