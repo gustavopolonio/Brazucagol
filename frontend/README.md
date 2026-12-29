@@ -61,6 +61,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The total goals and the level are unknown ("–") until the first result or auto goal, because no endpoint of
   these PRs gives them, and the season, round and hour goals of the header are still mock data (#120).
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
+- The inventory uses real data, but "Trocar de time" only opens the switch club screen, which is still mock and
+  changes nothing. `POST /players/items/transfer-pass/use` needs the id of the destination club, and the backend
+  has no list of clubs yet (#38).
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
