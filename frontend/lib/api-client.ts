@@ -26,12 +26,23 @@ type CreateApiClientOptions = {
  * and may have internal details: show the user a generic message instead.
  */
 export class ApiError extends Error {
+  /** What the API answered, not checked. `undefined` without a response, `null` when it is not JSON. */
+  readonly responseBody: unknown;
   readonly serverMessage: string | null;
   readonly status: number;
 
-  constructor({ serverMessage, status }: { serverMessage: string | null; status: number }) {
+  constructor({
+    responseBody,
+    serverMessage,
+    status,
+  }: {
+    responseBody?: unknown;
+    serverMessage: string | null;
+    status: number;
+  }) {
     super(status === NO_RESPONSE_STATUS ? "The API did not respond" : `The API answered with status ${status}`);
     this.name = "ApiError";
+    this.responseBody = responseBody;
     this.serverMessage = serverMessage;
     this.status = status;
   }
@@ -114,7 +125,7 @@ export function createApiClient({
     const responseBody = parseJson(responseText);
 
     if (!response.ok) {
-      throw new ApiError({ serverMessage: getServerMessage(responseBody), status: response.status });
+      throw new ApiError({ responseBody, serverMessage: getServerMessage(responseBody), status: response.status });
     }
 
     if (responseText && responseBody === null && responseText.trim() !== "null") {

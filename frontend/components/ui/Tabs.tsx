@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
 export type TabItem<TabValue extends string> = {
+  /** Shown after the label. */
+  badge?: ReactNode;
   content: ReactNode;
   label: string;
   value: TabValue;
@@ -15,15 +17,26 @@ export function Tabs<TabValue extends string>({
   className,
   defaultValue,
   headerAction,
+  onSelectedValueChange,
+  selectedValue,
   tabs,
 }: Readonly<{
   className?: string;
   defaultValue: TabValue;
   headerAction?: ReactNode;
+  onSelectedValueChange?: (value: TabValue) => void;
+  /** With it, the parent decides which tab is selected. */
+  selectedValue?: TabValue;
   tabs: TabItem<TabValue>[];
 }>) {
-  const [selectedTabValue, setSelectedTabValue] = useState<TabValue>(defaultValue);
+  const [localSelectedValue, setLocalSelectedValue] = useState<TabValue>(defaultValue);
+  const selectedTabValue = selectedValue ?? localSelectedValue;
   const selectedTab = tabs.find((tab) => tab.value === selectedTabValue) ?? tabs[0];
+
+  function handleTabSelect(value: TabValue) {
+    setLocalSelectedValue(value);
+    onSelectedValueChange?.(value);
+  }
 
   return (
     <div className={cn("space-y-4", className)}>
@@ -46,11 +59,12 @@ export function Tabs<TabValue extends string>({
                     : "",
                 )}
                 key={tab.value}
-                onClick={() => setSelectedTabValue(tab.value)}
+                onClick={() => handleTabSelect(tab.value)}
                 role="tab"
                 variant={isSelected ? "unstyled" : "secondary"}
               >
                 {tab.label}
+                {tab.badge}
               </Button>
             );
           })}

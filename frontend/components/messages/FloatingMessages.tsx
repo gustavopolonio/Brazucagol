@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageCircle, X } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { MessagePanel } from "@/components/messages/MessagePanel";
 import {
@@ -10,8 +10,17 @@ import {
   messageThreads,
   type MessageCategory,
 } from "@/components/messages/messages-data";
+import { ServerMessagePanel } from "@/components/messages/ServerMessagePanel";
+import {
+  useUnreadCount,
+  useUnreadNotificationsCount,
+  useUnreadPrivateMessagesCount,
+} from "@/components/messages/useUnreadCounts";
 import { Button } from "@/components/ui/Button";
+import { UnreadBadge } from "@/components/ui/UnreadBadge";
+import type { ChatPlayer } from "@/lib/chat-api";
 import { cn } from "@/lib/cn";
+import { SERVER_URL } from "@/lib/server-url";
 import { useMessageSettingsStore } from "@/stores/messageSettingsStore";
 
 const floatingChatTransitionMs = 240;
@@ -27,11 +36,19 @@ export function FloatingMessages() {
   const selectedThreads = messageThreads.filter(
     (messageThread) => messageThread.category === selectedCategory,
   );
-  const unreadCount = messageThreads.reduce(
-    (currentUnreadCount, messageThread) =>
-      currentUnreadCount + (messageThread.unreadCount ?? 0),
-    0,
-  );
+  const [privateChatPlayer, setPrivateChatPlayer] = useState<ChatPlayer | null>(null);
+  const unreadCount = useUnreadCount();
+  const unreadNotificationsCount = useUnreadNotificationsCount();
+  const unreadPrivateMessagesCount = useUnreadPrivateMessagesCount();
+  const unreadCountByCategory: Partial<Record<MessageCategory, number>> = {
+    private: unreadPrivateMessagesCount,
+    system: unreadNotificationsCount,
+  };
+
+  const handlePlayerSelect = useCallback((player: ChatPlayer | null) => {
+    setPrivateChatPlayer(player);
+    setSelectedCategory("private");
+  }, []);
 
   function openFloatingChat() {
     setIsPanelMounted(true);
@@ -93,7 +110,7 @@ export function FloatingMessages() {
               return (
                 <Button
                   className={cn(
-                    "shrink-0 rounded-full px-3 py-2 text-xs font-black transition",
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-black transition",
                     isSelected
                       ? "bg-neutral-950 text-white shadow-[0_8px_18px_rgba(15,23,42,0.22)]"
                       : "bg-[var(--homepage-panel-surface-subtle)] text-[var(--homepage-panel-text-muted)] hover:bg-white hover:text-[var(--homepage-panel-text-strong)]",
@@ -104,17 +121,28 @@ export function FloatingMessages() {
                   variant="unstyled"
                 >
                   {messageCategoryLabels[messageCategory]}
+                  <UnreadBadge count={unreadCountByCategory[messageCategory] ?? 0} />
                 </Button>
               );
             })}
           </div>
 
           <div className="min-h-0 flex-1 bg-[linear-gradient(180deg,#f8fafc_0%,#eef6f2_100%)] p-2">
-            <MessagePanel
-              layout="floating"
-              showChatBackground={showChatBackground}
-              threads={selectedThreads}
-            />
+            {SERVER_URL ? (
+              <ServerMessagePanel
+                category={selectedCategory}
+                layout="floating"
+                onPlayerSelect={handlePlayerSelect}
+                privateChatPlayer={privateChatPlayer}
+                showChatBackground={showChatBackground}
+              />
+            ) : (
+              <MessagePanel
+                layout="floating"
+                showChatBackground={showChatBackground}
+                threads={selectedThreads}
+              />
+            )}
           </div>
         </section>
       ) : (
@@ -127,7 +155,7 @@ export function FloatingMessages() {
           <MessageCircle className="h-7 w-7" strokeWidth={2.5} />
           {unreadCount > 0 ? (
             <span className="absolute -right-1 -top-1 flex min-h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1.5 text-[11px] font-black text-white">
-              {unreadCount}
+              {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           ) : null}
         </Button>

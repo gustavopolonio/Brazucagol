@@ -36,6 +36,10 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/gameplay.ts`: `getGameplayClient()` keeps `stores/gameplayStore.ts` equal to the server (cooldowns,
   current match, coins, goals and level) while the socket is connected. `attemptGoal(actionType)` sends one
   attempt and returns its outcome. The action bar shows it, unless the caller does (`isShownByCaller`).
+- `lib/messages.ts`: `getMessagesClients()` keeps `stores/chatStore.ts` and `stores/notificationsStore.ts` equal to
+  the server while there is a session with a player. Messages are sent with HTTP and received by the socket. After
+  the socket connects again, the open conversation, the list of private ones and the notifications are loaded again.
+  A message is only text: never render it as HTML.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -81,6 +85,17 @@ Without PR #55 a player that the server took out of play only comes back with a 
   (60 s) and the first leaderboards `LEADERBOARD_SNAPSHOT_INTERVAL_MS` (10 s). When they do not arrive in 75 s and
   25 s, the screen shows "Sem dados do servidor.". A backend with longer intervals needs longer waits in
   `lib/realtime-subscription.ts`.
+- Chat: only private conversations have an unread count. The server keeps none for the global and club chats.
+- The server does not tell the sender when a private message is read, nor when a moderator deletes a message. The
+  mark "Lida" and the deletion show up when the conversation is loaded again.
+- A new private conversation can only start from the name of an author in the global or club chat. The buttons of the
+  profile and the search of the top bar are still mock.
+- A conversation keeps at most 500 messages on the screen. The list has at most the 100 latest private conversations
+  and the 100 latest notifications, because these two endpoints have no pages.
+- The chat API has no online status and no avatar: the players show the crest of their club, or
+  the first letter of their name.
+- A transfer proposal notification does not say which club it is, and has no button to answer it: the server
+  sends only ids.
 
 ## Checking against a throwaway backend
 
