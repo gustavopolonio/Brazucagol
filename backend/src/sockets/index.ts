@@ -14,6 +14,7 @@ import { setSocketServer } from "@/sockets/emitter";
 import { startLeaderboardSnapshotEmitter } from "@/sockets/emitters/leaderboardSnapshotEmitter";
 import { startOnlinePlayersCountEmitter } from "@/sockets/emitters/onlinePlayersCountEmitter";
 import { startAutoGoalSubscriber } from "@/sockets/autoGoalSubscriber";
+import { startMatchScoreSubscriber } from "@/sockets/matchScoreSubscriber";
 import { startNewsPublishedSubscriber } from "@/sockets/newsPublishedSubscriber";
 import { startPlayerNotificationSubscriber } from "@/sockets/playerNotificationSubscriber";
 
@@ -30,6 +31,7 @@ export function startSocketServer(fastify: FastifyInstance) {
   setSocketServer(io);
   startLeaderboardSnapshotEmitter();
   startAutoGoalSubscriber();
+  startMatchScoreSubscriber();
   startNewsPublishedSubscriber();
   startPlayerNotificationSubscriber();
   startOnlinePlayersCountEmitter();

@@ -197,6 +197,28 @@ export async function markRoundFinished({ db, roundDate }: MarkRoundFinishedProp
     .where(eq(matches.date, roundDate));
 }
 
+interface GetMatchByIdProps {
+  db: Transaction | DbClient;
+  matchId: string;
+}
+
+export async function getMatchById({ db, matchId }: GetMatchByIdProps): Promise<MatchRow | null> {
+  const matchRows = await db
+    .select({
+      id: matches.id,
+      status: matches.status,
+      homeGoals: matches.homeGoals,
+      awayGoals: matches.awayGoals,
+      clubHomeId: matches.clubHomeId,
+      clubAwayId: matches.clubAwayId,
+    })
+    .from(matches)
+    .where(eq(matches.id, matchId))
+    .limit(1);
+
+  return matchRows[0] ?? null;
+}
+
 interface GetMatchByIdForUpdateProps {
   db: Transaction;
   matchId: string;

@@ -6,6 +6,7 @@ import {
 } from "@/services/gameplayPresence";
 import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
 import { GLOBAL_CHAT_ROOM_NAME, syncPlayerClubChatRoom } from "@/sockets/chatRooms";
+import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 import { AUTHENTICATED_PLAYERS_ROOM_NAME } from "@/sockets/emitter";
 
 function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
@@ -35,6 +36,9 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
   }
 
   socket.join([`player:${playerId}`, AUTHENTICATED_PLAYERS_ROOM_NAME, GLOBAL_CHAT_ROOM_NAME]);
+  // Not awaited: the gameplay handlers are registered after this function, and events that arrive
+  // before that are lost. They do wait for the presence, which creates the cooldowns.
+  void syncPlayerClubRoom(playerId);
   await Promise.all([handleGameplaySocketConnected(playerId), syncPlayerClubChatRoom(playerId)]);
 
   // A logout during the steps above may have missed this socket (not in the room yet) or cleared the

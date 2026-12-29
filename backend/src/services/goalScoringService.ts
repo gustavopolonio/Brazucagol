@@ -34,6 +34,7 @@ import {
   evaluateGoalAchievements,
   type EvaluateGoalAchievementsParams,
 } from "@/services/achievements";
+import { publishMatchScoreUpdated } from "@/services/matchScore";
 
 type GoalAttemptResolved = {
   matchId: string;
@@ -324,6 +325,7 @@ export async function attemptGoalAction({
     }
 
     if (goalAttemptResult?.status === "scored") {
+      await publishMatchScoreUpdated(matchId);
       await updateLeaderboardsForMatchGoal({ playerId, matchId });
     }
 
