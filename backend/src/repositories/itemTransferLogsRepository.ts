@@ -17,6 +17,7 @@ export type ClubToPlayerItemTransferHistoryRow = Pick<
 > &
   Pick<StoreItem, "name" | "type" | "durationSeconds"> & {
     playerName: Player["name"];
+    playerDeletedAt: Player["deletedAt"];
   };
 
 interface ListClubToPlayerItemTransferHistoryProps {
@@ -24,6 +25,7 @@ interface ListClubToPlayerItemTransferHistoryProps {
   clubId: string;
 }
 
+// It is a history, so deleted players are returned too: the caller must hide their name.
 export async function listClubToPlayerItemTransferHistory({
   db,
   clubId,
@@ -37,6 +39,7 @@ export async function listClubToPlayerItemTransferHistory({
       type: storeItems.type,
       durationSeconds: storeItems.durationSeconds,
       playerName: players.name,
+      playerDeletedAt: players.deletedAt,
       quantity: itemTransferLogs.quantity,
       reason: itemTransferLogs.reason,
       createdAt: itemTransferLogs.createdAt,

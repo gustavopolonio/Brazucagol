@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import { eq, inArray, sql } from "drizzle-orm";
 import Fastify, { type FastifyInstance } from "fastify";
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import {
   clubItems,
   clubMembers,
@@ -249,7 +250,7 @@ describe(
       assert.deepEqual(otherMovements, []);
       assert.ok(Date.parse(movement.transferredAt) >= startedAt);
       assert.deepEqual(movement, {
-        player: { id: player.id, name: player.name },
+        player: { id: player.id, name: player.name, isDeleted: false },
         fromClub: { id: clubIdByName.Home, name: `Home ${runId}`, logoUrl: null },
         toClub: { id: clubIdByName.Away, name: `Away ${runId}`, logoUrl: null },
         transferredAt: movement.transferredAt,
@@ -332,7 +333,8 @@ describe(
       assert.deepEqual(await getPlayerMoves(player), ["Home > Away"]);
       assert.deepEqual((await getPlayerMovements(player))[0].player, {
         id: player.id,
-        name: "Jogador aposentado",
+        name: DELETED_PLAYER_NAME,
+        isDeleted: true,
       });
       assert.ok(!JSON.stringify(await getMovements()).includes(player.name));
     });
