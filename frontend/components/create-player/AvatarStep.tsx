@@ -39,9 +39,17 @@ export function AvatarStep({ onBack, onContinue }: Readonly<{ onBack: () => void
         <Avatar3dEditor
           currentConfig={avatar3dConfig}
           onClose={() => setIsEditorOpen(false)}
-          onSave={setAvatar3dConfig}
+          onDraftChange={() => {}}
+          onEquipped={() => {}}
+          onSave={(config) => {
+            setAvatar3dConfig(config);
+
+            return Promise.resolve(null);
+          }}
           open
           ownedOptionIds={ownedOptionIds}
+          restoredDraft={null}
+          showsSavedAvatars={false}
         />
       ) : null}
     </div>
