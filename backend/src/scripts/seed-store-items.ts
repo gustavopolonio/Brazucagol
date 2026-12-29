@@ -1,5 +1,6 @@
 import { db } from "@/lib/drizzle";
 import { NewStoreItem, storeItems } from "@/db/schema";
+import { listStoreItemTypesAndDurations } from "@/repositories/storeItemsRepository";
 
 type Vip = Pick<
   NewStoreItem,
@@ -59,6 +60,12 @@ const vips: Vip[] = [
     isAvailableInStore: false,
   },
   {
+    name: "VIP - 3 horas",
+    durationSeconds: 3 * 60 * 60, // 3 hours
+    realMoneyPriceCents: 399,
+    isAvailableInStore: false,
+  },
+  {
     name: "VIP - 1 hora",
     durationSeconds: 60 * 60, // 1 hour
     realMoneyPriceCents: 399,
@@ -100,9 +107,25 @@ vips.forEach((vipItem) =>
 async function seedItemsStore() {
   console.log("Seeding items store...");
 
-  await db.insert(storeItems).values(itemsSeed).onConflictDoNothing();
+  // The table has no unique constraint, so items that already exist are skipped here. This keeps the
+  // existing ids and makes the seed safe to run again when an item is added to the list.
+  const existingItems = await listStoreItemTypesAndDurations({ db });
+  const missingItems = itemsSeed.filter(
+    (item) =>
+      !existingItems.some(
+        (existingItem) =>
+          existingItem.type === item.type &&
+          existingItem.durationSeconds === (item.durationSeconds ?? null)
+      )
+  );
 
-  console.log(`Inserted ${itemsSeed.length} items (existing rows skipped).`);
+  if (missingItems.length > 0) {
+    await db.insert(storeItems).values(missingItems);
+  }
+
+  console.log(
+    `Inserted ${missingItems.length} items (${itemsSeed.length - missingItems.length} already existed).`
+  );
 }
 
 seedItemsStore()

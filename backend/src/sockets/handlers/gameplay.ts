@@ -2,6 +2,7 @@ import { Socket } from "socket.io";
 import { attemptGoalAction } from "@/services/goalScoringService";
 import { handleGameplaySocketHeartbeat } from "@/services/gameplayPresence";
 import { GoalActionType } from "@/types/goal.types";
+import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 import { emitToPlayer } from "@/sockets/emitter";
 
@@ -12,6 +13,11 @@ type AttemptGoalPayload = {
   actionType: GoalActionType;
 };
 
+// Only the requesting socket is waiting for this reply, so the player's other tabs are not notified.
+function emitGoalError(socket: Socket): void {
+  socket.emit("goal_result", { status: "error" });
+}
+
 export function registerGameplayHandlers(socket: Socket): void {
   socket.on("heartbeat", async () => {
     const playerId = socket.data.playerId;
@@ -20,7 +26,15 @@ export function registerGameplayHandlers(socket: Socket): void {
       return;
     }
 
-    await Promise.all([handleGameplaySocketHeartbeat(playerId), syncPlayerClubRoom(playerId)]);
+    try {
+      await Promise.all([
+        handleGameplaySocketHeartbeat(playerId),
+        syncPlayerClubChatRoom(playerId),
+        syncPlayerClubRoom(playerId),
+      ]);
+    } catch (error) {
+      console.error("Failed to process heartbeat", { socketId: socket.id, playerId }, error);
+    }
   });
 
   socket.on("attempt_goal", async (payload: AttemptGoalPayload) => {
@@ -31,6 +45,7 @@ export function registerGameplayHandlers(socket: Socket): void {
     }
 
     if (!payload?.matchId || !ALLOWED_ACTION_TYPES.includes(payload.actionType)) {
+      emitGoalError(socket);
       return;
     }
 
@@ -43,7 +58,17 @@ export function registerGameplayHandlers(socket: Socket): void {
 
       emitToPlayer(playerId, "goal_result", result);
     } catch (error) {
-      console.error("Failed to process goal attempt", error);
+      console.error(
+        "Failed to process goal attempt",
+        {
+          socketId: socket.id,
+          playerId,
+          matchId: payload.matchId,
+          actionType: payload.actionType,
+        },
+        error
+      );
+      emitGoalError(socket);
     }
   });
 }

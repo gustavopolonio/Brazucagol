@@ -7,6 +7,8 @@ import {
   type ClubRoleValue,
 } from "@/repositories/clubMembersRepository";
 import { getPlayerById } from "@/repositories/playerRepository";
+import { isPlayerInactiveForPresidency } from "@/services/presidentActivity";
+import { unlockAchievement } from "@/services/achievements";
 import { isVipActive } from "@/utils/gameplay";
 
 export type ClubPresidencyChangeResult = {
@@ -37,7 +39,7 @@ export async function claimPresidency(
   playerId: string,
   clubId: string
 ): Promise<ClubPresidencyChangeResult> {
-  return db.transaction(async (transaction) => {
+  const claimResult = await db.transaction(async (transaction) => {
     await lockActiveClubMembersByClubId({ db: transaction, clubId });
 
     const clubMembership = await getClubMembershipByPlayerAndClubForUpdate({
@@ -69,6 +71,18 @@ export async function claimPresidency(
       throw new Error("Club already has a president.");
     }
 
+    const isInactive = await isPlayerInactiveForPresidency({
+      db: transaction,
+      playerId,
+      playerCreatedAt: player.createdAt,
+    });
+
+    if (isInactive) {
+      throw new Error(
+        "Player has been inactive for too many days with rounds to claim presidency."
+      );
+    }
+
     const updatedClubMember = await assignClubMemberRole({
       db: transaction,
       playerId,
@@ -94,6 +108,10 @@ export async function claimPresidency(
       playerId,
     };
   });
+
+  await unlockAchievement(playerId, "became_president");
+
+  return claimResult;
 }
 
 export async function makePresidencyAvailable(

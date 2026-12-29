@@ -1,16 +1,23 @@
 import { Socket } from "socket.io";
 import {
+  endGameplayOnLogout,
   handleGameplaySocketConnected,
   handleGameplaySocketDisconnected,
 } from "@/services/gameplayPresence";
-import { resolvePlayerIdFromSocketToken } from "@/services/socketAuthentication";
+import { resolvePlayerIdFromSocketHandshake } from "@/services/socketAuthentication";
+import { GLOBAL_CHAT_ROOM_NAME, syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 import { syncPlayerClubRoom } from "@/sockets/clubRooms";
+import { AUTHENTICATED_PLAYERS_ROOM_NAME } from "@/sockets/emitter";
+
+function resolveSocketPlayerId(socket: Socket): Promise<string | null> {
+  return resolvePlayerIdFromSocketHandshake({
+    requestHeaders: socket.handshake.headers,
+    fallbackToken: socket.handshake.auth?.token,
+  });
+}
 
 export async function authenticateSocketConnection(socket: Socket): Promise<boolean> {
-  console.log("🔐 Socket auth payload:", socket.handshake.auth);
-
-  const token = socket.handshake.auth?.token;
-  const playerId = await resolvePlayerIdFromSocketToken({ token });
+  const playerId = await resolveSocketPlayerId(socket);
 
   if (!playerId) {
     socket.disconnect();
@@ -28,11 +35,17 @@ export async function handleSocketConnected(socket: Socket): Promise<void> {
     return;
   }
 
-  socket.join(`player:${playerId}`);
+  socket.join([`player:${playerId}`, AUTHENTICATED_PLAYERS_ROOM_NAME, GLOBAL_CHAT_ROOM_NAME]);
   // Not awaited: the gameplay handlers are registered after this function, and events that arrive
   // before that are lost. They do wait for the presence, which creates the cooldowns.
   void syncPlayerClubRoom(playerId);
-  await handleGameplaySocketConnected(playerId);
+  await Promise.all([handleGameplaySocketConnected(playerId), syncPlayerClubChatRoom(playerId)]);
+
+  // A logout during the steps above may have missed this socket (not in the room yet) or cleared the
+  // presence before it was started. The session is already deleted in both cases, so check it again.
+  if (!(await resolveSocketPlayerId(socket))) {
+    await endGameplayOnLogout(playerId);
+  }
 }
 
 export function handleSocketDisconnected(socket: Socket): void {

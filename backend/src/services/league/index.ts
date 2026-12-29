@@ -1,7 +1,6 @@
 import { Transaction } from "@/lib/drizzle";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  clubs,
   competitionClubs,
   leagueDivisions,
   leagueStandings,
@@ -9,6 +8,12 @@ import {
   NewLeagueDivision,
   NewMatch,
 } from "@/db/schema";
+import { createCompetition } from "@/services/competition";
+import { shuffle } from "@/utils";
+
+const LEAGUE_NAME = "Liga Brazucagol";
+export const LEAGUE_DIVISION_LETTERS = ["A", "B", "C", "D"] as const;
+const CLUBS_PER_DIVISION = 20;
 
 interface ClubDivision {
   clubId: string;
@@ -28,96 +33,71 @@ interface LeagueRound {
 interface CreateLeagueDivisionsProps {
   db: Transaction;
   competitionId: string;
-  divisions: number;
 }
 
-export async function createLeagueDivisions({
+// Returns the division ids, best division first.
+async function createLeagueDivisions({
   db,
   competitionId,
-  divisions,
-}: CreateLeagueDivisionsProps) {
+}: CreateLeagueDivisionsProps): Promise<string[]> {
   console.log("Creating league divisions...");
 
-  if (divisions <= 0) throw new Error("Invalid number of divisions.");
-
-  const values: NewLeagueDivision[] = Array.from({ length: divisions }, (_, i) => ({
+  const values: NewLeagueDivision[] = LEAGUE_DIVISION_LETTERS.map((letter, index) => ({
     competitionId,
-    divisionNumber: i + 1,
-    name: i === divisions - 1 ? "Divisão de acesso" : `${i + 1}ª divisão`,
+    divisionNumber: index + 1,
+    name: `Série ${letter}`,
   }));
 
-  await db.insert(leagueDivisions).values(values);
-
-  console.log(`League divisions created - ${divisions} divison(s)`);
-}
-
-interface RandomlyBuildInitialLeagueDivisionAssignmentsProps {
-  db: Transaction;
-  competitionId: string;
-}
-
-export async function randomlyBuildInitialLeagueDivisionAssignments({
-  db,
-  competitionId,
-}: RandomlyBuildInitialLeagueDivisionAssignmentsProps) {
-  console.log(
-    `Randomly building initial league divisions assigments for competition id: ${competitionId}`
-  );
-
-  const CLUBS_PER_DIVISION = 20;
-
-  // Get divisions ordered by division number
   const divisions = await db
-    .select({
-      id: leagueDivisions.id,
-      divisionNumber: leagueDivisions.divisionNumber,
-    })
-    .from(leagueDivisions)
-    .where(eq(leagueDivisions.competitionId, competitionId))
-    .orderBy(leagueDivisions.divisionNumber);
+    .insert(leagueDivisions)
+    .values(values)
+    .returning({ id: leagueDivisions.id, divisionNumber: leagueDivisions.divisionNumber });
 
-  if (divisions.length <= 0) throw new Error("Invalid league divisions quantity");
+  console.log(`League divisions created - ${divisions.length} divison(s)`);
 
-  // Get Clubs
-  const clubsList = await db
-    .select({
-      id: clubs.id,
-    })
-    .from(clubs)
-    .where(isNull(clubs.deletedAt));
+  return divisions
+    .sort((division, otherDivision) => division.divisionNumber - otherDivision.divisionNumber)
+    .map((division) => division.id);
+}
 
-  if (clubsList.length !== divisions.length * CLUBS_PER_DIVISION)
+export function assertValidDivisionClubIds(divisionClubIds: string[][]) {
+  if (divisionClubIds.length !== LEAGUE_DIVISION_LETTERS.length) {
     throw new Error(
-      `Expected exatcly ${divisions.length * CLUBS_PER_DIVISION} clubs instead of ${clubsList.length}`
+      `The league needs exactly ${LEAGUE_DIVISION_LETTERS.length} divisions, got ${divisionClubIds.length}.`
     );
+  }
 
-  // Shuffle clubs (V1)
-  const clubsShuffled = [...clubsList].sort(() => Math.random() - 0.5);
-
-  // Split clubs into divisions
-  const assignments: ClubDivision[] = [];
-
-  divisions.forEach((division, index) => {
-    const startIndex = index * CLUBS_PER_DIVISION;
-    const endIndex = (index + 1) * CLUBS_PER_DIVISION;
-    const clubsInCurrentDivision = clubsShuffled.slice(startIndex, endIndex);
-
-    if (clubsInCurrentDivision.length !== CLUBS_PER_DIVISION)
+  divisionClubIds.forEach((clubIds, index) => {
+    if (clubIds.length !== CLUBS_PER_DIVISION) {
       throw new Error(
-        `Division ${division.divisionNumber} has invalid clubs count (${clubsInCurrentDivision.length})`
+        `Division ${LEAGUE_DIVISION_LETTERS[index]} needs exactly ${CLUBS_PER_DIVISION} clubs, got ${clubIds.length}.`
       );
-
-    clubsInCurrentDivision.forEach((club) => {
-      assignments.push({
-        clubId: club.id,
-        divisionId: division.id,
-      });
-    });
+    }
   });
 
-  console.log(`Builded initial league divisions assigments for competition id: ${competitionId}`);
+  const seenClubIds = new Set<string>();
 
-  return assignments;
+  for (const clubId of divisionClubIds.flat()) {
+    if (seenClubIds.has(clubId)) {
+      throw new Error(`Club ${clubId} is listed more than once in the league divisions.`);
+    }
+
+    seenClubIds.add(clubId);
+  }
+}
+
+export function randomlySplitClubsIntoDivisions(clubIds: string[]): string[][] {
+  const expectedClubsCount = LEAGUE_DIVISION_LETTERS.length * CLUBS_PER_DIVISION;
+
+  if (clubIds.length !== expectedClubsCount) {
+    throw new Error(`Expected exactly ${expectedClubsCount} clubs instead of ${clubIds.length}.`);
+  }
+
+  const shuffledClubIds = shuffle(clubIds);
+
+  return LEAGUE_DIVISION_LETTERS.map((_, index) =>
+    shuffledClubIds.slice(index * CLUBS_PER_DIVISION, (index + 1) * CLUBS_PER_DIVISION)
+  );
 }
 
 interface AssignClubsToCompetitionProps {
@@ -262,8 +242,8 @@ export async function buildLeagueMatches({ db, competitionId }: BuildLeagueSched
         )
       );
 
-    if (clubsFromCurrentDivision.length !== 20)
-      throw new Error(`Division ${division.id} does not have 20 clubs`);
+    if (clubsFromCurrentDivision.length !== CLUBS_PER_DIVISION)
+      throw new Error(`Division ${division.id} does not have ${CLUBS_PER_DIVISION} clubs`);
 
     const clubIds = clubsFromCurrentDivision.map((club) => club.clubId);
 
@@ -304,4 +284,35 @@ export async function persistLeagueMatches({ db, matchesToPersist }: PersistLeag
   await db.insert(matches).values(matchesToPersist);
 
   console.log("League matches persisted");
+}
+
+interface BootstrapLeagueProps {
+  db: Transaction;
+  seasonId: string;
+  divisionClubIds: string[][]; // One list per division, best division first
+}
+
+export async function bootstrapLeague({ db, seasonId, divisionClubIds }: BootstrapLeagueProps) {
+  assertValidDivisionClubIds(divisionClubIds);
+
+  const league = await createCompetition({
+    db,
+    seasonId,
+    competitionName: LEAGUE_NAME,
+    competitionType: "league",
+  });
+
+  const divisionIds = await createLeagueDivisions({ db, competitionId: league.id });
+  const assignments: ClubDivision[] = divisionIds.flatMap((divisionId, index) =>
+    divisionClubIds[index].map((clubId) => ({ clubId, divisionId }))
+  );
+
+  await assignClubsToCompetition({ db, competitionId: league.id, assignments });
+  await createLeagueStandings({ db, competitionId: league.id, assignments });
+
+  const leagueMatches = await buildLeagueMatches({ db, competitionId: league.id });
+
+  await persistLeagueMatches({ db, matchesToPersist: leagueMatches });
+
+  return league;
 }

@@ -1,11 +1,19 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { clubMembers, type ClubMember } from "@/db/schema";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { clubMembers, players, type ClubMember, type Player } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { removePlayerFromClubCupSquads } from "@/repositories/cupSquadRepository";
 
 export type PlayerClubMembershipRow = Pick<ClubMember, "clubId">;
 export type ClubMemberRoleRow = Pick<ClubMember, "clubId" | "playerId" | "role" | "leftAt">;
 export type ActivePresidentRow = Pick<ClubMember, "clubId" | "playerId">;
+export type ActivePresidentTenureRow = ActivePresidentRow & {
+  appointedAt: Date;
+  playerCreatedAt: Date;
+};
 export type ClubRoleValue = ClubMember["role"];
+export type ClubMemberPlayerRow = Pick<ClubMember, "role"> & {
+  player: Pick<Player, "id" | "name">;
+};
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -161,14 +169,80 @@ interface ListActivePresidentsProps {
 
 export async function listActivePresidents({
   db,
-}: ListActivePresidentsProps): Promise<ActivePresidentRow[]> {
+}: ListActivePresidentsProps): Promise<ActivePresidentTenureRow[]> {
+  const activePresidents = await db
+    .select({
+      clubId: clubMembers.clubId,
+      playerId: clubMembers.playerId,
+      presidentAppointedAt: clubMembers.presidentAppointedAt,
+      joinedAt: clubMembers.joinedAt,
+      playerCreatedAt: players.createdAt,
+    })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(and(eq(clubMembers.role, "president"), isNull(clubMembers.leftAt)));
+
+  return activePresidents.map((activePresident) => ({
+    clubId: activePresident.clubId,
+    playerId: activePresident.playerId,
+    // Presidents appointed before this column existed: they cannot have been appointed before joining.
+    appointedAt: activePresident.presidentAppointedAt ?? activePresident.joinedAt,
+    playerCreatedAt: activePresident.playerCreatedAt,
+  }));
+}
+
+interface ListActiveClubMembersByRolesProps {
+  db: Transaction | DbClient;
+  clubIds: string[];
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMembersByRoles({
+  db,
+  clubIds,
+  roles,
+}: ListActiveClubMembersByRolesProps): Promise<Pick<ClubMember, "clubId" | "playerId">[]> {
   return db
     .select({
       clubId: clubMembers.clubId,
       playerId: clubMembers.playerId,
     })
     .from(clubMembers)
-    .where(and(eq(clubMembers.role, "president"), isNull(clubMembers.leftAt)));
+    .where(
+      and(
+        inArray(clubMembers.clubId, clubIds),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt)
+      )
+    );
+}
+
+interface ListActiveClubMemberPlayerIdsProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  playerIds: string[];
+}
+
+// Returns only the given players that are active members of the club.
+export async function listActiveClubMemberPlayerIds({
+  db,
+  clubId,
+  playerIds,
+}: ListActiveClubMemberPlayerIdsProps): Promise<string[]> {
+  const rows = await db
+    .select({ playerId: clubMembers.playerId })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.playerId, playerIds),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
+
+  return rows.map((row) => row.playerId);
 }
 
 interface AssignClubMemberRoleProps {
@@ -186,7 +260,7 @@ export async function assignClubMemberRole({
 }: AssignClubMemberRoleProps): Promise<ClubMemberRoleRow | null> {
   const rows = await db
     .update(clubMembers)
-    .set({ role })
+    .set(role === "president" ? { role, presidentAppointedAt: new Date() } : { role })
     .where(
       and(
         eq(clubMembers.playerId, playerId),
@@ -296,6 +370,8 @@ interface MarkPlayerLeftClubProps {
   leftAt?: Date;
 }
 
+// Every way of leaving a club (transfer, deleted account) goes through here, so this is also where
+// the player leaves the cup squads of the club.
 export async function markPlayerLeftClub({
   db,
   playerId,
@@ -322,5 +398,55 @@ export async function markPlayerLeftClub({
       leftAt: clubMembers.leftAt,
     });
 
+  await removePlayerFromClubCupSquads({ db, playerId, clubId });
+
   return rows[0] ?? null;
+}
+
+interface CountActiveClubMembersProps {
+  db: Transaction | DbClient;
+  clubId: string;
+}
+
+export async function countActiveClubMembers({
+  db,
+  clubId,
+}: CountActiveClubMembersProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(eq(clubMembers.clubId, clubId), isNull(clubMembers.leftAt), isNull(players.deletedAt))
+    );
+
+  return result.total;
+}
+
+interface ListActiveClubMemberPlayersByRolesProps {
+  db: Transaction | DbClient;
+  clubId: string;
+  roles: ClubRoleValue[];
+}
+
+export async function listActiveClubMemberPlayersByRoles({
+  db,
+  clubId,
+  roles,
+}: ListActiveClubMemberPlayersByRolesProps): Promise<ClubMemberPlayerRow[]> {
+  return db
+    .select({
+      role: clubMembers.role,
+      player: { id: players.id, name: players.name },
+    })
+    .from(clubMembers)
+    .innerJoin(players, eq(clubMembers.playerId, players.id))
+    .where(
+      and(
+        eq(clubMembers.clubId, clubId),
+        inArray(clubMembers.role, roles),
+        isNull(clubMembers.leftAt),
+        isNull(players.deletedAt)
+      )
+    );
 }

@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import { db } from "@/lib/drizzle";
+import { db, type Transaction } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import {
   buildHourlyLeaderboardKey,
@@ -13,6 +13,7 @@ import {
   getCachedHourLeaderboard,
   getCachedRoundLeaderboard,
   getCachedSeasonLeaderboard,
+  listLeaderboardPlayersByIds,
 } from "@/repositories/leaderboardRepository";
 import { getMatchCompetitionContextById } from "@/repositories/matchRepository";
 import {
@@ -21,6 +22,8 @@ import {
 } from "@/services/seasonRecordsService";
 import { LeaderboardEntry, LeaderboardSnapshot } from "@/types/leaderboard.types";
 import { toZonedHourKey } from "@/utils";
+
+const HOUR_IN_MILLISECONDS = 60 * 60 * 1000;
 
 interface UpdateLeaderboardsOnGoalProps {
   playerId: string;
@@ -36,6 +39,18 @@ export function buildLeagueRoundId({
   leagueRound: number;
 }) {
   return `${competitionId}:${leagueRound}`;
+}
+
+// The competition is part of the id because cup_rounds is a lookup table shared by every cup: the
+// cup round id alone would mix the goals of two cups at the same stage.
+export function buildCupLeaderboardRoundId({
+  competitionId,
+  cupRoundId,
+}: {
+  competitionId: string;
+  cupRoundId: string;
+}) {
+  return `${competitionId}:${cupRoundId}`;
 }
 
 export async function updateLeaderboardsOnGoal({
@@ -87,6 +102,36 @@ function buildLeaderboardEntriesFromZset(rawEntries: string[]): LeaderboardEntry
   return leaderboardEntries;
 }
 
+async function addPlayersToLeaderboardEntries(
+  leaderboardEntries: LeaderboardEntry[]
+): Promise<Required<LeaderboardEntry>[]> {
+  if (leaderboardEntries.length === 0) {
+    return [];
+  }
+
+  const leaderboardPlayers = await listLeaderboardPlayersByIds({
+    db,
+    playerIds: leaderboardEntries.map((entry) => entry.playerId),
+  });
+  const leaderboardPlayerById = new Map(
+    leaderboardPlayers.map((leaderboardPlayer) => [leaderboardPlayer.playerId, leaderboardPlayer])
+  );
+
+  return leaderboardEntries.map(({ playerId, goals }) => {
+    // Missing when the player was deleted: the entry stays, so the ranking keeps its order
+    const leaderboardPlayer = leaderboardPlayerById.get(playerId);
+
+    return {
+      playerId,
+      goals,
+      playerName: leaderboardPlayer?.playerName ?? null,
+      clubId: leaderboardPlayer?.clubId ?? null,
+      clubName: leaderboardPlayer?.clubName ?? null,
+      clubLogoUrl: leaderboardPlayer?.clubLogoUrl ?? null,
+    };
+  });
+}
+
 async function buildRecordLeadersSnapshot(
   leaderboardKey: string,
   leaderboardSnapshot: LeaderboardSnapshot | null
@@ -120,16 +165,11 @@ async function buildRecordLeadersSnapshot(
   }));
 }
 
-async function getLeaderboardSnapshotForKey(
-  leaderboardKey: string
-): Promise<LeaderboardSnapshot | null> {
-  try {
-    const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
-    return buildLeaderboardEntriesFromZset(rawEntries);
-  } catch (error) {
-    console.error(`Failed to read leaderboard snapshot for ${leaderboardKey}`, error);
-    return null;
-  }
+// Redis errors are thrown, not turned into an empty leaderboard: a season record check that could
+// not read the goals must fail instead of counting as done.
+async function getLeaderboardSnapshotForKey(leaderboardKey: string): Promise<LeaderboardSnapshot> {
+  const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
+  return buildLeaderboardEntriesFromZset(rawEntries);
 }
 
 export async function refreshLeaderboardSnapshot({
@@ -138,7 +178,9 @@ export async function refreshLeaderboardSnapshot({
 }: RefreshLeaderboardSnapshotProps): Promise<LeaderboardSnapshot | null> {
   try {
     const rawEntries = await redisClient.zrevrange(leaderboardKey, 0, 9, "WITHSCORES");
-    const snapshot: LeaderboardSnapshot = buildLeaderboardEntriesFromZset(rawEntries);
+    const snapshot: LeaderboardSnapshot = await addPlayersToLeaderboardEntries(
+      buildLeaderboardEntriesFromZset(rawEntries)
+    );
 
     await redisClient.set(cacheKey, JSON.stringify(snapshot));
     return snapshot;
@@ -171,7 +213,12 @@ export async function updateLeaderboardsForMatchGoal({
             competitionId: matchCompetitionContext.competitionId,
             leagueRound: matchCompetitionContext.leagueRound,
           })
-        : matchCompetitionContext.cupRoundId;
+        : matchCompetitionContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: matchCompetitionContext.competitionId,
+              cupRoundId: matchCompetitionContext.cupRoundId,
+            })
+          : null;
 
     await updateLeaderboardsOnGoal({
       playerId,
@@ -224,26 +271,86 @@ export async function refreshRoundLeaderboardSnapshot({
   });
 }
 
-export async function checkHourSeasonRecordForHourKey(
-  seasonId: string,
-  hourKey: string
-): Promise<void> {
+interface ListCompletedHourKeysProps {
+  currentDate: Date;
+  startedAt: Date | null;
+}
+
+// Completed hours, oldest first, whose leaderboard may still be in Redis (it expires
+// HOUR_LEADERBOARD_TTL_SECONDS after the last goal of the hour). Hours that ended before startedAt
+// are left out because their goals belong to an earlier round or season.
+export function listCompletedHourKeys({
+  currentDate,
+  startedAt,
+}: ListCompletedHourKeysProps): string[] {
+  const currentHourKey = toZonedHourKey(currentDate);
+  const currentHourStart =
+    Math.floor(currentDate.getTime() / HOUR_IN_MILLISECONDS) * HOUR_IN_MILLISECONDS;
+  const hoursToLookBack = Math.ceil(
+    (env.HOUR_LEADERBOARD_TTL_SECONDS * 1000) / HOUR_IN_MILLISECONDS
+  );
+  const hourKeys: string[] = [];
+
+  for (let hoursAgo = hoursToLookBack; hoursAgo >= 1; hoursAgo -= 1) {
+    const hourStart = currentHourStart - hoursAgo * HOUR_IN_MILLISECONDS;
+    const hourEnd = hourStart + HOUR_IN_MILLISECONDS;
+
+    if (startedAt && hourEnd <= startedAt.getTime()) {
+      continue;
+    }
+
+    const hourKey = toZonedHourKey(new Date(hourStart));
+
+    if (hourKey !== currentHourKey) {
+      hourKeys.push(hourKey);
+    }
+  }
+
+  return hourKeys;
+}
+
+interface CheckHourSeasonRecordForHourKeyProps {
+  db: Transaction;
+  seasonId: string;
+  hourKey: string;
+}
+
+export async function checkHourSeasonRecordForHourKey({
+  db,
+  seasonId,
+  hourKey,
+}: CheckHourSeasonRecordForHourKeyProps): Promise<void> {
   const hourLeaderboardKey = buildHourlyLeaderboardKey(hourKey);
   const snapshot = await getLeaderboardSnapshotForKey(hourLeaderboardKey);
   const leadersSnapshot = await buildRecordLeadersSnapshot(hourLeaderboardKey, snapshot);
 
-  await checkAndUpdateHourSeasonRecord(seasonId, leadersSnapshot);
+  await checkAndUpdateHourSeasonRecord({
+    db,
+    seasonId,
+    leaderboardSnapshot: leadersSnapshot,
+  });
 }
 
-export async function checkRoundSeasonRecordForRoundId(
-  seasonId: string,
-  roundId: string
-): Promise<void> {
+interface CheckRoundSeasonRecordForRoundIdProps {
+  db: Transaction;
+  seasonId: string;
+  roundId: string;
+}
+
+export async function checkRoundSeasonRecordForRoundId({
+  db,
+  seasonId,
+  roundId,
+}: CheckRoundSeasonRecordForRoundIdProps): Promise<void> {
   const roundLeaderboardKey = buildRoundLeaderboardKey(roundId);
   const snapshot = await getLeaderboardSnapshotForKey(roundLeaderboardKey);
   const leadersSnapshot = await buildRecordLeadersSnapshot(roundLeaderboardKey, snapshot);
 
-  await checkAndUpdateRoundSeasonRecord(seasonId, leadersSnapshot);
+  await checkAndUpdateRoundSeasonRecord({
+    db,
+    seasonId,
+    leaderboardSnapshot: leadersSnapshot,
+  });
 }
 
 export async function getCurrentHourLeaderboardSnapshot(): Promise<LeaderboardSnapshot | null> {

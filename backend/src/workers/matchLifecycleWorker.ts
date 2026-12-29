@@ -1,24 +1,31 @@
 import { env } from "@/env";
-import { db } from "@/lib/drizzle";
-import { redisClient } from "@/lib/redis";
+import { db, type Transaction } from "@/lib/drizzle";
 import { finalizeRoundMatches } from "@/services/match/finalize";
 import { buildRoundLeaderboardRewardProcessedKey } from "@/redis/keys/leaderboard";
 import {
   getEarliestInProgressRoundDate,
   getEarliestPendingRoundDate,
   getRoundSeasonContextsByDate,
+  listFinishedRoundDates,
   lockMatchesByDate,
   markRoundFinished,
   markRoundInProgress,
 } from "@/repositories/matchRepository";
 import { lockRoundMatchesForFinalize } from "@/repositories/matchFinalizationRepository";
 import {
+  buildCupLeaderboardRoundId,
   buildLeagueRoundId,
+  checkHourSeasonRecordForHourKey,
   checkRoundSeasonRecordForRoundId,
+  listCompletedHourKeys,
 } from "@/services/leaderboardService";
+import { notifyClubLeadersOfPrizes, type PaidClubPrize } from "@/services/clubPrizesService";
+import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
+import { toZonedHourKey } from "@/utils";
 
 const ROUND_REWARD_PROCESSED_TTL_SECONDS = 7 * 24 * 60 * 60;
+const ROUND_REWARD_RETRY_LOOKBACK_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
 
 type RoundActionResult = {
   roundDate: Date | null;
@@ -68,27 +75,31 @@ interface FinishDueRoundProps {
   currentTime?: Date;
 }
 
+type FinishRoundResult = RoundActionResult & {
+  paidBonuses: PaidClubPrize[];
+};
+
 export async function finishDueRound({
   currentTime = new Date(),
-}: FinishDueRoundProps = {}): Promise<RoundActionResult> {
+}: FinishDueRoundProps = {}): Promise<FinishRoundResult> {
   return db.transaction(async (transaction) => {
     const roundDate = await getEarliestInProgressRoundDate({ db: transaction, now: currentTime });
 
     if (!roundDate) {
-      return { roundDate: null, matchesCount: 0 };
+      return { roundDate: null, matchesCount: 0, paidBonuses: [] };
     }
 
     const lockedMatches = await lockRoundMatchesForFinalize({ db: transaction, roundDate });
 
     if (lockedMatches.length === 0) {
-      return { roundDate, matchesCount: 0 };
+      return { roundDate, matchesCount: 0, paidBonuses: [] };
     }
 
     const statuses = new Set(lockedMatches.map((match) => match.status));
 
     if (statuses.size === 1 && statuses.has("in_progress")) {
       // Atomic round finish: finalize all matches in the round in the same transaction.
-      await finalizeRoundMatches({
+      const paidBonuses = await finalizeRoundMatches({
         db: transaction,
         roundDate,
         lockedMatches,
@@ -96,12 +107,18 @@ export async function finishDueRound({
 
       await markRoundFinished({ db: transaction, roundDate });
 
-      return { roundDate, matchesCount: lockedMatches.length };
+      // Same transaction on purpose: finished matches make the season rewards payable, so the
+      // season records must become visible together with them. If this fails, the round is not
+      // finished and the next tick retries.
+      await checkRoundSeasonRecords({ db: transaction, roundDate });
+      await checkFinalHoursSeasonRecords({ db: transaction, roundDate, currentTime });
+
+      return { roundDate, matchesCount: lockedMatches.length, paidBonuses };
     }
 
     if (statuses.size === 1 && statuses.has("finished")) {
       // Idempotency: another worker already finished this round.
-      return { roundDate, matchesCount: 0 };
+      return { roundDate, matchesCount: 0, paidBonuses: [] };
     }
 
     throw new Error(
@@ -110,7 +127,15 @@ export async function finishDueRound({
   });
 }
 
-async function checkRoundSeasonRecords(roundDate: Date): Promise<void> {
+interface CheckRoundSeasonRecordsProps {
+  db: Transaction;
+  roundDate: Date;
+}
+
+async function checkRoundSeasonRecords({
+  db,
+  roundDate,
+}: CheckRoundSeasonRecordsProps): Promise<void> {
   const roundContexts = await getRoundSeasonContextsByDate({ db, roundDate });
 
   for (const roundContext of roundContexts) {
@@ -119,19 +144,54 @@ async function checkRoundSeasonRecords(roundDate: Date): Promise<void> {
         continue;
       }
 
-      await checkRoundSeasonRecordForRoundId(
-        roundContext.seasonId,
-        buildLeagueRoundId({
+      await checkRoundSeasonRecordForRoundId({
+        db,
+        seasonId: roundContext.seasonId,
+        roundId: buildLeagueRoundId({
           competitionId: roundContext.competitionId,
           leagueRound: roundContext.leagueRound,
-        })
-      );
+        }),
+      });
 
       continue;
     }
 
     if (roundContext.cupRoundId) {
-      await checkRoundSeasonRecordForRoundId(roundContext.seasonId, roundContext.cupRoundId);
+      await checkRoundSeasonRecordForRoundId({
+        db,
+        seasonId: roundContext.seasonId,
+        roundId: buildCupLeaderboardRoundId({
+          competitionId: roundContext.competitionId,
+          cupRoundId: roundContext.cupRoundId,
+        }),
+      });
+    }
+  }
+}
+
+interface CheckFinalHoursSeasonRecordsProps {
+  db: Transaction;
+  roundDate: Date;
+  currentTime: Date;
+}
+
+// The snapshot worker only checks an hour while a match is in progress, so it can miss the last
+// hours of the round. The current hour is included because goals count until the round is finished.
+async function checkFinalHoursSeasonRecords({
+  db,
+  roundDate,
+  currentTime,
+}: CheckFinalHoursSeasonRecordsProps): Promise<void> {
+  const roundContexts = await getRoundSeasonContextsByDate({ db, roundDate });
+  const seasonIds = new Set(roundContexts.map((roundContext) => roundContext.seasonId));
+  const hourKeys = [
+    ...listCompletedHourKeys({ currentDate: currentTime, startedAt: roundDate }),
+    toZonedHourKey(currentTime),
+  ];
+
+  for (const seasonId of seasonIds) {
+    for (const hourKey of hourKeys) {
+      await checkHourSeasonRecordForHourKey({ db, seasonId, hourKey });
     }
   }
 }
@@ -148,43 +208,57 @@ async function processRoundLeaderboardRewardsForDate(roundDate: Date): Promise<v
               competitionId: roundContext.competitionId,
               leagueRound: roundContext.leagueRound,
             })
-        : roundContext.cupRoundId;
+        : roundContext.cupRoundId
+          ? buildCupLeaderboardRoundId({
+              competitionId: roundContext.competitionId,
+              cupRoundId: roundContext.cupRoundId,
+            })
+          : null;
 
     if (!roundId) {
       continue;
     }
 
-    const rewardProcessedKey = buildRoundLeaderboardRewardProcessedKey(roundId);
-    const rewardProcessed = await redisClient.set(
-      rewardProcessedKey,
-      "1",
-      "EX",
-      ROUND_REWARD_PROCESSED_TTL_SECONDS,
-      "NX"
-    );
-
-    if (rewardProcessed !== "OK") {
-      continue;
-    }
-
     try {
-      await processRoundLeaderboardRewards(roundId);
+      await processRewardBatchIfPending({
+        processedKey: buildRoundLeaderboardRewardProcessedKey(roundId),
+        processedTtlSeconds: ROUND_REWARD_PROCESSED_TTL_SECONDS,
+        processRewards: () => processRoundLeaderboardRewards({ roundId }),
+      });
     } catch (error) {
-      await redisClient.del(rewardProcessedKey);
-      throw error;
+      // Retried by retryRoundLeaderboardRewards. It must not block other rounds or the next start.
+      console.error(`Round leaderboard rewards failed roundId=${roundId}`, error);
     }
   }
 }
 
+interface RetryRoundLeaderboardRewardsProps {
+  currentTime?: Date;
+}
+
+export async function retryRoundLeaderboardRewards({
+  currentTime = new Date(),
+}: RetryRoundLeaderboardRewardsProps = {}): Promise<void> {
+  const finishedRoundDates = await listFinishedRoundDates({
+    db,
+    finishedSince: new Date(currentTime.getTime() - ROUND_REWARD_RETRY_LOOKBACK_MILLISECONDS),
+  });
+
+  for (const roundDate of finishedRoundDates) {
+    await processRoundLeaderboardRewardsForDate(roundDate);
+  }
+}
+
 export async function runMatchLifecycleWorkerOnce() {
-  const finishedRound = await finishDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  const finishedRound = await finishDueRound();
 
   if (finishedRound.roundDate && finishedRound.matchesCount > 0) {
-    await checkRoundSeasonRecords(finishedRound.roundDate);
+    await notifyClubLeadersOfPrizes(finishedRound.paidBonuses);
     await processRoundLeaderboardRewardsForDate(finishedRound.roundDate);
   }
 
-  await startDueRound({ currentTime: new Date("2026-02-14T21:00:00Z") });
+  await startDueRound();
+  await retryRoundLeaderboardRewards();
 }
 
 interface StartMatchLifecycleWorkerProps {

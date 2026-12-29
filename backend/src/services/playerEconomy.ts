@@ -3,6 +3,7 @@ import { insertPlayerItemPurchaseLogWithCoins } from "@/repositories/itemPurchas
 import { decrementPlayerCoins, getPlayerCoinsForUpdate } from "@/repositories/playerRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
+import { unlockAchievement } from "@/services/achievements";
 import { createAndDeliverNotification } from "@/services/notification";
 import { assertPositiveInteger, assertStoreItemAllowsCoins } from "@/utils/validation";
 
@@ -40,6 +41,10 @@ export async function buyStoreItemWithPlayerCoins({
 
     if (!storeItem) {
       throw new Error("Store item not found.");
+    }
+
+    if (!storeItem.isAvailableInStore) {
+      throw new Error("Store item is not available in store.");
     }
 
     assertStoreItemAllowsCoins(
@@ -93,37 +98,47 @@ export async function buyStoreItemWithPlayerCoins({
     };
   });
 
-  if (transactionResult.storeItemType === "vip") {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "vip_received",
-      payload: {
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
-  } else if (transactionResult.storeItemType === "transfer_pass") {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "transfer_pass_received",
-      payload: {
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
-  } else {
-    await createAndDeliverNotification({
-      playerId: actorPlayerId,
-      type: "system",
-      payload: {
-        message: "Item received in inventory.",
-        itemId: storeItemId,
-        quantity,
-        reason: "store_purchase_player_coins",
-      },
-    });
+  await unlockAchievement(actorPlayerId, "first_purchase");
+
+  try {
+    if (transactionResult.storeItemType === "vip") {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "vip_received",
+        payload: {
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    } else if (transactionResult.storeItemType === "transfer_pass") {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "transfer_pass_received",
+        payload: {
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    } else {
+      await createAndDeliverNotification({
+        playerId: actorPlayerId,
+        type: "system",
+        payload: {
+          message: "Item received in inventory.",
+          itemId: storeItemId,
+          quantity,
+          reason: "store_purchase_player_coins",
+        },
+      });
+    }
+  } catch (error) {
+    // The purchase is already committed. Failing here would make the client retry and buy twice.
+    console.error(
+      `[player_economy] purchase notification failed playerId=${actorPlayerId} storeItemId=${storeItemId} quantity=${quantity}`,
+      error
+    );
   }
 
   return {

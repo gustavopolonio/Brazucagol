@@ -80,7 +80,7 @@ export function AwardsPage() {
 
               <HighlightCard
                 coins="1.000 moedas"
-                title="Bônus por vitória - cada vitória do clube rende uma premiação adicional"
+                title="Bônus por vitória na liga - cada vitória do clube rende uma premiação adicional e o empate rende metade (500 moedas e 1 VIP de 3h)"
                 vipReward="1 VIP de 6h"
               />
             </div>
@@ -89,7 +89,7 @@ export function AwardsPage() {
       </main>
 
       <Modal
-        description="Premiação individual para os top 10 artilheiros de cada hora."
+        description="Premiação individual para os top 3 artilheiros de cada hora."
         onClose={closeAwardModal}
         open={selectedAwardModal === "hour"}
         title="Top da hora"
