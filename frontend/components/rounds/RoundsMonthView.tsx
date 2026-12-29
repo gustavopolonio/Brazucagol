@@ -60,7 +60,7 @@ export function RoundsMonthView({
         </div>
 
         <p className="text-center text-sm leading-6 text-[var(--rounds-text-secondary)]">
-          Cada bloco representa a rodada que abre naquele dia às 19:00. Clique em qualquer data
+          Cada bloco representa a rodada que abre naquele dia às 19:00 (Brasília). Clique em qualquer data
           para abrir a agenda detalhada.
         </p>
       </div>

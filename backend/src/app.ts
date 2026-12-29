@@ -1,16 +1,23 @@
 import Fastify from "fastify";
 import fastifyCors from "@fastify/cors";
-import { ZodError } from "zod";
 import { env } from "./env";
+import { errorHandler } from "./plugins/errorHandler";
 import { protectedRoutes } from "./plugins/protectedRoutes";
 import { authRoutes } from "./routes/auth";
 import { publicPlayersRoutes } from "./routes/players";
 import { publicClubsRoutes } from "./routes/clubs";
 import { cupsRoutes } from "./routes/cups";
 import { leaguesRoutes } from "./routes/leagues";
+import { publicNewsRoutes } from "./routes/news";
+import { levelsRoutes } from "./routes/levels";
+import { publicSeasonsRoutes } from "./routes/seasons";
+import { competitionsRoutes } from "./routes/competitions";
+import { roundsRoutes } from "./routes/rounds";
+import { rankingsRoutes } from "./routes/rankings";
 import { adminRoutes } from "./plugins/adminRoutes";
 import { startSocketServer } from "./sockets";
 import { paymentsRoutes } from "./routes/payments";
+import { syncAchievementsBestEffort } from "./services/achievements";
 
 const fastify = Fastify({
   logger: true,
@@ -19,7 +26,7 @@ const fastify = Fastify({
 // Configure CORS policies
 fastify.register(fastifyCors, {
   origin: env.CLIENT_URL,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   credentials: true,
   maxAge: 86400,
@@ -31,6 +38,12 @@ fastify.register(publicPlayersRoutes);
 fastify.register(publicClubsRoutes);
 fastify.register(cupsRoutes);
 fastify.register(leaguesRoutes);
+fastify.register(publicNewsRoutes);
+fastify.register(levelsRoutes);
+fastify.register(publicSeasonsRoutes);
+fastify.register(competitionsRoutes);
+fastify.register(roundsRoutes);
+fastify.register(rankingsRoutes);
 fastify.register(paymentsRoutes);
 
 // Protected routes (logged-in users)
@@ -41,24 +54,9 @@ fastify.register(adminRoutes);
 
 startSocketServer(fastify);
 
-// Error 500 handler
-fastify.setErrorHandler((error, _, reply) => {
-  if (error instanceof ZodError) {
-    return reply.status(400).send({
-      error: "ValidationError",
-      message: "Invalid request data",
-      issues: error.issues.map((issue) => ({
-        path: issue.path.join("."),
-        message: issue.message,
-      })),
-    });
-  }
+void syncAchievementsBestEffort();
 
-  return reply.status(500).send({
-    error: "InternalServerError",
-    message: "Unexpected error",
-  });
-});
+fastify.setErrorHandler(errorHandler);
 
 fastify.listen({ port: env.PORT }, (err) => {
   if (err) throw err;

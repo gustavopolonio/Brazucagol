@@ -1,7 +1,12 @@
-import { eq, and } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import {
+  clubMembers,
+  clubs,
+  players,
   seasonRecordHolders,
   seasonRecords,
+  type Club,
+  type Player,
   type SeasonRecord,
   type SeasonRecordType,
 } from "@/db/schema";
@@ -34,32 +39,53 @@ export async function getSeasonRecord({
   return rows[0] ?? null;
 }
 
-interface CreateSeasonRecordProps {
+interface GetSeasonRecordForUpdateProps {
+  db: Transaction;
+  seasonId: string;
+  type: SeasonRecordType;
+}
+
+export async function getSeasonRecordForUpdate({
+  db,
+  seasonId,
+  type,
+}: GetSeasonRecordForUpdateProps): Promise<SeasonRecordRow | null> {
+  const rows = await db
+    .select({
+      id: seasonRecords.id,
+      recordValue: seasonRecords.recordValue,
+    })
+    .from(seasonRecords)
+    .where(and(eq(seasonRecords.seasonId, seasonId), eq(seasonRecords.type, type)))
+    .limit(1)
+    .for("update");
+
+  return rows[0] ?? null;
+}
+
+interface CreateSeasonRecordIfMissingProps {
   db: Transaction | DbClient;
   seasonId: string;
   type: SeasonRecordType;
   recordValue: number;
 }
 
-export async function createSeasonRecord({
+export async function createSeasonRecordIfMissing({
   db,
   seasonId,
   type,
   recordValue,
-}: CreateSeasonRecordProps): Promise<SeasonRecordRow> {
-  const rows = await db
+}: CreateSeasonRecordIfMissingProps): Promise<void> {
+  await db
     .insert(seasonRecords)
     .values({
       seasonId,
       type,
       recordValue,
     })
-    .returning({
-      id: seasonRecords.id,
-      recordValue: seasonRecords.recordValue,
+    .onConflictDoNothing({
+      target: [seasonRecords.seasonId, seasonRecords.type],
     });
-
-  return rows[0];
 }
 
 interface UpdateSeasonRecordValueProps {
@@ -89,4 +115,46 @@ export async function clearSeasonRecordHolders({
   recordId,
 }: ClearSeasonRecordHoldersProps): Promise<void> {
   await db.delete(seasonRecordHolders).where(eq(seasonRecordHolders.seasonRecordId, recordId));
+}
+
+export type SeasonRecordHolderRow = Pick<SeasonRecord, "type" | "recordValue"> & {
+  player: Pick<Player, "id" | "name"> | null;
+  club: Pick<Club, "id" | "name" | "logoUrl"> | null;
+};
+
+interface ListSeasonRecordsWithHoldersProps {
+  db: Transaction | DbClient;
+  seasonId: string;
+}
+
+// One row per record holder, with the club the holder plays for now. A record whose holders deleted
+// their accounts is still returned, with a single row without player.
+export async function listSeasonRecordsWithHolders({
+  db,
+  seasonId,
+}: ListSeasonRecordsWithHoldersProps): Promise<SeasonRecordHolderRow[]> {
+  const activeHolders = db
+    .select({
+      seasonRecordId: seasonRecordHolders.seasonRecordId,
+      playerId: players.id,
+    })
+    .from(seasonRecordHolders)
+    .innerJoin(players, eq(seasonRecordHolders.playerId, players.id))
+    .where(isNull(players.deletedAt))
+    .as("active_holders");
+
+  return db
+    .select({
+      type: seasonRecords.type,
+      recordValue: seasonRecords.recordValue,
+      player: { id: players.id, name: players.name },
+      club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+    })
+    .from(seasonRecords)
+    .leftJoin(activeHolders, eq(activeHolders.seasonRecordId, seasonRecords.id))
+    .leftJoin(players, eq(players.id, activeHolders.playerId))
+    .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
+    .leftJoin(clubs, and(eq(clubMembers.clubId, clubs.id), isNull(clubs.deletedAt)))
+    .where(eq(seasonRecords.seasonId, seasonId))
+    .orderBy(asc(seasonRecords.type), asc(players.name));
 }

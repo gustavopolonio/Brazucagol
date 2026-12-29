@@ -9,7 +9,11 @@ import {
 import { resolveCooldownTtlInSeconds } from "@/utils/gameplay";
 import { getPlayerClubMembership } from "@/repositories/clubMembersRepository";
 import { getLevelForTotalGoals } from "@/repositories/levelsRepository";
-import { getMatchByIdForUpdate, incrementMatchGoals } from "@/repositories/matchRepository";
+import {
+  getMatchByIdForUpdate,
+  incrementMatchGoals,
+  type MatchRow,
+} from "@/repositories/matchRepository";
 import {
   getPlayerById,
   incrementPlayerCoins,
@@ -23,8 +27,13 @@ import {
 } from "@/repositories/playerRoundStatsRepository";
 import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
 import { GoalActionType } from "@/types/goal.types";
+import { doesGoalCountForClub } from "@/services/cup/squad";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
+import {
+  evaluateGoalAchievements,
+  type EvaluateGoalAchievementsParams,
+} from "@/services/achievements";
 
 type GoalAttemptResolved = {
   matchId: string;
@@ -52,6 +61,9 @@ export type GoalActionResult =
     }
   | {
       status: "match_not_in_progress";
+    }
+  | {
+      status: "offline";
     };
 
 interface AttemptGoalActionProps {
@@ -81,8 +93,9 @@ function getPlayerRoundStatsColumns(actionType: GoalActionType): {
   throw new Error(`Unsupported action type: ${actionType}`);
 }
 
-const GOAL_PROBABILITY_BY_ACTION: Record<GoalActionType, number> = {
-  auto: env.GOAL_PROBABILITY_AUTO,
+type ManualGoalActionType = Exclude<GoalActionType, "auto">;
+
+const GOAL_PROBABILITY_BY_ACTION: Record<ManualGoalActionType, number> = {
   penalty: env.GOAL_PROBABILITY_PENALTY,
   free_kick: env.GOAL_PROBABILITY_FREE_KICK,
   trail: env.GOAL_PROBABILITY_TRAIL,
@@ -94,7 +107,7 @@ const COIN_REWARD_BY_ACTION: Partial<Record<GoalActionType, number>> = {
   trail: 25,
 };
 
-function rollGoalScoringChance(actionType: GoalActionType) {
+function rollGoalScoringChance(actionType: ManualGoalActionType) {
   return Math.random() < GOAL_PROBABILITY_BY_ACTION[actionType];
 }
 
@@ -108,6 +121,7 @@ export async function attemptGoalAction({
   actionType,
 }: AttemptGoalActionProps): Promise<GoalActionResult> {
   let cooldownToken: string | null = null;
+  let achievementProgress: EvaluateGoalAchievementsParams | null = null;
   let acquiredCooldownTtlInSeconds: number | null = null;
 
   try {
@@ -119,7 +133,7 @@ export async function attemptGoalAction({
 
     if (isOffline) {
       await clearGameplayPresence(playerId);
-      return;
+      return { status: "offline" };
     }
 
     const goalAttemptResult: GoalActionResult = await db.transaction(async (transaction) => {
@@ -202,7 +216,7 @@ export async function attemptGoalAction({
 
       const didScore = rollGoalScoringChance(actionType);
       let updatedPlayerRoundStats = updatedPlayerRoundStatsAfterAttempt;
-      let updatedMatch = match;
+      let updatedMatch: MatchRow = match;
 
       if (didScore) {
         updatedPlayerRoundStats = await incrementPlayerRoundStatsColumns({
@@ -212,11 +226,20 @@ export async function attemptGoalAction({
           columnNames: [goalColumnName],
         });
 
-        updatedMatch = await incrementMatchGoals({
+        const isClubGoal = await doesGoalCountForClub({
           db: transaction,
-          matchId,
-          scoringSide,
+          match,
+          clubId: playerClubMembership.clubId,
+          playerId,
         });
+
+        if (isClubGoal) {
+          updatedMatch = await incrementMatchGoals({
+            db: transaction,
+            matchId,
+            scoringSide,
+          });
+        }
 
         const coinReward = resolveCoinReward(actionType);
 
@@ -239,15 +262,18 @@ export async function attemptGoalAction({
         throw new Error("Player total stats not found.");
       }
 
+      const matchGoals =
+        updatedPlayerRoundStats.autoGoal +
+        updatedPlayerRoundStats.penaltyGoal +
+        updatedPlayerRoundStats.freeKickGoal +
+        updatedPlayerRoundStats.trailGoal;
+
       const effectiveTotalGoals =
         playerTotalStats.autoGoal +
         playerTotalStats.penaltyGoal +
         playerTotalStats.freeKickGoal +
         playerTotalStats.trailGoal +
-        updatedPlayerRoundStats.autoGoal +
-        updatedPlayerRoundStats.penaltyGoal +
-        updatedPlayerRoundStats.freeKickGoal +
-        updatedPlayerRoundStats.trailGoal;
+        matchGoals;
 
       const nextLevel = await getLevelForTotalGoals({
         db: transaction,
@@ -264,6 +290,15 @@ export async function attemptGoalAction({
         });
         playerLevel = nextLevel.id;
       }
+
+      achievementProgress = {
+        playerId,
+        didScore,
+        matchGoals,
+        totalGoals: effectiveTotalGoals,
+        previousLevel: player.level,
+        level: playerLevel,
+      };
 
       return {
         status: didScore ? "scored" : "missed",
@@ -282,6 +317,10 @@ export async function attemptGoalAction({
         playerId,
         appliedCooldownTtlInSeconds: acquiredCooldownTtlInSeconds,
       });
+    }
+
+    if (achievementProgress) {
+      await evaluateGoalAchievements(achievementProgress);
     }
 
     if (goalAttemptResult?.status === "scored") {

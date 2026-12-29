@@ -17,6 +17,9 @@ const envSchema = z.object({
 
   // Auth
   BETTER_AUTH_SECRET: z.string(),
+  // Public origin of this API. Required in production (checked below): with https, Better Auth sets the
+  // session cookie as `Secure` and with the `__Secure-` prefix.
+  BETTER_AUTH_URL: z.url().optional(),
 
   // Google
   GOOGLE_CLIENT_ID: z.string(),
@@ -40,23 +43,29 @@ const envSchema = z.object({
   PRESENCE_CLEANUP_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec
   LEADERBOARD_SNAPSHOT_INTERVAL_MS: z.coerce.number().default(10000), // 10 sec
   SEASON_LEADERBOARD_REWARD_WORKER_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec
+  SEASON_ROLLOVER_WORKER_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec
   ONLINE_PLAYERS_COUNT_INTERVAL_MS: z.coerce.number().default(60000), // 60 sec
   ONLINE_WINDOW_MS: z.coerce.number().int().positive().default(60000), // 60 sec
   PRESIDENT_ACTIVITY_WORKER_INTERVAL_MS: z.coerce.number().default(86400000), // 1 day
   TRANSFER_PROPOSAL_EXPIRATION_WORKER_INTERVAL_MS: z.coerce.number().default(3600000), // 1 hour
+  NEWS_PUBLICATION_WORKER_INTERVAL_MS: z.coerce.number().default(10000), // 10 sec
 
   // Leaderboard TTLs (history window)
   HOUR_LEADERBOARD_TTL_SECONDS: z.coerce.number().int().positive().default(7200), // 2 hours
   ROUND_LEADERBOARD_TTL_SECONDS: z.coerce.number().int().positive().default(604800), // 7 days
 
   // Probabilities
-  GOAL_PROBABILITY_AUTO: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_PENALTY: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_FREE_KICK: z.coerce.number().min(0).max(1),
   GOAL_PROBABILITY_TRAIL: z.coerce.number().min(0).max(1),
 });
 
-const _env = envSchema.safeParse(process.env);
+const _env = envSchema
+  .refine(({ NODE_ENV, BETTER_AUTH_URL }) => NODE_ENV !== "production" || BETTER_AUTH_URL, {
+    path: ["BETTER_AUTH_URL"],
+    message: "Required when NODE_ENV is production",
+  })
+  .safeParse(process.env);
 
 if (!_env.success) {
   console.error("Invalid environment variables", _env.error.format());
