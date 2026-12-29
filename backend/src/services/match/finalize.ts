@@ -8,6 +8,7 @@ import {
   lockRoundMatchesForFinalize,
   updateMatchWinner,
 } from "@/repositories/matchFinalizationRepository";
+import { payLeagueMatchBonuses, type PaidClubPrize } from "@/services/clubPrizesService";
 
 type FinalizeMatchProps = {
   db: Transaction;
@@ -22,7 +23,8 @@ function flipCoinForCupWinner(match: FinalizableMatch): string | null {
   return winnerClubId;
 }
 
-export async function finalizeMatch({ db, match }: FinalizeMatchProps) {
+// Returns the bonuses paid to the clubs, so the caller can notify them after the commit.
+export async function finalizeMatch({ db, match }: FinalizeMatchProps): Promise<PaidClubPrize[]> {
   if (match.type === "cup") {
     if (!match.clubHomeId || !match.clubAwayId) {
       throw new Error(`Cup match ${match.id} is missing clubs to finalize.`);
@@ -57,6 +59,8 @@ export async function finalizeMatch({ db, match }: FinalizeMatchProps) {
 
   if (match.type === "league") {
     await applyLeagueStandingsForMatch({ db, matchId: match.id });
+
+    return payLeagueMatchBonuses({ db, match, winnerClubId });
   }
 
   if (match.type === "cup") {
@@ -66,6 +70,8 @@ export async function finalizeMatch({ db, match }: FinalizeMatchProps) {
       winnerClubId: winnerClubId!,
     });
   }
+
+  return [];
 }
 
 type FinalizeRoundMatchesProps = {
@@ -78,12 +84,14 @@ export async function finalizeRoundMatches({
   db,
   roundDate,
   lockedMatches,
-}: FinalizeRoundMatchesProps) {
+}: FinalizeRoundMatchesProps): Promise<PaidClubPrize[]> {
   const matchesToFinalize = lockedMatches ?? (await lockRoundMatchesForFinalize({ db, roundDate }));
 
+  const paidBonuses: PaidClubPrize[] = [];
+
   for (const match of matchesToFinalize) {
-    await finalizeMatch({ db, match });
+    paidBonuses.push(...(await finalizeMatch({ db, match })));
   }
 
-  return matchesToFinalize.length;
+  return paidBonuses;
 }

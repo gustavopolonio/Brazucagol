@@ -33,6 +33,9 @@ export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
   "round",
   "season_leaderboard",
   "season_record",
+  "league_prize",
+  "cup_prize",
+  "league_match_bonus",
 ]);
 export const divisionMovementTypeEnum = pgEnum("division_movement_type", ["promoted", "relegated"]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
@@ -286,6 +289,9 @@ export const rewardPayouts = pgTable(
     // round -> competition id + league round (or cup round id)
     // season_leaderboard -> season id
     // season_record -> season id + record type
+    // league_prize -> competition id + division number + placement
+    // cup_prize -> competition id + placement
+    // league_match_bonus -> match id + club id
     periodKey: varchar("period_key", { length: 255 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
