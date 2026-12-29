@@ -46,7 +46,8 @@ type Avatar3dEditorProps = {
   isCaptain?: boolean;
   currentConfig: Avatar3dConfig;
   ownedOptionIds: string[];
-  onBuyOption: (optionId: string) => void;
+  /** Without it, the options that the player does not own cannot be chosen. */
+  onBuyOption?: (optionId: string) => void;
   onClose: () => void;
   onDraftChange: (draftConfig: Avatar3dConfig) => void;
   // A saved avatar is in use now, and also in the preview.
@@ -91,7 +92,7 @@ function OptionGrid<TId extends string>({
   selectedId: TId;
   ownedOptionIds: string[];
   onSelect: (id: TId) => void;
-  onBuy: (id: TId) => void;
+  onBuy?: (id: TId) => void;
 }>) {
   const ownedSet = new Set(ownedOptionIds);
   return (
@@ -108,10 +109,11 @@ function OptionGrid<TId extends string>({
                 ? "border-[var(--homepage-highlight-border)] ring-2 ring-[rgba(132,212,0,0.32)]"
                 : "border-[var(--homepage-panel-divider)] hover:border-[var(--homepage-highlight-border)]",
             )}
+            disabled={!isOwned && !onBuy}
             key={option.id}
             onClick={() => {
               // Mock purchase until the store API exists (#34/#42): buying also selects the item.
-              if (!isOwned) onBuy(option.id);
+              if (!isOwned) onBuy?.(option.id);
               onSelect(option.id);
             }}
             variant="unstyled"

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { CreatePlayerScreen } from "@/components/create-player/CreatePlayerScreen";
 import { LoginPrompt } from "@/components/session/LoginPrompt";
-import { LogoutButton } from "@/components/session/LogoutButton";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { SessionPanel } from "@/components/session/SessionPanel";
 import { Button } from "@/components/ui/Button";
@@ -42,16 +42,7 @@ export function SessionGuard({ children }: Readonly<{ children: ReactNode }>) {
     return <LoginPrompt />;
 
   case "withoutPlayer":
-    return (
-      <SessionPanel title="Crie seu jogador">
-        <p>Você ainda não tem um jogador. Crie o seu para entrar em campo.</p>
-        {/* The screen that creates the player does not exist yet (#43). */}
-        <Button className="rounded-full px-6 py-3 text-sm font-black" disabled variant="primary">
-          Criar jogador (em breve)
-        </Button>
-        <LogoutButton label="Sair" />
-      </SessionPanel>
-    );
+    return <CreatePlayerScreen />;
 
   case "unavailable":
     return (

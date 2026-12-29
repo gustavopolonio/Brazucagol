@@ -71,6 +71,9 @@ and the code is taken out of the address. A user without a player sees "Crie seu
   (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
+- `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
+  a player. `SessionGuard` shows it in any address, and opens the game there when the session has a player. With mock
+  data it is only in `/criar-jogador`.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -151,6 +154,12 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
   tells that it happened: the header shows the previous club until the profile is loaded again.
 - "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
+- Create player: the avatar is not sent, because `POST /players` only accepts the 2D one (#152). The look stays in the
+  memory of the browser until the page is reloaded, with the default kit and not the colors of the club. The options with
+  a price cannot be chosen there, because a new player has no coins.
+- Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname. The
+  answer of `POST /players` does not say if the free transfer pass was given: the screen promises it, but a store
+  without the pass item (`seed:store-items` not run) gives none.
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
@@ -234,7 +243,7 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
 5. In `frontend/`: `NEXT_PUBLIC_SERVER_URL=http://localhost:3311 pnpm dev -p 3310`.
 6. In a private window (cookies are shared by all the ports of `localhost`), open:
    - `http://localhost:3312/login/with-player`: the socket connects and sends heartbeats;
-   - `http://localhost:3312/login/without-player`: "create player" prompt, no socket;
+   - `http://localhost:3312/login/without-player`: "create player" screen, no socket;
    - `http://localhost:3312/login/missing-player`: the client connects and the server rejects it.
 
    For `/admin`, open `without-player` once, and then make it an admin in the **throwaway** database:
