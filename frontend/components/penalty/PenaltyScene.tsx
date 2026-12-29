@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
-import { DEFAULT_GOALKEEPER_KIT, type GoalkeeperKit } from "./goalkeeperKit";
+import { DEFAULT_GOALKEEPER_KIT, DEFAULT_WALL_KIT, type GoalkeeperKit, type WallKit } from "./goalkeeperKit";
 import { PenaltyDirectionButtons } from "./PenaltyDirectionButtons";
+import { KICK_ACTIONS, type KickActionId } from "./penaltyKickTypes";
 import { canClosePenalty, PENALTY_PHASE_SECONDS, type KickMoments, type PenaltyOutcome } from "./penaltySequence";
 import { PenaltyCanvas } from "./scene/PenaltyCanvas";
 import { usePenaltyResult } from "./usePenaltyResult";
@@ -23,8 +24,20 @@ const OUTCOME_TEXTS: Record<PenaltyOutcome, { text: string; className: string }>
   missed: { text: "Pra fora!", className: "text-white" },
 };
 
-const RESULT_FAILURE_TEXT = "Não foi possível cobrar o pênalti agora. Tente novamente.";
-const SCENE_FAILURE_TEXT = "Não foi possível carregar a cena do pênalti.";
+const ACTION_TEXTS: Record<KickActionId, { title: string; close: string; resultFailure: string; sceneFailure: string }> = {
+  penalty: {
+    title: "Cobrança de pênalti",
+    close: "Fechar pênalti",
+    resultFailure: "Não foi possível cobrar o pênalti agora. Tente novamente.",
+    sceneFailure: "Não foi possível carregar a cena do pênalti.",
+  },
+  free_kick: {
+    title: "Cobrança de falta",
+    close: "Fechar falta",
+    resultFailure: "Não foi possível cobrar a falta agora. Tente novamente.",
+    sceneFailure: "Não foi possível carregar a cena da falta.",
+  },
+};
 
 /** Without WebGL the player still chooses and sees the result. */
 function SceneUnavailable({ onReady }: Readonly<{ onReady: (kickMoments: Record<string, KickMoments>) => void }>) {
@@ -44,19 +57,30 @@ function keepFocusInside(dialog: HTMLElement, event: KeyboardEvent) {
 }
 
 type PenaltySceneProps = {
+  // Read once, when the scene opens.
+  actionId: KickActionId;
   onClose: () => void;
-  // Both come from the clubs; the defaults are used until the clubs API exists.
+  // They come from the clubs; the defaults are used until the clubs API exists.
   kickerKit?: Avatar3dKit;
   goalkeeperKit?: GoalkeeperKit;
+  wallKit?: WallKit;
 };
 
-export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeperKit = DEFAULT_GOALKEEPER_KIT }: Readonly<PenaltySceneProps>) {
+/** The penalty or the free kick, in the whole screen. */
+export function PenaltyScene({
+  actionId,
+  onClose,
+  kickerKit = DEFAULT_CLUB_KIT,
+  goalkeeperKit = DEFAULT_GOALKEEPER_KIT,
+  wallKit = DEFAULT_WALL_KIT,
+}: Readonly<PenaltySceneProps>) {
   const kickerConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
-  const resultSource = usePenaltyResult();
-  const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence("penalty", resultSource, onClose);
+  const resultSource = usePenaltyResult(actionId);
+  const { sequence, sequenceRef, startChoosing, failScene, chooseKick, requestClose } = usePenaltySequence(actionId, resultSource, onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { phase, kickTypeId, outcome, failureText } = sequence;
   const hasChosen = kickTypeId !== null;
+  const texts = ACTION_TEXTS[actionId];
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -86,7 +110,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
 
   return createPortal(
     <div
-      aria-label="Cobrança de pênalti"
+      aria-label={texts.title}
       aria-modal="true"
       className={cn(
         "fixed inset-0 z-[1000] touch-none overflow-hidden bg-[linear-gradient(180deg,#3f8fd6_0%,#a9d8f5_38%,#3f9d2c_39%,#378f26_100%)] outline-none transition-opacity select-none",
@@ -100,12 +124,14 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
     >
       <Avatar3dErrorBoundary fallback={<SceneUnavailable onReady={startChoosing} />}>
         <PenaltyCanvas
+          actionId={actionId}
           goalkeeperKit={goalkeeperKit}
           kickerConfig={kickerConfig}
           kickerKit={kickerKit}
           onLoadFailed={failScene}
           onReady={startChoosing}
           sequenceRef={sequenceRef}
+          wallKit={wallKit}
         />
       </Avatar3dErrorBoundary>
 
@@ -113,7 +139,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
         <div className="flex min-h-12 w-full items-start justify-end">
           {canClosePenalty(sequence) && phase !== "failed" ? (
             <Button
-              aria-label="Fechar pênalti"
+              aria-label={texts.close}
               className="pointer-events-auto flex h-12 w-12 items-center justify-center bg-black/45 text-white hover:bg-black/60"
               onClick={requestClose}
               radius="full"
@@ -130,7 +156,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
         {phase === "choosing" ? (
           <div className="flex w-full flex-col items-center gap-3">
             <p className="rounded-full bg-black/45 px-4 py-2 text-base font-black text-white [@media(max-height:480px)]:hidden">Escolha o canto</p>
-            <PenaltyDirectionButtons onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
+            <PenaltyDirectionButtons kickTypes={KICK_ACTIONS[actionId].kickTypes} onChoose={chooseKick} selectedKickTypeId={kickTypeId} />
           </div>
         ) : null}
       </div>
@@ -138,7 +164,7 @@ export function PenaltyScene({ onClose, kickerKit = DEFAULT_CLUB_KIT, goalkeeper
       {phase === "failed" ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-6">
           <div className="flex w-full max-w-sm flex-col items-center gap-5 rounded-[20px] bg-white p-6 text-center shadow-[0_28px_70px_rgba(0,0,0,0.4)]" role="alert">
-            <p className="text-lg font-black text-(--homepage-panel-text-strong)">{failureText ?? (hasChosen ? RESULT_FAILURE_TEXT : SCENE_FAILURE_TEXT)}</p>
+            <p className="text-lg font-black text-(--homepage-panel-text-strong)">{failureText ?? (hasChosen ? texts.resultFailure : texts.sceneFailure)}</p>
             <Button autoFocus className="min-h-12 w-full touch-manipulation text-base font-black" onClick={requestClose} radius="xl" variant="primary">
               Fechar
             </Button>

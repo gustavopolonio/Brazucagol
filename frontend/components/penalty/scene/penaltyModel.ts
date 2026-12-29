@@ -13,6 +13,9 @@ import { createGeometryCopier } from "./geometryCopies";
 export const PENALTY_MODEL_URL = "/penalty/penalty-scene.glb";
 // The clips of the kicker and of the goalkeeper (avatar-source/README-penalty-animations.md). Only this scene loads it.
 export const PENALTY_ANIMATIONS_URL = "/penalty/penalty-animations.glb";
+// More grass, the places of everybody and the clips of the free kick (avatar-source/README-freekick.md). The penalty does not load them.
+export const FREE_KICK_MODEL_URL = "/penalty/freekick-scene.glb";
+export const FREE_KICK_ANIMATIONS_URL = "/penalty/freekick-animations.glb";
 // See-through: what is behind the net must still be drawn.
 const NET_MATERIAL = "goal_net";
 
@@ -21,8 +24,8 @@ export function usePenaltyModel() {
 }
 
 /** The file only has clips and the bones they move: nothing of it is drawn, so there is nothing to release. */
-export function usePenaltyAnimations(): THREE.AnimationClip[] {
-  const { animations, parser } = useGLTF(PENALTY_ANIMATIONS_URL, USES_DRACO);
+export function usePenaltyAnimations(url: string): THREE.AnimationClip[] {
+  const { animations, parser } = useGLTF(url, USES_DRACO);
   return useMemo(() => {
     fillClipUserData(animations, parser.json);
     return animations;
@@ -49,9 +52,12 @@ function createPartMaterial(source: THREE.Material, quality: Avatar3dQuality): T
   return material;
 }
 
-/** A copy of one part of the model for this scene. It shares the geometries and the pictures with the file. */
 export function usePenaltyPart(name: "goal" | "ball" | "pitch" | "stadium", quality: Avatar3dQuality): THREE.Object3D {
-  const { scene } = usePenaltyModel();
+  return usePartCopy(usePenaltyModel().scene, name, quality);
+}
+
+/** A copy of one part of a model for this scene. It shares the geometries and the pictures with the file. */
+export function usePartCopy(scene: THREE.Object3D, name: string, quality: Avatar3dQuality): THREE.Object3D {
   const part = useMemo(() => {
     const copy = getPartOfModel(scene, name).clone();
     copy.traverse((object) => {
@@ -111,8 +117,8 @@ function releaseModel(model: THREE.Object3D) {
  * The file stays in memory for the next time, and every canvas that drew it stays subscribed to it. Releasing it here
  * empties the GPU and lets the closed canvas go. Only this scene draws it (for the avatar file see separateGeometries).
  */
-export function ModelRelease() {
-  const { scene } = usePenaltyModel();
+export function ModelRelease({ url }: Readonly<{ url: string }>) {
+  const { scene } = useGLTF(url, USES_DRACO);
 
   useEffect(() => {
     return () => releaseModel(scene);

@@ -10,6 +10,7 @@ import { Avatar3dGroundShadow } from "@/components/avatar3d/Avatar3dStudio";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import { getKickerPlace, getKickerPoses, type PenaltyClips } from "../penaltyClips";
+import type { FieldPoint } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
 import { keepAlwaysDrawn, moveShadow, poseCharacter } from "./characterPose";
@@ -18,12 +19,13 @@ import { disposeSkeletons, separateGeometries } from "./penaltyModel";
 type KickerAvatarProps = {
   sequenceRef: RefObject<PenaltySequence>;
   clips: PenaltyClips;
+  ballSpot: FieldPoint;
   config: Avatar3dConfig;
   clubKit: Avatar3dKit;
   quality: Avatar3dQuality;
 };
 
-export function KickerAvatar({ sequenceRef, clips, config, clubKit, quality }: Readonly<KickerAvatarProps>) {
+export function KickerAvatar({ sequenceRef, clips, ballSpot, config, clubKit, quality }: Readonly<KickerAvatarProps>) {
   const avatarRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const shadowRef = useRef<THREE.Group>(null);
@@ -49,7 +51,7 @@ export function KickerAvatar({ sequenceRef, clips, config, clubKit, quality }: R
   useFrame(({ clock }) => {
     const avatar = avatarRef.current;
     if (!avatar || !mixerRef.current) return;
-    const { x, y, z } = getKickerPlace(sequenceRef.current, clips);
+    const { x, y, z } = getKickerPlace(sequenceRef.current, clips, ballSpot);
     avatar.position.set(x, y, z);
     poseCharacter(mixerRef.current, getKickerPoses(sequenceRef.current, clips, clock.elapsedTime));
     if (shadowRef.current) moveShadow(shadowRef.current, avatar);

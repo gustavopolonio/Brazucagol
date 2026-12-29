@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ManualGoalActionType } from "@/lib/socket-events";
-
 import { createPenaltyAttempt, type PenaltyAttempt } from "./penaltyAttempt";
+import type { KickActionId } from "./penaltyKickTypes";
 import type { PenaltyResultSource } from "./penaltyResult";
 import { advancePenaltySequence, INITIAL_PENALTY_SEQUENCE, LONGEST_FRAME_SECONDS, type KickMoments, type PenaltySequence, type PenaltySequenceEvent } from "./penaltySequence";
 
 /** Runs the sequence with its own clock, so it also ends when the 3D scene cannot be drawn. */
-export function usePenaltySequence(actionType: ManualGoalActionType, resultSource: PenaltyResultSource, onFinished: () => void) {
+export function usePenaltySequence(actionId: KickActionId, resultSource: PenaltyResultSource, onFinished: () => void) {
   // The scene reads the time from the ref at every frame; the state only changes with the phase.
-  const sequenceRef = useRef<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
-  const [sequence, setSequence] = useState<PenaltySequence>(INITIAL_PENALTY_SEQUENCE);
+  const [sequence, setSequence] = useState<PenaltySequence>(() => ({ ...INITIAL_PENALTY_SEQUENCE, actionId }));
+  const sequenceRef = useRef<PenaltySequence>(sequence);
   const attemptRef = useRef<PenaltyAttempt | null>(null);
 
   const sendEvent = useCallback((event: PenaltySequenceEvent) => {
@@ -21,7 +20,7 @@ export function usePenaltySequence(actionType: ManualGoalActionType, resultSourc
   }, []);
 
   useEffect(() => {
-    const attempt = createPenaltyAttempt({ actionType, resultSource, getSequence: () => sequenceRef.current, sendEvent });
+    const attempt = createPenaltyAttempt({ actionType: actionId, resultSource, getSequence: () => sequenceRef.current, sendEvent });
     attemptRef.current = attempt;
     let lastTime = performance.now();
     let request = window.requestAnimationFrame(function passTime(time) {
@@ -34,7 +33,7 @@ export function usePenaltySequence(actionType: ManualGoalActionType, resultSourc
       attempt.cancel();
       window.cancelAnimationFrame(request);
     };
-  }, [actionType, resultSource, sendEvent]);
+  }, [actionId, resultSource, sendEvent]);
 
   useEffect(() => {
     if (sequence.isFinished) onFinished();
