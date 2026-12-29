@@ -1,8 +1,8 @@
 /**
  * Events of the game socket. They mirror the backend by hand, so that no backend code enters the bundle:
  * `backend/src/types/goal.types.ts`, `backend/src/services/goalScoringService.ts` (`GoalActionResult`),
- * `backend/src/sockets/handlers/gameplay.ts`, `backend/src/types/leaderboard.types.ts` and
- * `backend/src/sockets/emitters/`.
+ * `backend/src/sockets/handlers/gameplay.ts`, `backend/src/types/leaderboard.types.ts`,
+ * `backend/src/types/news.types.ts`, `backend/src/services/notification.ts` and `backend/src/sockets/emitters/`.
  */
 export type GoalActionType = "auto" | "penalty" | "free_kick" | "trail";
 
@@ -55,12 +55,31 @@ export type OnlinePlayersCountPayload = {
   count: number;
 };
 
+export type NewsPublishedPayload = {
+  id: string;
+  publishedAt: string;
+  summary: string | null;
+  title: string;
+};
+
+export type PlayerNotificationPayload = {
+  createdAt: string;
+  id: string;
+  /** Its fields depend on the type. */
+  payload: Record<string, unknown>;
+  readAt: string | null;
+  type: string;
+};
+
 export type ServerToClientEvents = {
   goal_result: (result: GoalResult) => void;
   "leaderboard:hour_snapshot": (snapshot: LeaderboardSnapshot) => void;
   "leaderboard:round_snapshot": (snapshot: LeaderboardSnapshot) => void;
   "leaderboard:season_snapshot": (snapshot: LeaderboardSnapshot) => void;
+  /** A post that was just published, by an admin or because its scheduled time arrived. */
+  "news:published": (news: NewsPublishedPayload) => void;
   online_players_count: (payload: OnlinePlayersCountPayload) => void;
+  "player:notification": (notification: PlayerNotificationPayload) => void;
 };
 
 export type ClientToServerEvents = {
