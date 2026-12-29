@@ -47,6 +47,8 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
+- `components/news/news-markdown.ts`: rules of the body of a post, which is markdown. HTML is shown as text, and only
+  http(s) links and images are used. The title and the summary are plain text.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
@@ -85,8 +87,7 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The levels seeded by PR #72 have placeholder icons (`level-1`), not addresses, so every level shows a star until
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
 - The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
-- The posts have no category in the API, so `/noticias` shows it only with mock data. The body is meant to be markdown,
-  but it is shown as plain text, with its marks: no HTML is ever made from it.
+- The posts have no category in the API, so `/noticias` shows it only with mock data.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
   because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
