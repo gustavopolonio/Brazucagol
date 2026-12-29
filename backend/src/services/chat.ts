@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import { db } from "@/lib/drizzle";
 import {
   getChatPlayerById,
@@ -27,7 +28,6 @@ import {
 
 const MAX_CHAT_MESSAGE_LENGTH = 500;
 const MAX_PRIVATE_CONVERSATIONS = 100;
-const DELETED_PLAYER_NAME = "Deleted player";
 
 // Line breaks are the only control character allowed: the message composer is multiline.
 const FORBIDDEN_CONTROL_CHARACTER_PATTERN = new RegExp("[^\\P{Cc}\\n]", "u");

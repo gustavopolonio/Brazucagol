@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { drizzle } from "drizzle-orm/pg-proxy";
 import Fastify, { type FastifyInstance } from "fastify";
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const PLAYER_ID = "22222222-2222-4222-8222-222222222222";
@@ -119,14 +120,14 @@ test("returns the movements in the order of the query, with only the documented 
   assert.deepEqual(response.json(), {
     movements: [
       {
-        player: { id: PLAYER_ID, name: "Player 2" },
+        player: { id: PLAYER_ID, name: "Player 2", isDeleted: false },
         fromClub,
         toClub,
         transferredAt: "2026-12-29T12:00:00.500Z",
         tookEffectNextRound: true,
       },
       {
-        player: { id: OTHER_PLAYER_ID, name: "Player 3" },
+        player: { id: OTHER_PLAYER_ID, name: "Player 3", isDeleted: false },
         fromClub,
         toClub,
         transferredAt: "2026-12-28T12:00:00.000Z",
@@ -145,7 +146,8 @@ test("a deleted player is listed as retired, without the real name", async () =>
 
   assert.deepEqual(response.json().movements[0].player, {
     id: PLAYER_ID,
-    name: "Jogador aposentado",
+    name: DELETED_PLAYER_NAME,
+    isDeleted: true,
   });
   assert.doesNotMatch(response.body, /Player 2/);
 });

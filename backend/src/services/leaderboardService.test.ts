@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, mock, test } from "node:test";
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import { LEADERBOARD_CACHE_HOUR_KEY } from "@/redis/keys/leaderboard";
 import type { LeaderboardPlayerRow } from "@/repositories/leaderboardRepository";
 
@@ -118,7 +119,7 @@ test("players without a club and deleted players keep their place, with one quer
   await leaderboardService.refreshCurrentHourLeaderboardSnapshot();
 
   assert.deepEqual(await leaderboardService.getCurrentHourLeaderboardSnapshot(), [
-    { playerId: DELETED_PLAYER_ID, goals: 9, playerName: null, ...NO_CLUB },
+    { playerId: DELETED_PLAYER_ID, goals: 9, playerName: DELETED_PLAYER_NAME, ...NO_CLUB },
     { playerId: PLAYER_WITHOUT_CLUB_ID, goals: 8, playerName: "ReiDoDrible", ...NO_CLUB },
     { ...PLAYER_WITH_CLUB_ROW, goals: 7 },
   ]);
