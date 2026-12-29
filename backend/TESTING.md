@@ -66,14 +66,20 @@ code, so their queries do not belong in the `repositories` layer.
 - Deny, cancel and expire (after 3 days) give the pass back once (I)
 - Change of club with the player's own transfer pass (I)
 
+### Avatars
+
+- 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)
+- Save, list, change, equip and delete, only of the own player; limit and names, also concurrent (I)
+- A 2D avatar from before is answered as the default 3D one, in every route that shows an avatar (U, I)
+
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`; session and roles
+- HTTP routes, except `GET /players/me/cooldowns` and the avatars; session and roles
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
 - Season creation, schedule, pauses and rollover (promotion and relegation), cup bracket, third-place match
-- Chat, news, notifications list, saved avatars, transfer market search
+- Chat, news, notifications list, transfer market search
 - Achievements, except the ones unlocked in the flows above
 - The `setInterval` loop of the workers and the real expiration of keys in Redis

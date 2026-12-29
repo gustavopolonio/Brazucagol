@@ -12,9 +12,10 @@ import {
   getPlayerSavedAvatarById,
   getPlayerSavedAvatarByName,
   listPlayerSavedAvatars,
+  type PlayerSavedAvatarRow,
   updatePlayerSavedAvatar,
 } from "@/repositories/playerSavedAvatarsRepository";
-import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
+import { type PlayerAvatarConfig, readStoredAvatarConfig } from "@/utils/avatarConfig";
 
 export const MAX_SAVED_AVATARS_PER_PLAYER = 10;
 
@@ -38,6 +39,10 @@ interface SaveLoggedPlayerAvatarParams extends LoggedPlayerParams {
 interface UpdateLoggedPlayerSavedAvatarParams extends LoggedPlayerSavedAvatarParams {
   name?: string;
   config?: PlayerAvatarConfig;
+}
+
+function toSavedAvatar(savedAvatar: PlayerSavedAvatarRow) {
+  return { ...savedAvatar, config: readStoredAvatarConfig(savedAvatar.config) };
 }
 
 async function getLoggedPlayerId({ userId }: LoggedPlayerParams): Promise<string> {
@@ -71,7 +76,7 @@ export async function getLoggedPlayerAvatar({ userId }: LoggedPlayerParams) {
     throw new Error("Player not found.");
   }
 
-  return { avatar: player.avatar };
+  return { avatar: player.avatar && readStoredAvatarConfig(player.avatar) };
 }
 
 export async function setLoggedPlayerAvatar({ userId, avatar }: SetLoggedPlayerAvatarParams) {
@@ -88,7 +93,9 @@ export async function setLoggedPlayerAvatar({ userId, avatar }: SetLoggedPlayerA
 export async function getLoggedPlayerSavedAvatars({ userId }: LoggedPlayerParams) {
   const playerId = await getLoggedPlayerId({ userId });
 
-  return { savedAvatars: await listPlayerSavedAvatars({ db, playerId }) };
+  const savedAvatars = await listPlayerSavedAvatars({ db, playerId });
+
+  return { savedAvatars: savedAvatars.map(toSavedAvatar) };
 }
 
 export async function saveLoggedPlayerAvatar({
@@ -152,7 +159,7 @@ export async function updateLoggedPlayerSavedAvatar({
       throw new Error("Saved avatar not found.");
     }
 
-    return { savedAvatar };
+    return { savedAvatar: toSavedAvatar(savedAvatar) };
   });
 }
 
@@ -182,7 +189,7 @@ export async function equipLoggedPlayerSavedAvatar({
     const player = await updatePlayerAvatar({
       db: transaction,
       playerId,
-      avatar: savedAvatar.config,
+      avatar: readStoredAvatarConfig(savedAvatar.config),
     });
 
     if (!player) {
