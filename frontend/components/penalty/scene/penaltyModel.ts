@@ -5,15 +5,28 @@ import * as THREE from "three";
 import { USES_DRACO } from "@/components/avatar3d/Avatar3dModel";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
+import { fillClipUserData } from "../penaltyClips";
+
 import { createGeometryCopier } from "./geometryCopies";
 
 // Goal, ball, pitch, stadium and goalkeeper (avatar-source/README-penalty-scene.md). Only this scene loads it.
 export const PENALTY_MODEL_URL = "/penalty/penalty-scene.glb";
+// The clips of the kicker and of the goalkeeper (avatar-source/README-penalty-animations.md). Only this scene loads it.
+export const PENALTY_ANIMATIONS_URL = "/penalty/penalty-animations.glb";
 // See-through: what is behind the net must still be drawn.
 const NET_MATERIAL = "goal_net";
 
 export function usePenaltyModel() {
   return useGLTF(PENALTY_MODEL_URL, USES_DRACO);
+}
+
+/** The file only has clips and the bones they move: nothing of it is drawn, so there is nothing to release. */
+export function usePenaltyAnimations(): THREE.AnimationClip[] {
+  const { animations, parser } = useGLTF(PENALTY_ANIMATIONS_URL, USES_DRACO);
+  return useMemo(() => {
+    fillClipUserData(animations, parser.json);
+    return animations;
+  }, [animations, parser]);
 }
 
 export function getPartOfModel(model: THREE.Object3D, name: string): THREE.Object3D {

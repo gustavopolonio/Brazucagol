@@ -1,21 +1,33 @@
+import { BALL_SPOT, type FieldPoint } from "./penaltyField.ts";
+
 export type PenaltyOutcome = "goal" | "saved" | "missed";
 
 // "idle" lasts until the scene is loaded, "choosing" until the player chose and the result arrived, and "failed" (there was
 // no scene or no result) until the player closes it.
-export type PenaltyPhase = "idle" | "choosing" | "failed" | "runUp" | "kick" | "flight" | "reaction" | "result" | "closing";
+export type PenaltyPhase = "idle" | "choosing" | "failed" | "kick" | "flight" | "reaction" | "result" | "closing";
 export type TimedPenaltyPhase = Exclude<PenaltyPhase, "idle" | "choosing" | "failed">;
 
-export const TIMED_PENALTY_PHASES: readonly TimedPenaltyPhase[] = ["runUp", "kick", "flight", "reaction", "result", "closing"];
+export const TIMED_PENALTY_PHASES: readonly TimedPenaltyPhase[] = ["kick", "flight", "reaction", "result", "closing"];
 
-// Seconds. The foot meets the ball when "kick" ends and the ball reaches the goal when "flight" ends.
-export const PENALTY_PHASE_SECONDS: Record<TimedPenaltyPhase, number> = {
-  runUp: 1.4,
-  kick: 0.35,
+// Seconds. The ball reaches the goal when "flight" ends. "kick", the run-up included, ends when the foot meets the ball:
+// its clip says when (see KickMoments).
+export const PENALTY_PHASE_SECONDS: Record<Exclude<TimedPenaltyPhase, "kick">, number> = {
   flight: 0.65,
-  reaction: 0.95,
-  result: 1.2,
+  reaction: 1.1,
+  result: 1.6,
   closing: 0.35,
 };
+
+/** What the clips of a kick type say about it. */
+export type KickMoments = {
+  // From the start of the kick until the foot meets the ball.
+  contactSeconds: number;
+  // Where the gloves close around the ball when he saves.
+  savePlace: FieldPoint;
+};
+
+// Without WebGL there are no clips and nobody sees the ball, but the sequence still has to last as long.
+const MOMENTS_WITHOUT_SCENE: KickMoments = { contactSeconds: 1.2, savePlace: BALL_SPOT };
 
 // After a hiccup (or a hidden tab) the animations continue from where they were instead of jumping.
 export const LONGEST_FRAME_SECONDS = 0.1;
@@ -27,11 +39,13 @@ export type PenaltySequence = {
   // Set once: choosing locks the input.
   kickTypeId: string | null;
   outcome: PenaltyOutcome | null;
+  // By the id of the kick type.
+  kickMoments: Record<string, KickMoments>;
   isFinished: boolean;
 };
 
 export type PenaltySequenceEvent =
-  | { type: "sceneReady" }
+  | { type: "sceneReady"; kickMoments: Record<string, KickMoments> }
   // The 3D models could not be downloaded.
   | { type: "sceneFailed" }
   | { type: "kickChosen"; kickTypeId: string }
@@ -48,6 +62,7 @@ export const INITIAL_PENALTY_SEQUENCE: PenaltySequence = {
   phaseSeconds: 0,
   kickTypeId: null,
   outcome: null,
+  kickMoments: {},
   isFinished: false,
 };
 
@@ -67,13 +82,23 @@ function startPhase(sequence: PenaltySequence, phase: PenaltyPhase): PenaltySequ
   return { ...sequence, phase, phaseSeconds: 0 };
 }
 
+export function getKickMoments({ kickTypeId, kickMoments }: PenaltySequence): KickMoments {
+  return (kickTypeId === null ? undefined : kickMoments[kickTypeId]) ?? MOMENTS_WITHOUT_SCENE;
+}
+
+export function getPhaseDuration(sequence: PenaltySequence, phase: TimedPenaltyPhase): number {
+  return phase === "kick" ? getKickMoments(sequence).contactSeconds : PENALTY_PHASE_SECONDS[phase];
+}
+
 function passTime(sequence: PenaltySequence, seconds: number): PenaltySequence {
   let { phase, phaseSeconds } = sequence;
   phaseSeconds += seconds;
-  while (isTimedPhase(phase) && phaseSeconds >= PENALTY_PHASE_SECONDS[phase]) {
+  while (isTimedPhase(phase)) {
+    const phaseDuration = getPhaseDuration(sequence, phase);
+    if (phaseSeconds < phaseDuration) break;
     const nextPhase: TimedPenaltyPhase | undefined = TIMED_PENALTY_PHASES[TIMED_PENALTY_PHASES.indexOf(phase) + 1];
-    if (!nextPhase) return { ...sequence, phase, phaseSeconds: PENALTY_PHASE_SECONDS[phase], isFinished: true };
-    phaseSeconds -= PENALTY_PHASE_SECONDS[phase];
+    if (!nextPhase) return { ...sequence, phase, phaseSeconds: phaseDuration, isFinished: true };
+    phaseSeconds -= phaseDuration;
     phase = nextPhase;
   }
   return { ...sequence, phase, phaseSeconds };
@@ -84,13 +109,13 @@ export function advancePenaltySequence(sequence: PenaltySequence, event: Penalty
   const { phase, kickTypeId } = sequence;
   switch (event.type) {
   case "sceneReady":
-    return phase === "idle" ? startPhase(sequence, "choosing") : sequence;
+    return phase === "idle" ? { ...startPhase(sequence, "choosing"), kickMoments: event.kickMoments } : sequence;
   case "sceneFailed":
     return phase === "idle" ? startPhase(sequence, "failed") : sequence;
   case "kickChosen":
     return phase === "choosing" && kickTypeId === null ? { ...sequence, kickTypeId: event.kickTypeId } : sequence;
   case "resultReceived":
-    return isResultPending(sequence) ? { ...startPhase(sequence, "runUp"), outcome: event.outcome } : sequence;
+    return isResultPending(sequence) ? { ...startPhase(sequence, "kick"), outcome: event.outcome } : sequence;
   case "timePassed":
     return sequence.isFinished ? sequence : passTime(sequence, event.seconds);
   case "resultFailed":
@@ -106,6 +131,6 @@ export function getSecondsSincePhase(sequence: PenaltySequence, phase: TimedPena
   if (!isTimedPhase(sequence.phase) || sequence.outcome === null) return -Infinity;
   const getStart = (timedPhase: TimedPenaltyPhase) => TIMED_PENALTY_PHASES
     .slice(0, TIMED_PENALTY_PHASES.indexOf(timedPhase))
-    .reduce((total, earlierPhase) => total + PENALTY_PHASE_SECONDS[earlierPhase], 0);
+    .reduce((total, earlierPhase) => total + getPhaseDuration(sequence, earlierPhase), 0);
   return getStart(sequence.phase) + sequence.phaseSeconds - getStart(phase);
 }

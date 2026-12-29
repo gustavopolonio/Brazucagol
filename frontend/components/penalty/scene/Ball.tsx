@@ -11,25 +11,33 @@ import { getBallState } from "../ballMotion";
 import { SHADOW_HEIGHT } from "../penaltyField";
 import type { PenaltySequence } from "../penaltySequence";
 
+import type { HeldBall } from "./characterPose";
 import { usePenaltyPart } from "./penaltyModel";
 
 const SHADOW_SCALE = 0.42;
 
 type BallProps = {
   sequenceRef: RefObject<PenaltySequence>;
+  heldBallRef: RefObject<HeldBall>;
   quality: Avatar3dQuality;
 };
 
-export function Ball({ sequenceRef, quality }: Readonly<BallProps>) {
+export function Ball({ sequenceRef, heldBallRef, quality }: Readonly<BallProps>) {
   const ball = usePenaltyPart("ball", quality);
   const ballRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Group>(null);
 
   useFrame(() => {
-    const { position, rotation } = getBallState(sequenceRef.current);
-    ballRef.current?.position.set(position.x, position.y, position.z);
-    ballRef.current?.rotation.set(0.5 - rotation, 0.4, 0);
-    shadowRef.current?.position.set(position.x, SHADOW_HEIGHT, position.z);
+    if (!ballRef.current) return;
+    const { position, rotation, isHeld } = getBallState(sequenceRef.current);
+    if (isHeld) {
+      ballRef.current.position.copy(heldBallRef.current.position);
+      ballRef.current.quaternion.copy(heldBallRef.current.rotation);
+    } else {
+      ballRef.current.position.set(position.x, position.y, position.z);
+      ballRef.current.rotation.set(0.5 - rotation, 0.4, 0);
+    }
+    shadowRef.current?.position.set(ballRef.current.position.x, SHADOW_HEIGHT, ballRef.current.position.z);
   });
 
   return (

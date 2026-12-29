@@ -16,7 +16,7 @@ All poses are keys at the top of each section of `build_penalty_animations.py`; 
 - The 39 bones have the names, parents and resting pose of `avatar.glb` and of the goalkeeper in `penalty-scene.glb`. Only the node above them has another name: it is `AvatarArmature` here and in `avatar.glb`, and `GoalkeeperArmature` in `penalty-scene.glb`. No track moves that node, so every track finds its bone on both. The mixer's root is the group of the avatar, or `goalkeeper`.
 - **The kicker needs the clip of his build**, as with `idle`: see [Builds](#builds). The goalkeeper has only one body, so his clips have no versions.
 - **Set `frustumCulled = false` on the meshes of both characters.** The clips carry them away from their origin, and three.js would hide them.
-- The numbers below are also in the file, as `clip.userData`.
+- The numbers below are also in the file, as `clip.userData`. The loader of drei leaves it empty: `usePenaltyAnimations` fills it from the `extras` of the file.
 
 ## Builds
 
