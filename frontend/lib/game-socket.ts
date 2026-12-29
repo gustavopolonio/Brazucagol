@@ -1,3 +1,9 @@
+/**
+ * The socket is authenticated by the Better Auth session cookie, which the browser sends in the handshake
+ * (`withCredentials`). This needs a backend that contains PR #59 (merge order: #54, #59, then #116). Any
+ * older one ignores the cookie and rejects every socket, and the client keeps trying again after 2, 10, 30
+ * and then every 60 seconds.
+ */
 import { io } from "socket.io-client";
 
 import { checkPlayerSession } from "@/lib/auth-client";

@@ -32,8 +32,18 @@ app's exact origin in `CLIENT_URL`, and both must be on the same site (the sessi
 - `components/session/PlayerSessionProvider.tsx`: connects the socket when the session has a player and
   disconnects it when that ends. Log out with `logOut()` (`lib/log-out.ts`).
 
-The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. The backend
-does not confirm it: a rejected socket is `connected` for some milliseconds before it is `rejected`.
+The browser authenticates the socket with the Better Auth session cookie, sent in the handshake. No token is
+sent: the cookie is httpOnly and signed, and `session.token` alone would be refused.
+
+**This needs a backend that contains PR #59.** Without it, the backend ignores the cookie and rejects every
+socket: the client goes from `connected` to `rejected` in some milliseconds, sends no heartbeat, and tries
+again after 2, 10, 30 and then every 60 seconds. Merge order: #54, #59, then this frontend (#116).
+
+### Known gaps
+
+- With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
+- The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
+  `connected` for some milliseconds first.
 
 ## Checking against a throwaway backend
 
@@ -48,7 +58,17 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
    docker run --rm -d --name throwaway-redis -p 127.0.0.1:56416:6379 redis:8
    ```
 
-2. In `backend/`, define a command that has only fake values, create the schema and start the API:
+2. Until #59 is merged, the backend of this branch rejects every socket. Run the one of PR #85, which contains
+   #59, in a separate worktree (once #59 is merged, use the `backend/` of this branch). From the root:
+
+   ```sh
+   git fetch origin issue-56-57-58-auth-socket-hardening
+   git worktree add --detach ../brazucagol-throwaway-backend origin/issue-56-57-58-auth-socket-hardening
+   cd ../brazucagol-throwaway-backend/backend
+   pnpm install
+   ```
+
+3. There, define a command that has only fake values, create the schema and start the API:
 
    ```sh
    throwaway() {
@@ -66,21 +86,27 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
    throwaway npx tsx src/app.ts
    ```
 
-3. In another terminal, also in `backend/`, start the login helper. It refuses any database that is not local
-   or whose name does not start with `throwaway_`:
+4. In another terminal, start the login helper in the `backend/` of **this** branch (the other one does not have
+   it). It refuses any database that is not local or whose name does not start with `throwaway_`:
 
    ```sh
-   npx tsx src/scripts/throwaway-login-server.ts --port 3312 --app-url http://localhost:3310/ \
+   pnpm install
+   npx tsx scripts/dev/throwaway-login-server.ts --port 3312 --app-url http://localhost:3310/ \
      --database-url postgresql://postgres@localhost:55416/throwaway_brazucagol \
      --auth-secret throwaway-secret-only-for-local-checks
    ```
 
-4. In `frontend/`: `NEXT_PUBLIC_SERVER_URL=http://localhost:3311 pnpm dev -p 3310`.
-5. In a private window (cookies are shared by all the ports of `localhost`), open:
+5. In `frontend/`: `NEXT_PUBLIC_SERVER_URL=http://localhost:3311 pnpm dev -p 3310`.
+6. In a private window (cookies are shared by all the ports of `localhost`), open:
    - `http://localhost:3312/login/with-player`: the socket connects and sends heartbeats;
    - `http://localhost:3312/login/without-player`: "create player" prompt, no socket;
    - `http://localhost:3312/login/missing-player`: the client connects and the server rejects it.
 
    `redis-cli -p 56416 zrange gameplay:v1:online_players 0 -1 withscores` shows the last heartbeat. Use
    `localhost`, not `127.0.0.1`: the API answers there too, but without the socket.
-6. Stop everything: `docker stop throwaway-postgres throwaway-redis`.
+7. Stop the three servers and remove the rest:
+
+   ```sh
+   docker stop throwaway-postgres throwaway-redis
+   git worktree remove ../brazucagol-throwaway-backend   # from the root of this branch
+   ```
