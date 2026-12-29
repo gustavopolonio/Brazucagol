@@ -92,8 +92,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
   because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
 - The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
   `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
-- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The list of
-  notifications (#150) must link its `achievement_unlocked` ones to `/conquistas`.
+- The notice of an unlocked achievement is only shown to a player that is connected at that moment. The others find it
+  in the list of notifications, which also links to `/conquistas`.
 - `/rodadas` loads its data when it opens and when the tab, the season, the division or the cup changes. The scores
   of the matches in progress do not change by themselves: `match:score_updated` is sent only to the players of the
   two clubs of each match, and this screen does not use it.
