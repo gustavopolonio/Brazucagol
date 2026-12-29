@@ -10,7 +10,7 @@ export function ScorePanel({ match }: Readonly<{ match: RoundMatch }>) {
             19:00
           </p>
           <p className="mt-2 text-[11px] font-black uppercase tracking-[0.16em] text-white/70">
-            Inicio simultaneo
+            Inicio simultaneo (Brasília)
           </p>
         </div>
       ) : (
