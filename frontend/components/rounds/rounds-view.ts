@@ -44,7 +44,7 @@ type CupBracket = { cup: Cup; rounds: CupRound[] };
 type LeagueDivisionMatches = { divisionName: string; id: string; matches: LeagueMatch[]; name: string };
 
 /** The phases before the round of 16 have a number, because the first one depends on the number of clubs. */
-function getCupPhaseLabels(rounds: CupRound[]): Map<string, string> {
+export function getCupPhaseLabels(rounds: Pick<CupRound, "slug">[]): Map<string, string> {
   return new Map(rounds.map(({ slug }, roundIndex) => [slug, cupPhaseLabelBySlug[slug] ?? `${roundIndex + 1}ª fase`]));
 }
 
