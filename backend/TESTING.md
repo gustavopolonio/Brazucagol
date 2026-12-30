@@ -66,6 +66,11 @@ code, so their queries do not belong in the `repositories` layer.
 - Deny, cancel and expire (after 3 days) give the pass back once (I)
 - Change of club with the player's own transfer pass (I)
 
+### Player creation
+
+- `POST /players` says if the free transfer pass was given, and its item; without the item in the store the player is
+  created anyway (U, I)
+
 ### Avatars
 
 - 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)
@@ -75,7 +80,7 @@ code, so their queries do not belong in the `repositories` layer.
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns` and the avatars; session and roles
+- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (only the success) and the avatars; session and roles
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca

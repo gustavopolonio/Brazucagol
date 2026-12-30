@@ -22,6 +22,7 @@ import {
   playerTotalStats,
   rewardPayouts,
   seasons,
+  sessions,
   storeItems,
   users,
   type NewClubMember,
@@ -29,6 +30,7 @@ import {
   type NewPlayer,
   type NewPlayerTotalStat,
 } from "@/db/schema";
+import { env } from "@/env";
 import { db } from "@/lib/drizzle";
 import { syncAchievements } from "@/services/achievements";
 
@@ -117,6 +119,20 @@ export async function createPlayer({
   }
 
   return { playerId, userId };
+}
+
+// The same signed cookie that Better Auth sets after a login
+export async function createSessionCookie(userId: string): Promise<string> {
+  const token = crypto.randomUUID();
+  await db
+    .insert(sessions)
+    .values({ userId, token, expiresAt: new Date(Date.now() + HOUR_IN_SECONDS * 1000) });
+  const signature = crypto
+    .createHmac("sha256", env.BETTER_AUTH_SECRET)
+    .update(token)
+    .digest("base64");
+
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
 interface CreateSeasonProps {
