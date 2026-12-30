@@ -9,7 +9,7 @@ const CONTROL_CHARACTER_PATTERN = new RegExp("\\p{Cc}", "u");
 // Line breaks and tabs are part of a markdown text.
 const FORBIDDEN_BODY_CHARACTER_PATTERN = new RegExp("[^\\P{Cc}\\n\\r\\t]", "u");
 
-const singleLineTextSchema = z
+export const singleLineTextSchema = z
   .string()
   .trim()
   .min(1)

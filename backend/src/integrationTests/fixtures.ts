@@ -121,11 +121,12 @@ export async function createPlayer({
   return { playerId, userId };
 }
 
-// The same signed cookie that Better Auth sets after a login
+// The same signed cookie that Better Auth sets after a login. The session lasts one hour.
 export async function createSessionCookie(userId: string): Promise<string> {
   const token = crypto.randomUUID();
-  const expiresAt = new Date(Date.now() + HOUR_IN_SECONDS * 1000);
-  await db.insert(sessions).values({ userId, token, expiresAt });
+  await db
+    .insert(sessions)
+    .values({ userId, token, expiresAt: new Date(Date.now() + HOUR_IN_SECONDS * 1000) });
   const signature = crypto
     .createHmac("sha256", env.BETTER_AUTH_SECRET)
     .update(token)

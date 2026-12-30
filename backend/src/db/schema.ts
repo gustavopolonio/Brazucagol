@@ -172,6 +172,10 @@ export const players = pgTable(
     vipExpiresAt: timestamp("vip_expires_at", { withTimezone: true }),
     avatar: jsonb("avatar").$type<StoredAvatarConfig>(),
     chatMutedUntil: timestamp("chat_muted_until", { withTimezone: true }),
+    // Only for admins: never sent to players. Both are of the last mute, and null after an unmute.
+    chatMuteReason: varchar("chat_mute_reason", { length: 300 }),
+    // The admin's user: admins have no player.
+    chatMutedBy: uuid("chat_muted_by").references(() => users.id, { onDelete: "set null" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

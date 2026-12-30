@@ -3,6 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { ownPlayerColumns } from "@/repositories/playerRepository";
 import { grantInitialTransferPass } from "@/services/initialTransferPass";
 import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
@@ -353,7 +354,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         return reply.status(404).send({ error: "Club not found." });
       }
 
-      const player = await db.transaction(async (tx) => {
+      const { player, freeTransferPass } = await db.transaction(async (tx) => {
         const [createdPlayer] = await tx
           .insert(players)
           .values({
@@ -361,7 +362,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
             userId: session.user.id,
             avatar,
           })
-          .returning();
+          .returning(ownPlayerColumns);
 
         await tx.insert(clubMembers).values({
           clubId,
@@ -374,19 +375,19 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           playerId: createdPlayer.id,
         });
 
-        const hasGrantedTransferPass = await grantInitialTransferPass({
+        const freeTransferPass = await grantInitialTransferPass({
           transaction: tx,
           playerId: createdPlayer.id,
         });
 
-        if (!hasGrantedTransferPass) {
+        if (!freeTransferPass.isGranted) {
           request.log.error(
             { playerId: createdPlayer.id },
             "Transfer pass item not found in store_items. Player created without the free pass."
           );
         }
 
-        return createdPlayer;
+        return { player: createdPlayer, freeTransferPass };
       });
 
       await unlockAchievement(player.id, "joined_club");
@@ -394,6 +395,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       return reply.status(201).send({
         player,
         club,
+        freeTransferPass,
       });
     } catch (error) {
       const conflict = CREATE_PLAYER_CONFLICTS.get(getViolatedUniqueIndex(error) ?? "");
@@ -592,7 +594,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         .update(players)
         .set({ name: playerName })
         .where(eq(players.id, playerId))
-        .returning();
+        .returning(ownPlayerColumns);
 
       return reply.status(200).send({ player: updatedPlayer });
     } catch (error) {
