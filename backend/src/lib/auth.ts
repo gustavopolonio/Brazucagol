@@ -1,7 +1,9 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware } from "better-auth/api";
 import { db } from "@/lib/drizzle";
 import { env } from "@/env";
+import { loginPageUrl } from "@/lib/loginFailure";
 import { schema } from "@/db/schema";
 
 export const auth = betterAuth({
@@ -23,6 +25,17 @@ export const auth = betterAuth({
     },
   },
   trustedOrigins: [env.CLIENT_URL],
+  onAPIError: {
+    errorURL: loginPageUrl,
+  },
+  hooks: {
+    // The request cannot choose where a login that fails ends.
+    before: createAuthMiddleware(async ({ body }) => {
+      if (typeof body === "object" && body !== null && "errorCallbackURL" in body) {
+        return { context: { body: { errorCallbackURL: loginPageUrl } } };
+      }
+    }),
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

@@ -18,6 +18,11 @@ code, so their queries do not belong in the `repositories` layer.
 - Heartbeat, logout, online window limits (U) and the offline cleanup script (I)
 - `GET /players/me/cooldowns` (U)
 
+### Login
+
+- A login that fails (cancelled, expired, reused, refused by Google, error of the server) ends on `/entrar` of the app
+  with only the code of the error; the request cannot choose the address (U)
+
 ### Manual goals (penalty, free kick, trail)
 
 - Scored and missed, at the limit of each probability, with the coins of each action (U, I)
@@ -90,7 +95,8 @@ code, so their queries do not belong in the `repositories` layer.
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
-  time), the avatars and the chat moderation of the admin panel; session and roles in the other routes
+  time), the avatars, the chat moderation of the admin panel and the return from Google; session and roles in the
+  other routes
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
