@@ -77,10 +77,18 @@ code, so their queries do not belong in the `repositories` layer.
 - Save, list, change, equip and delete, only of the own player; limit and names, also concurrent (I)
 - A 2D avatar from before is answered as the default 3D one, in every route that shows an avatar (U, I)
 
+### Admin panel: chat moderation and player lookup
+
+- `GET /admin/chat/global`, `/admin/chat/club`, `/admin/chat/mutes`, `/admin/players`: order, pages, search with
+  the wildcards of LIKE, deleted messages and players, no email (U, I)
+- Mute with a reason, who muted, unmute; the reason and the admin are not sent to the player (U, I)
+- 401 without a session, 403 for a player, 400 for unknown or invalid parameters (U, I)
+
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (only the success) and the avatars; session and roles
+- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (only the success), the avatars and the chat
+  moderation of the admin panel; session and roles in the other routes
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca

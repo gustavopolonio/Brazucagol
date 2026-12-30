@@ -12,7 +12,7 @@ import {
 import { ChatError } from "@/services/chatError";
 
 // `before` is a message id (`nextBefore` of the previous page).
-const historyQuerySchema = z.object({
+export const historyQuerySchema = z.object({
   before: z.uuid().optional(),
   limit: z.coerce.number().int().positive().max(100).default(50),
 });
