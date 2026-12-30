@@ -76,6 +76,7 @@ export async function importWithoutStartingWorker<WorkerModule>(
     mock.method(db, "transaction", failFirstTick),
     mock.method(db, "select", failFirstTick),
     mock.method(redisClient, "zrangebyscore", failFirstTick),
+    mock.method(redisClient, "zrevrange", failFirstTick),
   ];
 
   try {

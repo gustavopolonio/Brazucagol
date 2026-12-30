@@ -4,6 +4,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import {
   buildHourLeaderboardRewardProcessedKey,
   buildHourlyLeaderboardKey,
+  HOUR_LEADERBOARD_REWARD_LAST_CHECKED_KEY,
   buildSeasonLeaderboardKey,
   buildSeasonLeaderboardRewardProcessedKey,
 } from "@/redis/keys/leaderboard";
@@ -34,9 +35,11 @@ let endedSeasonIds: string[] = [];
 let inProgressSeasonId: string | null = null;
 let failingPlayerId: string | null = null;
 let failingRedisKey: string | null = null;
+let olderHourKey: string;
 let previousHourKey: string;
 let completedHourKeys: string[];
 let consoleErrorMock: Mock<typeof console.error>;
+let consoleWarnMock: Mock<typeof console.warn>;
 let runSeasonRewardsOnce: (currentDate?: Date) => Promise<void>;
 let runLeaderboardSnapshotOnce: () => Promise<void>;
 
@@ -47,13 +50,19 @@ const checkHourRecord = mock.fn(async (_props: { seasonId: string; hourKey: stri
 
 const fakeRedisClient = {
   exists: async (key: string) => (redisValueByKey.has(key) ? 1 : 0),
-  set: async (key: string, value: string) => {
+  set: async (key: string, value: string, ...options: Array<string | number>) => {
     if (key === failingRedisKey) {
       throw new Error("Redis is down.");
     }
 
+    const previousValue = redisValueByKey.get(key) ?? null;
+
+    if (options.includes("NX") && previousValue !== null) {
+      return null;
+    }
+
     redisValueByKey.set(key, value);
-    return "OK";
+    return options.includes("GET") ? previousValue : "OK";
   },
   zrevrange: async (key: string) => leaderboardByKey.get(key) ?? [],
 };
@@ -80,6 +89,7 @@ before(async () => {
   mock.timers.enable({ apis: ["Date"], now: NOW });
   mock.method(console, "log", () => {});
   consoleErrorMock = mock.method(console, "error", () => {});
+  consoleWarnMock = mock.method(console, "warn", () => {});
 
   // Mocking env also keeps the .env file from being loaded
   mockModule("../env/index.ts", { env: { HOUR_LEADERBOARD_TTL_SECONDS: 7200 } });
@@ -163,10 +173,8 @@ before(async () => {
 
   const { toZonedHourKey } = await import("@/utils");
   previousHourKey = toZonedHourKey(new Date(NOW.getTime() - 60 * 60 * 1000));
-  completedHourKeys = [
-    toZonedHourKey(new Date(NOW.getTime() - 2 * 60 * 60 * 1000)),
-    previousHourKey,
-  ];
+  olderHourKey = toZonedHourKey(new Date(NOW.getTime() - 2 * 60 * 60 * 1000));
+  completedHourKeys = [olderHourKey, previousHourKey];
 
   // The workers start themselves when imported: their first tick finds nothing to process
   const setIntervalMock = mock.method(globalThis, "setInterval", () => undefined);
@@ -189,6 +197,7 @@ beforeEach(() => {
   refreshSeasonSnapshot.mock.resetCalls();
   checkHourRecord.mock.resetCalls();
   consoleErrorMock.mock.resetCalls();
+  consoleWarnMock.mock.resetCalls();
 
   for (const seasonId of ENDED_SEASON_IDS) {
     leaderboardByKey.set(buildSeasonLeaderboardKey(seasonId), [
@@ -305,4 +314,56 @@ test("an hour that fails after being paid is not paid again", async () => {
     "hour-first": HOUR_FIRST_PLACE_COINS,
     "hour-second": HOUR_SECOND_PLACE_COINS,
   });
+});
+
+test("an hour missed while the worker was stopped is paid once, before the previous hour", async () => {
+  leaderboardByKey.set(buildHourlyLeaderboardKey(olderHourKey), ["hour-first", "7"]);
+
+  await runLeaderboardSnapshotOnce();
+  await runLeaderboardSnapshotOnce();
+
+  assert.deepEqual(database.paidPeriods, [`hour ${olderHourKey}`, `hour ${previousHourKey}`]);
+  assert.deepEqual(database.coinsByPlayerId, {
+    "hour-first": HOUR_FIRST_PLACE_COINS * 2,
+    "hour-second": HOUR_SECOND_PLACE_COINS,
+  });
+  assert.equal(consoleWarnMock.mock.callCount(), 0);
+});
+
+test("a missed hour that fails does not stop the previous hour and is paid once later", async () => {
+  leaderboardByKey.set(buildHourlyLeaderboardKey(olderHourKey), ["older-hour-first", "7"]);
+  failingPlayerId = "older-hour-first";
+
+  await runLeaderboardSnapshotOnce();
+
+  assertSeasonStepsRan();
+  assert.deepEqual(database.paidPeriods, [`hour ${previousHourKey}`]);
+  assert.deepEqual(getLoggedErrors(), [
+    [`Hour leaderboard rewards failed hourKey=${olderHourKey}`, LOGGED_DATABASE_ERROR],
+  ]);
+
+  failingPlayerId = null;
+  await runLeaderboardSnapshotOnce();
+  await runLeaderboardSnapshotOnce();
+
+  assert.deepEqual(database.paidPeriods, [`hour ${previousHourKey}`, `hour ${olderHourKey}`]);
+  assert.equal(database.coinsByPlayerId["older-hour-first"], HOUR_FIRST_PLACE_COINS);
+});
+
+test("the hours without a ranking are skipped and logged once", async () => {
+  // The worker stopped at 05:00 of the same day, so the hours before the older one expired
+  const lastCheckedHourKey = "2026031005";
+  redisValueByKey.set(HOUR_LEADERBOARD_REWARD_LAST_CHECKED_KEY, lastCheckedHourKey);
+
+  await Promise.all([runLeaderboardSnapshotOnce(), runLeaderboardSnapshotOnce()]);
+  await runLeaderboardSnapshotOnce();
+
+  assert.deepEqual(database.paidPeriods, [`hour ${previousHourKey}`]);
+  assert.deepEqual(
+    consoleWarnMock.mock.calls.map((call) => call.arguments[0]),
+    [
+      `[leaderboard_reward] skipped hour without ranking (expired or no goals) hourKey=${olderHourKey}`,
+      `[leaderboard_reward] skipped hours with expired ranking fromHourKey=${lastCheckedHourKey} beforeHourKey=${olderHourKey}`,
+    ]
+  );
 });

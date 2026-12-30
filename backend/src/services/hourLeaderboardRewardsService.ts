@@ -106,6 +106,8 @@ function resolveHourLeaderboardWinners(
 export interface ProcessHourLeaderboardRewardsResult {
   hourKey: string;
   rewardedPlayersCount: number;
+  // False when the ranking is not in Redis: it expired or nobody scored in the hour.
+  hasRanking: boolean;
 }
 
 export async function processHourLeaderboardRewards(
@@ -120,6 +122,7 @@ export async function processHourLeaderboardRewards(
     return {
       hourKey,
       rewardedPlayersCount: 0,
+      hasRanking: false,
     };
   }
 
@@ -238,5 +241,6 @@ export async function processHourLeaderboardRewards(
   return {
     hourKey,
     rewardedPlayersCount: rewardedPlayers.length,
+    hasRanking: true,
   };
 }
