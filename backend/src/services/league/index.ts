@@ -1,14 +1,15 @@
 import { Transaction } from "@/lib/drizzle";
-import { and, eq } from "drizzle-orm";
+import { NewLeagueDivision, NewMatch } from "@/db/schema";
 import {
-  competitionClubs,
-  leagueDivisions,
-  leagueStandings,
-  matches,
-  NewLeagueDivision,
-  NewMatch,
-} from "@/db/schema";
+  hasCompetitionMatches,
+  hasLeagueStandings,
+  insertCompetitionClubs,
+  insertLeagueDivisions,
+  insertLeagueStandings,
+  insertMatches,
+} from "@/repositories/competitionSetupRepository";
 import { createCompetition } from "@/services/competition";
+import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { shuffle } from "@/utils";
 
 const LEAGUE_NAME = "Liga Brazucagol";
@@ -20,6 +21,11 @@ interface ClubDivision {
   divisionId: string;
 }
 
+interface LeagueDivisionClubs {
+  id: string;
+  clubIds: string[];
+}
+
 interface LeagueMatch {
   homeClubId: string;
   awayClubId: string;
@@ -28,6 +34,10 @@ interface LeagueMatch {
 interface LeagueRound {
   round: number;
   matches: LeagueMatch[];
+}
+
+export function buildLeagueDivisionName(letter: (typeof LEAGUE_DIVISION_LETTERS)[number]): string {
+  return `Série ${letter}`;
 }
 
 interface CreateLeagueDivisionsProps {
@@ -45,13 +55,10 @@ async function createLeagueDivisions({
   const values: NewLeagueDivision[] = LEAGUE_DIVISION_LETTERS.map((letter, index) => ({
     competitionId,
     divisionNumber: index + 1,
-    name: `Série ${letter}`,
+    name: buildLeagueDivisionName(letter),
   }));
 
-  const divisions = await db
-    .insert(leagueDivisions)
-    .values(values)
-    .returning({ id: leagueDivisions.id, divisionNumber: leagueDivisions.divisionNumber });
+  const divisions = await insertLeagueDivisions({ db, divisions: values });
 
   console.log(`League divisions created - ${divisions.length} divison(s)`);
 
@@ -62,14 +69,16 @@ async function createLeagueDivisions({
 
 export function assertValidDivisionClubIds(divisionClubIds: string[][]) {
   if (divisionClubIds.length !== LEAGUE_DIVISION_LETTERS.length) {
-    throw new Error(
+    throw new SeasonAdministrationError(
+      "invalid_clubs",
       `The league needs exactly ${LEAGUE_DIVISION_LETTERS.length} divisions, got ${divisionClubIds.length}.`
     );
   }
 
   divisionClubIds.forEach((clubIds, index) => {
     if (clubIds.length !== CLUBS_PER_DIVISION) {
-      throw new Error(
+      throw new SeasonAdministrationError(
+        "invalid_clubs",
         `Division ${LEAGUE_DIVISION_LETTERS[index]} needs exactly ${CLUBS_PER_DIVISION} clubs, got ${clubIds.length}.`
       );
     }
@@ -79,7 +88,10 @@ export function assertValidDivisionClubIds(divisionClubIds: string[][]) {
 
   for (const clubId of divisionClubIds.flat()) {
     if (seenClubIds.has(clubId)) {
-      throw new Error(`Club ${clubId} is listed more than once in the league divisions.`);
+      throw new SeasonAdministrationError(
+        "invalid_clubs",
+        `Club ${clubId} is listed more than once in the league divisions.`
+      );
     }
 
     seenClubIds.add(clubId);
@@ -90,7 +102,10 @@ export function randomlySplitClubsIntoDivisions(clubIds: string[]): string[][] {
   const expectedClubsCount = LEAGUE_DIVISION_LETTERS.length * CLUBS_PER_DIVISION;
 
   if (clubIds.length !== expectedClubsCount) {
-    throw new Error(`Expected exactly ${expectedClubsCount} clubs instead of ${clubIds.length}.`);
+    throw new SeasonAdministrationError(
+      "unexpected_clubs_count",
+      `Expected exactly ${expectedClubsCount} clubs instead of ${clubIds.length}.`
+    );
   }
 
   const shuffledClubIds = shuffle(clubIds);
@@ -115,13 +130,10 @@ export async function assignClubsToCompetition({
 
   if (assignments.length === 0) throw new Error("No clubs assignments provided.");
 
-  await db.insert(competitionClubs).values(
-    assignments.map((a) => ({
-      competitionId,
-      divisionId: a.divisionId,
-      clubId: a.clubId,
-    }))
-  );
+  await insertCompetitionClubs({
+    db,
+    clubs: assignments.map(({ divisionId, clubId }) => ({ competitionId, divisionId, clubId })),
+  });
 
   console.log(`Clubs assigned to divisions, competition id: ${competitionId}`);
 }
@@ -141,21 +153,13 @@ export async function createLeagueStandings({
 
   if (assignments.length === 0) throw new Error("No clubs assignments provided.");
 
-  const alreadyHasStandings = await db
-    .select({ id: leagueStandings.id })
-    .from(leagueStandings)
-    .where(eq(leagueStandings.competitionId, competitionId));
-
-  if (alreadyHasStandings.length > 0)
+  if (await hasLeagueStandings({ db, competitionId }))
     throw new Error(`Competition already has standings, competition id: ${competitionId}`);
 
-  await db.insert(leagueStandings).values(
-    assignments.map((assignment) => ({
-      competitionId,
-      divisionId: assignment.divisionId,
-      clubId: assignment.clubId,
-    }))
-  );
+  await insertLeagueStandings({
+    db,
+    standings: assignments.map(({ divisionId, clubId }) => ({ competitionId, divisionId, clubId })),
+  });
 
   console.log("League standings created");
 }
@@ -208,46 +212,25 @@ export function buildDoubleRoundRobinSchedule(clubIds: string[]) {
 interface BuildLeagueScheduleProps {
   db: Transaction;
   competitionId: string;
+  divisions: LeagueDivisionClubs[];
 }
 
-export async function buildLeagueMatches({ db, competitionId }: BuildLeagueScheduleProps) {
+// The calendar only depends on the order of the clubs, so the same divisions always give the same one.
+export async function buildLeagueMatches({
+  db,
+  competitionId,
+  divisions,
+}: BuildLeagueScheduleProps) {
   console.log(`Building league schedule for competition id: ${competitionId}`);
 
   // Check if competition already has matches
-  const alreadyHasMatches = await db
-    .select()
-    .from(matches)
-    .where(eq(matches.competitionId, competitionId));
-
-  if (alreadyHasMatches.length > 0)
+  if (await hasCompetitionMatches({ db, competitionId }))
     throw new Error(`Competition already has matches, competition id: ${competitionId}`);
-
-  // Get league divisions
-  const divisions = await db
-    .select({ id: leagueDivisions.id })
-    .from(leagueDivisions)
-    .where(eq(leagueDivisions.competitionId, competitionId));
 
   const allMatches: NewMatch[] = [];
 
   for (const division of divisions) {
-    // Get clubs of this division
-    const clubsFromCurrentDivision = await db
-      .select({ clubId: competitionClubs.clubId })
-      .from(competitionClubs)
-      .where(
-        and(
-          eq(competitionClubs.competitionId, competitionId),
-          eq(competitionClubs.divisionId, division.id)
-        )
-      );
-
-    if (clubsFromCurrentDivision.length !== CLUBS_PER_DIVISION)
-      throw new Error(`Division ${division.id} does not have ${CLUBS_PER_DIVISION} clubs`);
-
-    const clubIds = clubsFromCurrentDivision.map((club) => club.clubId);
-
-    const currentDivisionRounds = buildDoubleRoundRobinSchedule(clubIds);
+    const currentDivisionRounds = buildDoubleRoundRobinSchedule(division.clubIds);
 
     for (const round of currentDivisionRounds) {
       for (const match of round.matches) {
@@ -281,7 +264,7 @@ export async function persistLeagueMatches({ db, matchesToPersist }: PersistLeag
 
   if (matchesToPersist.length === 0) throw new Error("No matches to insert");
 
-  await db.insert(matches).values(matchesToPersist);
+  await insertMatches({ db, newMatches: matchesToPersist });
 
   console.log("League matches persisted");
 }
@@ -303,14 +286,18 @@ export async function bootstrapLeague({ db, seasonId, divisionClubIds }: Bootstr
   });
 
   const divisionIds = await createLeagueDivisions({ db, competitionId: league.id });
-  const assignments: ClubDivision[] = divisionIds.flatMap((divisionId, index) =>
-    divisionClubIds[index].map((clubId) => ({ clubId, divisionId }))
+  const divisions: LeagueDivisionClubs[] = divisionIds.map((divisionId, index) => ({
+    id: divisionId,
+    clubIds: divisionClubIds[index],
+  }));
+  const assignments: ClubDivision[] = divisions.flatMap((division) =>
+    division.clubIds.map((clubId) => ({ clubId, divisionId: division.id }))
   );
 
   await assignClubsToCompetition({ db, competitionId: league.id, assignments });
   await createLeagueStandings({ db, competitionId: league.id, assignments });
 
-  const leagueMatches = await buildLeagueMatches({ db, competitionId: league.id });
+  const leagueMatches = await buildLeagueMatches({ db, competitionId: league.id, divisions });
 
   await persistLeagueMatches({ db, matchesToPersist: leagueMatches });
 

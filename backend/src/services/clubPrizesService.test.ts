@@ -79,6 +79,7 @@ before(async () => {
     },
   });
   mockModule("../repositories/seasonRepository.ts", {
+    getSeasonById: async () => null, // Imported by the cup service, never called here
     getSeasonCompetitionsBySeasonId: async () => [
       { id: "league", type: "league" },
       { id: "cup", type: "cup" },

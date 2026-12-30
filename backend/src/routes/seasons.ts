@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { changeNextSeasonDelay, createSeason } from "@/services/season";
+import { assertSeasonNameKeepsRollovers } from "@/services/season/administration";
 import {
   getSeasonCompetitions,
   getSeasonRecordsOverview,
@@ -15,6 +16,7 @@ import {
   reuseExistingPauseDates,
   scheduleSeasonMatches,
 } from "@/services/season/schedule";
+import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { isFiniteNumber, sortByDateAsc, toRoundStartDate, toZonedDayKey } from "@/utils";
 import {
   getCurrentSeason,
@@ -125,9 +127,10 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
       seasonName: z.string().trim().min(1).max(50),
       startsAt: z.iso.datetime({ offset: true }).optional(),
       endsAt: z.iso.datetime({ offset: true }).optional(),
+      skipRollover: z.boolean().optional().default(false),
     });
 
-    const { seasonName, startsAt, endsAt } = bodySchema.parse(request.body);
+    const { seasonName, startsAt, endsAt, skipRollover } = bodySchema.parse(request.body);
 
     const parsedStartsAt = startsAt ? new Date(startsAt) : undefined;
     const parsedEndsAt = endsAt ? new Date(endsAt) : undefined;
@@ -140,9 +143,14 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const season = await createSeason(seasonName, {
-        startsAt: parsedStartsAt,
-        endsAt: parsedEndsAt,
+      const season = await db.transaction(async (transaction) => {
+        await assertSeasonNameKeepsRollovers({ db: transaction, seasonName, skipRollover });
+
+        return createSeason(seasonName, {
+          db: transaction,
+          startsAt: parsedStartsAt,
+          endsAt: parsedEndsAt,
+        });
       });
 
       return reply.status(201).send({
@@ -153,6 +161,10 @@ export async function seasonsRoutes(fastify: FastifyInstance) {
         createdAt: season.createdAt.toISOString(),
       });
     } catch (error) {
+      if (error instanceof SeasonAdministrationError) {
+        return reply.status(error.statusCode).send({ error: error.code, message: error.message });
+      }
+
       request.log.error(error, "Failed to create season");
       throw new Error(error);
     }
