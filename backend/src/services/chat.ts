@@ -57,12 +57,12 @@ export const sendChatMessageSchema = z.discriminatedUnion("scope", [
 
 export type SendChatMessageInput = z.infer<typeof sendChatMessageSchema>;
 
-interface ChatHistoryPage {
+export interface ChatHistoryPage {
   beforeMessageId: string | undefined;
   limit: number;
 }
 
-function toChatPlayer(player: ChatPlayerRow): ChatPlayer {
+export function toChatPlayer(player: ChatPlayerRow): ChatPlayer {
   if (player.deletedAt) {
     return { id: player.id, name: DELETED_PLAYER_NAME, level: null, club: null, isDeleted: true };
   }
@@ -78,7 +78,7 @@ function toChatPlayer(player: ChatPlayerRow): ChatPlayer {
 
 // `nextBefore` is the `before` of the next (older) page. It is null when this page is not full, so the
 // last page can be an empty one.
-function toHistoryPage<Message extends { id: string }>(messages: Message[], limit: number) {
+export function toHistoryPage<Message extends { id: string }>(messages: Message[], limit: number) {
   return {
     messages,
     nextBefore: messages.length === limit ? messages[messages.length - 1].id : null,

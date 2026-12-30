@@ -3,6 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { ownPlayerColumns } from "@/repositories/playerRepository";
 import { grantInitialTransferPass } from "@/services/initialTransferPass";
 import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
@@ -353,7 +354,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
             userId: session.user.id,
             avatar,
           })
-          .returning();
+          .returning(ownPlayerColumns);
 
         await tx.insert(clubMembers).values({
           clubId,
@@ -578,7 +579,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         .update(players)
         .set({ name: playerName })
         .where(eq(players.id, playerId))
-        .returning();
+        .returning(ownPlayerColumns);
 
       return reply.status(200).send({ player: updatedPlayer });
     } catch (error) {
