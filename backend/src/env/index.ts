@@ -1,10 +1,32 @@
 import "dotenv/config";
+import { isIP } from "node:net";
 import { z } from "zod";
+
+const LOCAL_HOST = "localhost";
+// Names that Fastify accepts in `trustProxy` in place of addresses
+const PROXY_NETWORK_NAMES = ["loopback", "linklocal", "uniquelocal"];
+
+// Fastify also accepts short forms of an IP, so it would read a number of proxies (`1`) as the address 0.0.0.1.
+// It checks the size of the range by itself when the API starts.
+function isProxyAddress(proxyAddress: string): boolean {
+  const [ipAddress] = proxyAddress.split("/");
+
+  return PROXY_NETWORK_NAMES.includes(proxyAddress) || isIP(ipAddress) !== 0;
+}
 
 const envSchema = z.object({
   // env
   NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
   PORT: z.coerce.number().default(3333),
+  // Address this API listens on (see "Listen address" in README.md). An empty one or `0` is refused,
+  // because Node.js would listen on every network with them.
+  HOST: z
+    .string()
+    .trim()
+    .refine((host) => host === LOCAL_HOST || isIP(host) !== 0, {
+      message: "Must be localhost or an IP address",
+    })
+    .default(LOCAL_HOST),
 
   // Client URL
   CLIENT_URL: z.url(),
@@ -30,6 +52,9 @@ const envSchema = z.object({
         .map((proxyAddress) => proxyAddress.trim())
         .filter((proxyAddress) => proxyAddress !== "")
     )
+    .refine((proxyAddresses) => proxyAddresses.every(isProxyAddress), {
+      message: `Must be IPs, CIDR ranges or ${PROXY_NETWORK_NAMES.join(" / ")}, separated by commas`,
+    })
     .optional(),
 
   // Google

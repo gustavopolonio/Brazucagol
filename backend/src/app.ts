@@ -59,7 +59,7 @@ void syncAchievementsBestEffort();
 
 fastify.setErrorHandler(errorHandler);
 
-fastify.listen({ port: env.PORT }, (err) => {
+fastify.listen({ port: env.PORT, host: env.HOST }, (err) => {
   if (err) throw err;
   console.log(`Server listening on port: ${env.PORT}`);
 });

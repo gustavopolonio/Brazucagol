@@ -50,6 +50,7 @@ const TEST_ENVIRONMENT = {
   DOTENV_CONFIG_PATH: "no-env-file-in-integration-tests",
   DOTENV_CONFIG_QUIET: "true",
   NODE_ENV: "test",
+  HOST: "127.0.0.1",
   CLIENT_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "integration-tests-secret-integration-tests",
   BETTER_AUTH_URL: "http://localhost:3333",

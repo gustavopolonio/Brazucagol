@@ -96,6 +96,12 @@ code, so their queries do not belong in the `repositories` layer.
 - Rate limit in production: per client behind a trusted proxy; not avoided by changing the IP headers, with or
   without a proxy (I); the client IP is always a valid one (U)
 
+### Environment
+
+- `TRUSTED_PROXIES`: IPs, ranges and names; a number of proxies or a short IP is refused; required in production,
+  also when `NODE_ENV` is not set (U)
+- `HOST`: localhost by default, or an IP; refused when empty, a number or a name (U)
+
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
