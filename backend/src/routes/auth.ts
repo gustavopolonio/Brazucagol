@@ -1,5 +1,6 @@
 import { FastifyInstance } from "fastify";
 import { auth } from "@/lib/auth";
+import { CLIENT_IP_ADDRESS_HEADER, getClientIpAddress } from "@/lib/clientIpAddress";
 import { db } from "@/lib/drizzle";
 import { getLoginFailureUrl, isLoginReturnPath } from "@/lib/loginFailure";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
@@ -20,6 +21,8 @@ export const authRoutes = async (fastify: FastifyInstance) => {
         Object.entries(request.headers).forEach(([key, value]) => {
           if (value) headers.append(key, value.toString());
         });
+        // Replaces the header when the client sent it
+        headers.set(CLIENT_IP_ADDRESS_HEADER, getClientIpAddress(request));
 
         const isLogoutRequest =
           pathname.endsWith("/signout") ||
