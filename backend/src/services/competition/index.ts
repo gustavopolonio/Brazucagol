@@ -1,12 +1,13 @@
-import { eq } from "drizzle-orm";
+import { type NewCompetition } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
-import { competitions, seasons } from "@/db/schema";
+import { insertCompetition } from "@/repositories/competitionSetupRepository";
+import { getSeasonById } from "@/repositories/seasonRepository";
 
 interface CreateCompetitionProps {
   db: Transaction;
   seasonId: string;
   competitionName: string;
-  competitionType: (typeof competitions.$inferInsert)["type"];
+  competitionType: NewCompetition["type"];
 }
 
 export async function createCompetition({
@@ -17,18 +18,14 @@ export async function createCompetition({
 }: CreateCompetitionProps) {
   console.log(`Creating ${competitionType} competition...`);
 
-  const [season] = await db.select().from(seasons).where(eq(seasons.id, seasonId));
+  const season = await getSeasonById({ db, seasonId });
 
   if (!season) throw new Error(`Season not found. Season id: ${seasonId}`);
 
-  const [competition] = await db
-    .insert(competitions)
-    .values({
-      seasonId,
-      name: competitionName,
-      type: competitionType,
-    })
-    .returning();
+  const competition = await insertCompetition({
+    db,
+    competition: { seasonId, name: competitionName, type: competitionType },
+  });
 
   console.log(`
     ${competitionType} competition created

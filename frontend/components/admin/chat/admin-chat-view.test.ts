@@ -46,7 +46,7 @@ test("says until when, why and by whom a player is muted, and what is not known"
   });
   assert.deepEqual(getMuteTexts({ ...chatMute, chatMutedBy: null, chatMuteReason: null }), {
     mutedByText: "Sem registro de quem silenciou",
-    reasonText: "Sem motivo informado",
+    reasonText: "Sem motivo registrado",
     untilText: "Até 28/12/2026, 22:30 (Brasília)",
   });
 });

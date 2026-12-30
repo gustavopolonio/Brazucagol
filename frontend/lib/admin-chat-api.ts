@@ -41,6 +41,7 @@ export type ActiveChatMute = {
   /** `null` when it is not known, such as in a mute from before the API kept it. */
   chatMutedBy: { name: string } | null;
   chatMutedUntil: string;
+  /** `null` only in a mute from before the reason was required. */
   chatMuteReason: string | null;
   player: { id: string; name: string };
 };
@@ -53,8 +54,8 @@ export type FoundPlayer = {
 };
 
 export type NewChatMute = {
-  /** `null` without a reason. */
-  reason: string | null;
+  /** Cannot be empty. */
+  reason: string;
   until: Date;
 };
 

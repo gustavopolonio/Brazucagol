@@ -5,6 +5,7 @@ import { redisClient } from "@/lib/redis";
 import {
   buildHourLeaderboardRewardProcessedKey,
   buildSeasonRecordHourProcessedKey,
+  HOUR_LEADERBOARD_REWARD_LAST_CHECKED_KEY,
 } from "@/redis/keys/leaderboard";
 import {
   getInProgressCupRound,
@@ -25,7 +26,11 @@ import { processHourLeaderboardRewards } from "@/services/hourLeaderboardRewards
 import { processRewardBatchIfPending } from "@/services/rewardBatch";
 import { toZonedHourKey } from "@/utils";
 
-const HOUR_REWARD_PROCESSED_TTL_SECONDS = 60 * 60 * 2;
+const HOUR_IN_SECONDS = 60 * 60;
+
+// Whole hours, so the key lasts until its hour leaves the list of listCompletedHourKeys.
+const HOUR_REWARD_PROCESSED_TTL_SECONDS =
+  Math.ceil(env.HOUR_LEADERBOARD_TTL_SECONDS / HOUR_IN_SECONDS) * HOUR_IN_SECONDS;
 
 async function refreshActiveRoundSnapshots(): Promise<void> {
   const leagueRound = await getInProgressLeagueRound({ db });
@@ -93,29 +98,94 @@ async function checkCompletedHourSeasonRecords({
   }
 }
 
-export async function runLeaderboardSnapshotWorkerOnce() {
-  const currentDate = new Date();
-  const currentHourKey = toZonedHourKey(currentDate);
-  const previousHourKey = toZonedHourKey(new Date(currentDate.getTime() - 60 * 60 * 1000));
+async function processHourRewardsIfPending(hourKey: string): Promise<void> {
+  const processedKey = buildHourLeaderboardRewardProcessedKey(hourKey);
 
-  await refreshCurrentHourLeaderboardSnapshot();
-  await refreshActiveRoundSnapshots();
+  await processRewardBatchIfPending({
+    processedKey,
+    processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
+    processRewards: async () => {
+      const { hasRanking } = await processHourLeaderboardRewards(hourKey);
 
-  if (previousHourKey !== currentHourKey) {
-    // A failing payout must not block the season steps below: it is retried on the next tick.
+      if (hasRanking) {
+        return;
+      }
+
+      // NX: only one of the workers running at the same time logs the hour.
+      const isFirstToSkip = await redisClient.set(
+        processedKey,
+        "1",
+        "EX",
+        HOUR_REWARD_PROCESSED_TTL_SECONDS,
+        "NX"
+      );
+
+      if (isFirstToSkip) {
+        console.warn(
+          `[leaderboard_reward] skipped hour without ranking (expired or no goals) hourKey=${hourKey}`
+        );
+      }
+    },
+  });
+}
+
+interface LogExpiredHoursProps {
+  currentHourKey: string;
+  oldestPayableHourKey: string;
+}
+
+// The hours that ended since the last check and are too old to have a ranking. Hour keys (YYYYMMDDHH)
+// sort by time. GET returns the replaced value, so only one worker sees the old one and logs.
+async function logExpiredHours({
+  currentHourKey,
+  oldestPayableHourKey,
+}: LogExpiredHoursProps): Promise<void> {
+  const lastCheckedHourKey = await redisClient.set(
+    HOUR_LEADERBOARD_REWARD_LAST_CHECKED_KEY,
+    currentHourKey,
+    "GET"
+  );
+
+  if (lastCheckedHourKey && lastCheckedHourKey < oldestPayableHourKey) {
+    console.warn(
+      `[leaderboard_reward] skipped hours with expired ranking fromHourKey=${lastCheckedHourKey} beforeHourKey=${oldestPayableHourKey}`
+    );
+  }
+}
+
+// Pays the previous hour and, after the worker was stopped, every older hour whose ranking is still in
+// Redis, oldest first.
+async function processCompletedHourRewards(currentDate: Date): Promise<void> {
+  const hourKeys = listCompletedHourKeys({ currentDate, startedAt: null });
+
+  for (const hourKey of hourKeys) {
+    // A failing payout must not block the other hours or the season steps: it is retried on the next tick.
     try {
-      await processRewardBatchIfPending({
-        processedKey: buildHourLeaderboardRewardProcessedKey(previousHourKey),
-        processedTtlSeconds: HOUR_REWARD_PROCESSED_TTL_SECONDS,
-        processRewards: () => processHourLeaderboardRewards(previousHourKey),
-      });
+      await processHourRewardsIfPending(hourKey);
     } catch (error) {
       console.error(
-        `Hour leaderboard rewards failed hourKey=${previousHourKey}`,
+        `Hour leaderboard rewards failed hourKey=${hourKey}`,
         describeErrorForLog(error)
       );
     }
   }
+
+  try {
+    await logExpiredHours({
+      currentHourKey: toZonedHourKey(currentDate),
+      oldestPayableHourKey: hourKeys[0],
+    });
+  } catch (error) {
+    console.error("Expired hours check failed", describeErrorForLog(error));
+  }
+}
+
+export async function runLeaderboardSnapshotWorkerOnce() {
+  const currentDate = new Date();
+
+  await refreshCurrentHourLeaderboardSnapshot();
+  await refreshActiveRoundSnapshots();
+  await processCompletedHourRewards(currentDate);
 
   const seasonId = await getInProgressSeasonId({ db });
 

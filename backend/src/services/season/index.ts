@@ -5,6 +5,7 @@ import {
   insertSeason,
   updateSeasonNextSeasonDelayDays,
 } from "@/repositories/seasonRepository";
+import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 
 const SEASON_NAME_PATTERN = /^(\d{4})\/(\d{4})$/;
 
@@ -17,7 +18,8 @@ export function isValidSeasonName(seasonName: string): boolean {
 // "2025/2026" -> "2026/2027"
 export function getNextSeasonName(seasonName: string): string {
   if (!isValidSeasonName(seasonName)) {
-    throw new Error(
+    throw new SeasonAdministrationError(
+      "invalid_season_name",
       `Season name must be two consecutive years like 2025/2026, got "${seasonName}".`
     );
   }

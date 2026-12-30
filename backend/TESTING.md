@@ -48,6 +48,8 @@ code, so their queries do not belong in the `repositories` layer.
 - Season records (hour and round): every holder is paid, a lower value never replaces a record (U, I)
 - Club prizes: league (first four of each division), cups (three placements), league win and draw bonus (U, I)
 - Never paid twice, under concurrent calls and after a repeated run: every reward above (I)
+- The hours missed while the worker was stopped are paid late, once, oldest first; the ones without a ranking are
+  skipped and logged once (U, I)
 - A failed payout is rolled back and can be paid later (I)
 
 ### Rounds
@@ -94,8 +96,17 @@ code, so their queries do not belong in the `repositories` layer.
 
 - `GET /admin/chat/global`, `/admin/chat/club`, `/admin/chat/mutes`, `/admin/players`: order, pages, search with
   the wildcards of LIKE, deleted messages and players, no email (U, I)
-- Mute with a reason, who muted, unmute; the reason and the admin are not sent to the player (U, I)
+- Mute with a required reason, old mutes without one, who muted, unmute; the reason and the admin are not sent to the player (U, I)
 - 401 without a session, 403 for a player, 400 for unknown or invalid parameters (U, I)
+
+### Admin panel: seasons
+
+- Season, league, cups, start, cancelled start and manual rollover; the preview saves nothing and has the same
+  calendar as what is created from it (I)
+- Refused: wrong or repeated names, clubs and competitions, dates in the past or of another season, a skipped rollover
+  or an irreversible action without its flag, changes after the first round (I)
+- Requests at the same time, also with the rollover worker, create one season, league and cup (I)
+- 401 without a session, 403 for a player (I)
 
 ### Login
 
@@ -112,12 +123,12 @@ code, so their queries do not belong in the `repositories` layer.
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
-  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation of the admin panel, the start of the
+  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
   login and the return from Google; session and roles in the other routes
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
-- Season creation, schedule, pauses and rollover (promotion and relegation), cup bracket, third-place match
+- Season pauses, which clubs are promoted and relegated by the rollover, third-place match
 - Chat, news, notifications list, transfer market search
 - Achievements, except the ones unlocked in the flows above
 - The `setInterval` loop of the workers and the real expiration of keys in Redis

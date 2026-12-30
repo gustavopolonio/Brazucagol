@@ -50,11 +50,9 @@ test("mutes a player with a reason and returns the date that the server kept", a
   const until = new Date(MUTED_UNTIL);
 
   assert.deepEqual(await adminChatApi.setChatMute("player-id", { reason: "Propaganda", until }), until);
-  await adminChatApi.setChatMute("player-id", { reason: null, until });
 
   assert.deepEqual(requests, [
     `PATCH http://api.test/admin/players/player-id/chat-mute {"reason":"Propaganda","until":"${MUTED_UNTIL}"}`,
-    `PATCH http://api.test/admin/players/player-id/chat-mute {"reason":null,"until":"${MUTED_UNTIL}"}`,
   ]);
 });
 
@@ -69,7 +67,7 @@ test("an answer without a date that can be read is not a failure", async () => {
   for (const responseBody of [null, {}, { chatMutedUntil: "tomorrow" }, "text"]) {
     const { adminChatApi } = createTestApi(responseBody);
 
-    assert.equal(await adminChatApi.setChatMute("player-id", { reason: null, until: new Date(MUTED_UNTIL) }), null);
+    assert.equal(await adminChatApi.setChatMute("player-id", { reason: "Propaganda", until: new Date(MUTED_UNTIL) }), null);
   }
 });
 

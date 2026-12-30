@@ -1,5 +1,9 @@
 import { type SeasonRecordType } from "@/db/schema";
 import { db } from "@/lib/drizzle";
+import {
+  listCompetitionsProgress,
+  type CompetitionProgressRow,
+} from "@/repositories/competitionSetupRepository";
 import { listLeagueDivisions } from "@/repositories/leagueRepository";
 import {
   listSeasonRecordsWithHolders,
@@ -10,6 +14,8 @@ import {
   getSeasonById,
   getSeasonCompetitionsBySeasonId,
   listSeasons,
+  listSeasonsForAdmin,
+  type SeasonAdminRow,
 } from "@/repositories/seasonRepository";
 import { getPaginationOffset, type Pagination } from "@/utils/pagination";
 
@@ -20,6 +26,93 @@ export async function getSeasonsPage({ page, limit }: Pagination) {
   ]);
 
   return { seasons, page, limit, total };
+}
+
+type CompetitionStatus = "draft" | "scheduled" | "in_progress" | "finished";
+
+function getCompetitionStatus({
+  totalMatches,
+  scheduledMatches,
+  startedMatches,
+  finishedMatches,
+}: CompetitionProgressRow): CompetitionStatus {
+  if (scheduledMatches === 0) {
+    return "draft";
+  }
+
+  if (finishedMatches === totalMatches) {
+    return "finished";
+  }
+
+  return startedMatches > 0 ? "in_progress" : "scheduled";
+}
+
+interface GetSeasonStatusProps {
+  season: SeasonAdminRow;
+  competitionStatuses: CompetitionStatus[];
+  now: Date;
+}
+
+// Both a draft season and a draft competition have no calendar yet.
+function getSeasonStatus({
+  season,
+  competitionStatuses,
+  now,
+}: GetSeasonStatusProps): CompetitionStatus {
+  if (competitionStatuses.every((status) => status === "draft")) {
+    return "draft";
+  }
+
+  if (competitionStatuses.every((status) => status === "finished")) {
+    return "finished";
+  }
+
+  const hasStarted = competitionStatuses.some(
+    (status) => status === "in_progress" || status === "finished"
+  );
+
+  return hasStarted || (season.startsAt && season.startsAt <= now) ? "in_progress" : "scheduled";
+}
+
+// Every season with its competitions and their status. nextSeasonId is set once the season is rolled over.
+export async function getSeasonsPageForAdmin({ page, limit }: Pagination) {
+  const [seasons, total] = await Promise.all([
+    listSeasonsForAdmin({ db, limit, offset: getPaginationOffset({ page, limit }) }),
+    countSeasons({ db }),
+  ]);
+  const competitionRows = await listCompetitionsProgress({
+    db,
+    seasonIds: seasons.map((season) => season.id),
+  });
+  const now = new Date();
+
+  return {
+    seasons: seasons.map((season) => {
+      const competitions = competitionRows
+        .filter((competition) => competition.seasonId === season.id)
+        .map((competition) => ({
+          id: competition.id,
+          type: competition.type,
+          name: competition.name,
+          status: getCompetitionStatus(competition),
+          totalMatches: competition.totalMatches,
+          finishedMatches: competition.finishedMatches,
+        }));
+
+      return {
+        ...season,
+        status: getSeasonStatus({
+          season,
+          competitionStatuses: competitions.map((competition) => competition.status),
+          now,
+        }),
+        competitions,
+      };
+    }),
+    page,
+    limit,
+    total,
+  };
 }
 
 export async function getSeasonCompetitions(seasonId: string) {
