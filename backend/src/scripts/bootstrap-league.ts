@@ -11,7 +11,7 @@ const USAGE = `Usage: pnpm bootstrap-league -- (--season-id <seasonId> | --seaso
 
   --clubs-file  JSON with the club names of each division: { "A": [...], "B": [...], "C": [...], "D": [...] }
                 Without it, all the clubs are split randomly.
-  --skip-rollover  With --season-name: create the season even if the rollover of the previous one would create it.`;
+  --skip-rollover  With --season-name: create the season even if there are others, which stops a rollover.`;
 
 const clubsFileSchema = z.partialRecord(z.enum(LEAGUE_DIVISION_LETTERS), z.array(z.string()));
 

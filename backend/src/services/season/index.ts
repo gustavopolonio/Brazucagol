@@ -29,13 +29,6 @@ export function getNextSeasonName(seasonName: string): string {
   return `${lastYear}/${lastYear + 1}`;
 }
 
-// "2025/2026" -> "2024/2025"
-export function getPreviousSeasonName(seasonName: string): string {
-  const firstYear = seasonName.split("/")[0];
-
-  return `${String(Number(firstYear) - 1).padStart(4, "0")}/${firstYear}`;
-}
-
 type CreateSeasonOptions = {
   db?: Transaction;
   previousSeasonId?: string;

@@ -12,7 +12,7 @@ export type SeasonAdministrationErrorCode =
   | "season_rounds_already_started"
   | "season_not_scheduled"
   | "season_dates_overlap"
-  | "missing_clubs";
+  | "unexpected_clubs_count";
 
 const HTTP_STATUS_BY_CODE: Record<SeasonAdministrationErrorCode, number> = {
   invalid_season_name: 400,
@@ -28,7 +28,7 @@ const HTTP_STATUS_BY_CODE: Record<SeasonAdministrationErrorCode, number> = {
   season_rounds_already_started: 409,
   season_not_scheduled: 409,
   season_dates_overlap: 409,
-  missing_clubs: 409,
+  unexpected_clubs_count: 409,
 };
 
 // An expected refusal. Its message is safe to show to the admin, unlike database errors.

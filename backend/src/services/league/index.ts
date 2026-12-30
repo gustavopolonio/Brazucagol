@@ -103,7 +103,7 @@ export function randomlySplitClubsIntoDivisions(clubIds: string[]): string[][] {
 
   if (clubIds.length !== expectedClubsCount) {
     throw new SeasonAdministrationError(
-      "missing_clubs",
+      "unexpected_clubs_count",
       `Expected exactly ${expectedClubsCount} clubs instead of ${clubIds.length}.`
     );
   }

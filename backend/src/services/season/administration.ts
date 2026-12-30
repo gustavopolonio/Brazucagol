@@ -9,6 +9,7 @@ import {
 import { getSeasonPausesBySeasonId } from "@/repositories/seasonPausesRepository";
 import {
   clearSeasonScheduleDates,
+  countSeasons,
   getLatestScheduledSeason,
   getOverlappingSeason,
   getSeasonByName,
@@ -27,25 +28,44 @@ import {
   LEAGUE_DIVISION_LETTERS,
   randomlySplitClubsIntoDivisions,
 } from "@/services/league";
-import { createSeason, getPreviousSeasonName, isValidSeasonName } from "@/services/season";
+import { createSeason, isValidSeasonName } from "@/services/season";
 import { scheduleSeasonMatches } from "@/services/season/schedule";
 import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { shuffle, toRoundStartDate } from "@/utils";
 
-interface CreateDraftSeasonProps {
+interface SeasonNameProps {
   db: Transaction;
   seasonName: string;
   skipRollover: boolean;
 }
 
-// The season has no dates until it is started. The rollover never creates a season whose name is
-// taken, so creating the next one by hand needs skipRollover: the promotions, relegations, league
-// and cups of the rollover are lost.
+// The rollovers name the next seasons year after year and stop at a name that is taken. So when there
+// is any other season, sooner or later the new one stops the rollover of an earlier season, or is
+// stopped by a later one. Takes the lock that makes concurrent creations see each other.
+export async function assertSeasonNameKeepsRollovers({
+  db,
+  seasonName,
+  skipRollover,
+}: SeasonNameProps): Promise<void> {
+  await lockSeasonsCalendar({ db });
+
+  // The rollover never uses another kind of name.
+  if (skipRollover || !isValidSeasonName(seasonName) || (await countSeasons({ db })) === 0) {
+    return;
+  }
+
+  throw new SeasonAdministrationError(
+    "season_would_block_rollover",
+    `The rollover creates every season after the first one. Creating season "${seasonName}" by hand would stop a rollover, without promotions and relegations. To accept it, use skipRollover (--skip-rollover in the script).`
+  );
+}
+
+// The season has no dates until it is started.
 export async function createDraftSeason({
   db,
   seasonName,
   skipRollover,
-}: CreateDraftSeasonProps): Promise<Season> {
+}: SeasonNameProps): Promise<Season> {
   if (!isValidSeasonName(seasonName)) {
     throw new SeasonAdministrationError(
       "invalid_season_name",
@@ -62,14 +82,7 @@ export async function createDraftSeason({
     );
   }
 
-  const previousSeasonName = getPreviousSeasonName(seasonName);
-
-  if (!skipRollover && (await getSeasonByName({ db, seasonName: previousSeasonName }))) {
-    throw new SeasonAdministrationError(
-      "season_would_block_rollover",
-      `The rollover of season "${previousSeasonName}" creates season "${seasonName}". Send skipRollover to create it by hand, without promotions and relegations.`
-    );
-  }
+  await assertSeasonNameKeepsRollovers({ db, seasonName, skipRollover });
 
   return createSeason(seasonName, { db });
 }
@@ -235,7 +248,7 @@ export async function addCupToSeason({
 
   if (drawnClubIds.length < 2 || drawnClubIds.length > MAX_CUP_CLUBS) {
     throw new SeasonAdministrationError(
-      requestedClubIds ? "invalid_clubs" : "missing_clubs",
+      requestedClubIds ? "invalid_clubs" : "unexpected_clubs_count",
       `A cup needs from 2 to ${MAX_CUP_CLUBS} clubs, got ${drawnClubIds.length}.`
     );
   }

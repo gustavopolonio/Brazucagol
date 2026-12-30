@@ -99,8 +99,10 @@ All of them need the session of an admin. Expected refusals answer `{ error, mes
   and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the cup of a
   preview, send back its clubs in the same order: the `clubIds` of each division as `divisionClubIds` (Série A
   first), or the `clubIds` of the cup.
-- **`skipRollover: true`** is needed for a season that would stop the rollover of another one, because then nobody is
-  promoted or relegated.
+- **`skipRollover: true`** is needed to create a season when there is any other, and to start one that would stop the
+  rollover of another. The rollover creates every season after the first one: a season created by hand takes a name
+  that a rollover needs, now or in some years, and then nobody is promoted or relegated. In `bootstrap-league` the flag is
+  `--skip-rollover`.
 - After the start, no competition can be added. Until the first round, `start` can be sent again with another date.
 
 ### Season change

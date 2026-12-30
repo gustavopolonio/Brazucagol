@@ -328,7 +328,6 @@ test("wrong seasons, clubs and dates are refused without saving anything", async
 
   await assertRefused("/admin/seasons", { name: "2025/2027" }, 400, "invalid_season_name");
   await assertRefused("/admin/seasons", { name: "2025/2026" }, 409, "season_name_taken");
-  await assertRefused("/admin/seasons", { name: "2026/2027" }, 409, "season_would_block_rollover");
   await assertRefused(
     startUrl,
     { startsAt: FIRST_ROUND, confirm: true },
@@ -356,7 +355,7 @@ test("wrong seasons, clubs and dates are refused without saving anything", async
   assert.equal((await db.select().from(competitions)).length, 0);
 
   await db.update(clubs).set({ deletedAt: NOW }).where(eq(clubs.id, clubIds[0]));
-  await assertRefused(leaguesUrl, { dryRun: true }, 409, "missing_clubs");
+  await assertRefused(leaguesUrl, { dryRun: true }, 409, "unexpected_clubs_count");
   await refuseLeague(divisionClubIds);
   await db.update(clubs).set({ deletedAt: null });
 
@@ -379,6 +378,21 @@ test("wrong seasons, clubs and dates are refused without saving anything", async
   await postOk(startUrl, { startsAt: NOW.toISOString(), dryRun: true }, 200);
 });
 
+test("no season created by hand takes a name that a rollover needs without the flag", async () => {
+  await createSeason("2026/2027");
+
+  // The one before it would be stopped by it, the others would stop a rollover now or later
+  for (const name of ["2025/2026", "2024/2025", "2027/2028", "2028/2029", "2030/2031"]) {
+    await assertRefused("/admin/seasons", { name }, 409, "season_would_block_rollover");
+    await assertRefused("/seasons", { seasonName: name }, 409, "season_would_block_rollover");
+  }
+  assert.equal((await listSeasons()).length, 1);
+
+  await createSeason("2025/2026", true);
+  await postOk("/seasons", { seasonName: "2028/2029", skipRollover: true });
+  assert.equal((await listSeasons()).length, 3);
+});
+
 test("two seasons are never played at the same time, and skipping a rollover is explicit", async () => {
   const firstSeasonId = await createSeasonWithCompetitions("2025/2026");
   await postOk(
@@ -386,7 +400,7 @@ test("two seasons are never played at the same time, and skipping a rollover is 
     { startsAt: FIRST_ROUND, confirm: true },
     200
   );
-  const secondSeasonId = await createSeasonWithCompetitions("2027/2028");
+  const secondSeasonId = await createSeasonWithCompetitions("2027/2028", true);
   const url = `/admin/seasons/${secondSeasonId}/start`;
   const afterFirstSeason = daysAfterFirstRound(SEASON_ROUNDS);
 
@@ -456,6 +470,8 @@ test("the manual rollover creates the next season once, after a preview", async 
     ["finished", nextSeason.id, "scheduled", "2026/2027"]
   );
   assert.equal(nextSeason.competitions.length, 3);
+  // Two ahead of the first season: it would stop the rollover of the season just created
+  await assertRefused("/admin/seasons", { name: "2027/2028" }, 409, "season_would_block_rollover");
   assert.equal((await db.select().from(clubDivisionMovements)).length, 24);
 });
 
