@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { CupMatch, CupRound, CurrentRound, LeagueMatch, Season, Standing } from "@/lib/competitions-api";
 
+import { competitionColors } from "./competition-colors.ts";
 import {
   findCurrentRound,
   getSeasonNotice,
@@ -66,7 +67,10 @@ function createCupRound(slug: string, totalClubs: number, matches: Partial<CupMa
 test("puts the matches of the league and of the cups in one calendar, by date", () => {
   const rounds = toRoundSchedules({
     cupBrackets: [
-      { cup: { id: "cup-id", name: "Copa Brazuca" }, rounds: [createCupRound("round_of_128", 128, [{}])] },
+      {
+        cup: { id: "cup-id", name: "Copa Brazuca", usesSquads: true },
+        rounds: [createCupRound("round_of_128", 128, [{}])],
+      },
     ],
     currentRound: CURRENT_ROUND,
     leagueDivision: {
@@ -130,7 +134,10 @@ test("a season without dates, or without competitions, has no rounds", () => {
   assert.deepEqual(
     toRoundSchedules({
       cupBrackets: [
-        { cup: { id: "cup-id", name: "Copa do Brasil" }, rounds: [createCupRound("final", 2, [{ date: null }])] },
+        {
+          cup: { id: "cup-id", name: "Copa do Brasil", usesSquads: false },
+          rounds: [createCupRound("final", 2, [{ date: null }])],
+        },
       ],
       currentRound: null,
       leagueDivision: null,
@@ -139,11 +146,27 @@ test("a season without dates, or without competitions, has no rounds", () => {
   );
 });
 
+test("the cups with squads have their own colors, whatever their names", () => {
+  const [round] = toRoundSchedules({
+    cupBrackets: [true, false].map((usesSquads) => ({
+      cup: { id: String(usesSquads), name: "Copa Verão", usesSquads },
+      rounds: [createCupRound("final", 2, [{}])],
+    })),
+    currentRound: null,
+    leagueDivision: null,
+  });
+
+  assert.deepEqual(
+    round.matches.map(({ competition }) => competition.accentStart),
+    [competitionColors.copaBrazuca.accentStart, competitionColors.copaDoBrasil.accentStart],
+  );
+});
+
 test("the last round of a cup is named after the final", () => {
   const [round] = toRoundSchedules({
     cupBrackets: [
       {
-        cup: { id: "cup-id", name: "Copa do Brasil" },
+        cup: { id: "cup-id", name: "Copa do Brasil", usesSquads: false },
         rounds: [createCupRound("final", 2, [{}, { isThirdPlace: true, side: "B" }])],
       },
     ],
@@ -291,7 +314,7 @@ test("the calendar has the winner of the cup matches that are finished", () => {
   const rounds = toRoundSchedules({
     cupBrackets: [
       {
-        cup: { id: "cup-id", name: "Copa do Brasil" },
+        cup: { id: "cup-id", name: "Copa do Brasil", usesSquads: false },
         rounds: [createCupRound("semifinal", 4, [{ status: "finished", winnerClub: AWAY_CLUB }, {}])],
       },
     ],

@@ -12,7 +12,7 @@ const mockMembers = sortMembersByName(mockClubMembers);
 
 /** The player of the mock data is the president. */
 export const mockManagementLoaders: ManagementLoaders = {
-  loadCupSquad: async () => ({ candidates: mockMembers, cupId: "cup", isLocked: false, squad: mockClubCupSquad }),
+  loadCupSquad: async () => ({ candidates: mockMembers, isLocked: false, squad: mockClubCupSquad }),
   loadGifts: async () => ({ items: mockClubItems, members: mockMembers }),
   loadMovements: async () =>
     toClubMovements(

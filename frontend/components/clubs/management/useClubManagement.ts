@@ -4,7 +4,6 @@ import { useCallback, useRef, useState } from "react";
 
 import { mockManagementLoaders } from "@/components/clubs/management/management-data";
 import { serverManagementLoaders } from "@/components/clubs/management/management-loaders";
-import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
 import { useServerAction } from "@/components/session/useServerAction";
 import { useServerData } from "@/components/session/useServerData";
 import { useServerList } from "@/components/session/useServerList";
@@ -91,10 +90,10 @@ export function useClubMovements(clubId: string) {
   return useServerList(loadMovements, "Não foi possível carregar as movimentações do clube.");
 }
 
-export function useCupSquadEditor(clubId: string, loadSeasonCompetitions: LoadSeasonCompetitions) {
+export function useCupSquadEditor(clubId: string, cupId: string) {
   const loadCupSquad = useCallback(
-    (signal: AbortSignal) => loaders.loadCupSquad(clubId, loadSeasonCompetitions, signal),
-    [clubId, loadSeasonCompetitions],
+    (signal: AbortSignal) => loaders.loadCupSquad(clubId, cupId, signal),
+    [clubId, cupId],
   );
 
   return useServerData(loadCupSquad, "Não foi possível carregar a escalação da copa.");

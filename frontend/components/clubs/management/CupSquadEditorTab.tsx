@@ -12,13 +12,14 @@ import {
 } from "@/components/clubs/management/useClubManagement";
 import { useConfirmation } from "@/components/clubs/management/useConfirmation";
 import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
-import { SQUAD_CUP_NAME } from "@/components/rounds/rounds-view";
+import { SquadCupContent } from "@/components/clubs/SquadCupContent";
 import { CLUB_ROLE_LABELS } from "@/components/switch-club/switch-club-view";
 import { Button } from "@/components/ui/Button";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
 import { clubManagementApi } from "@/lib/club-management-api";
 import { cn } from "@/lib/cn";
+import type { Cup } from "@/lib/competitions-api";
 
 /** For the president and the vice-president. */
 export function CupSquadEditorTab({
@@ -30,25 +31,34 @@ export function CupSquadEditorTab({
   getTabAction: GetTabAction;
   loadSeasonCompetitions: LoadSeasonCompetitions;
 }>) {
-  const { content, refresh, reload } = useCupSquadEditor(clubId, loadSeasonCompetitions);
+  return (
+    <SquadCupContent loadSeasonCompetitions={loadSeasonCompetitions}>
+      {(cup) => <CupSquadEditor clubId={clubId} cup={cup} getTabAction={getTabAction} />}
+    </SquadCupContent>
+  );
+}
+
+function CupSquadEditor({
+  clubId,
+  cup,
+  getTabAction,
+}: Readonly<{ clubId: string; cup: Cup; getTabAction: GetTabAction }>) {
+  const { content, refresh, reload } = useCupSquadEditor(clubId, cup.id);
   const managementAction = getTabAction(refresh);
 
   return (
-    <ClubSection title={`Escalação da ${SQUAD_CUP_NAME}`}>
+    <ClubSection title={`Escalação da ${cup.name}`}>
       <ServerDataContent content={content} onReload={reload}>
-        {(data) =>
-          data ? (
-            <SquadForm
-              clubId={clubId}
-              data={data}
-              // The choice of the player starts again only when the saved squad is another one.
-              key={data.squad.players.map(({ id }) => id).join()}
-              managementAction={managementAction}
-            />
-          ) : (
-            <InfoBox>A temporada atual ainda não tem {SQUAD_CUP_NAME}.</InfoBox>
-          )
-        }
+        {(data) => (
+          <SquadForm
+            clubId={clubId}
+            cup={cup}
+            data={data}
+            // The choice of the player starts again only when the saved squad is another one.
+            key={data.squad.players.map(({ id }) => id).join()}
+            managementAction={managementAction}
+          />
+        )}
       </ServerDataContent>
     </ClubSection>
   );
@@ -56,9 +66,10 @@ export function CupSquadEditorTab({
 
 function SquadForm({
   clubId,
-  data: { candidates, cupId, isLocked, squad },
+  cup,
+  data: { candidates, isLocked, squad },
   managementAction: { isBusy, runAction, runningActionId },
-}: Readonly<{ clubId: string; data: CupSquadData; managementAction: ManagementAction }>) {
+}: Readonly<{ clubId: string; cup: Cup; data: CupSquadData; managementAction: ManagementAction }>) {
   const { askConfirmation, confirmationModal } = useConfirmation();
   const [chosenPlayerIds, setChosenPlayerIds] = useState(() => squad.players.map(({ id }) => id));
   // Without who left the club, because the server refuses a squad with one of them.
@@ -78,7 +89,7 @@ function SquadForm({
   function saveSquad() {
     runAction({
       action: "setCupSquad",
-      send: () => clubManagementApi.setCupSquad(clubId, cupId, squadPlayerIds),
+      send: () => clubManagementApi.setCupSquad(clubId, cup.id, squadPlayerIds),
       successText: "Escalação salva!",
     });
   }
@@ -91,7 +102,7 @@ function SquadForm({
 
     askConfirmation({
       confirmLabel: "Salvar sem ninguém",
-      consequence: `Sem ninguém escalado, nenhum gol soma ao placar do clube na ${SQUAD_CUP_NAME}.`,
+      consequence: `Sem ninguém escalado, nenhum gol soma ao placar do clube na ${cup.name}.`,
       message: "Tem certeza que deseja tirar todos os jogadores da escalação?",
       onConfirm: saveSquad,
     });
@@ -102,15 +113,15 @@ function SquadForm({
       <RuleList
         rules={[
           `O clube pode escalar até ${squad.maxPlayers} jogadores.`,
-          `Na ${SQUAD_CUP_NAME}, só os gols de quem está escalado somam ao placar do clube. O gol dos outros conta só para o próprio jogador.`,
+          `Na ${cup.name}, só os gols de quem está escalado somam ao placar do clube. O gol dos outros conta só para o próprio jogador.`,
           "Sem ninguém escalado, nenhum gol soma ao placar do clube.",
-          `A escalação não pode mudar enquanto o clube joga pela ${SQUAD_CUP_NAME}.`,
+          `A escalação não pode mudar enquanto o clube joga pela ${cup.name}.`,
         ]}
       />
 
       {isLocked ? (
         <InfoBox className="mb-4">
-          O clube está jogando pela {SQUAD_CUP_NAME} agora. A escalação pode mudar quando a partida terminar.
+          O clube está jogando pela {cup.name} agora. A escalação pode mudar quando a partida terminar.
         </InfoBox>
       ) : null}
 

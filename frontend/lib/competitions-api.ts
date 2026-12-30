@@ -37,7 +37,12 @@ export type League = {
   name: string;
 };
 
-export type Cup = { id: string; name: string };
+export type Cup = {
+  id: string;
+  name: string;
+  /** Each club chooses its players, and only their goals add to its score. */
+  usesSquads: boolean;
+};
 
 export type SeasonCompetitions = { cups: Cup[]; leagues: League[] };
 
@@ -164,10 +169,14 @@ function isDivision(value: unknown): value is League["divisions"][number] {
   return Number.isInteger(division?.number) && typeof division?.name === "string";
 }
 
-function isCup(value: unknown): value is Cup {
-  const competition = value as Unverified<Cup>;
+function isCompetition(value: unknown): value is { id: string; name: string } {
+  const competition = value as Unverified<{ id: string; name: string }>;
 
   return typeof competition?.id === "string" && typeof competition.name === "string";
+}
+
+function isCup(value: unknown): value is Cup {
+  return isCompetition(value) && typeof (value as Unverified<Cup>)?.usesSquads === "boolean";
 }
 
 function isMatch(value: unknown): value is ApiMatch {
@@ -289,7 +298,7 @@ function readNestedList<Entry>(list: unknown, readEntry: (value: unknown) => Ent
 }
 
 function readLeague(value: unknown): League {
-  const league = readEntity(value, isCup);
+  const league = readEntity(value, isCompetition);
 
   return { ...league, divisions: readList((league as Unverified<League>)?.divisions, isDivision) };
 }

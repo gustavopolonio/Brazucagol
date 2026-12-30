@@ -11,9 +11,8 @@ import { ClubSeasonTab } from "@/components/clubs/ClubSeasonTab";
 import { CLUB_PANEL_ID, type ClubSummary } from "@/components/clubs/club-view";
 import { ClubManagementTab } from "@/components/clubs/management/ClubManagementTab";
 import { createSeasonCompetitionsLoader } from "@/components/clubs/season-competitions";
-import { useClub, useViewerClubRole } from "@/components/clubs/useClub";
+import { useClub, useSquadCups, useViewerClubRole } from "@/components/clubs/useClub";
 import { PanelCard } from "@/components/layout/PanelCard";
-import { SQUAD_CUP_NAME } from "@/components/rounds/rounds-view";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
 import { ServerListContent } from "@/components/ui/ServerListContent";
@@ -52,6 +51,7 @@ export function ClubPage({ clubId }: Readonly<{ clubId: string }>) {
 function ClubContent({ club, refreshClub }: Readonly<{ club: ClubSummary; refreshClub: () => Promise<void> }>) {
   const viewerRole = useViewerClubRole(club.id);
   const [loadSeasonCompetitions] = useState(() => createSeasonCompetitionsLoader(competitionsApi));
+  const { list: squadCups } = useSquadCups(loadSeasonCompetitions);
   // The API sends the resources only to the members, who are also the only ones that can see the squad.
   const { resources } = club;
   const tabs: TabItem<ClubTab>[] = [
@@ -67,7 +67,8 @@ function ClubContent({ club, refreshClub }: Readonly<{ club: ClubSummary; refres
       ) : (
         <InfoBox>Só os jogadores do clube podem ver a escalação da copa.</InfoBox>
       ),
-      label: SQUAD_CUP_NAME,
+      // The name of the cup, unless there is none, or more than one, or it is not loaded yet.
+      label: squadCups.status === "ready" && squadCups.items.length === 1 ? squadCups.items[0].name : "Escalação",
       value: "cup-squad",
     },
     {
