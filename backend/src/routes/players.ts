@@ -29,9 +29,9 @@ import { getViolatedUniqueIndex } from "@/lib/databaseErrors";
 import { avatarConfigSchema, readStoredAvatarConfig } from "@/utils/avatarConfig";
 import { paginationQuerySchema } from "@/utils/pagination";
 
-// Two requests at the same time both pass the checks of `POST /players`, and the database refuses one.
-// The client tells the refusals apart by these messages.
-const CREATE_PLAYER_CONFLICTS = new Map([
+// Two requests at the same time both pass the checks of the creation or of the rename, and the database
+// refuses one. The client tells the refusals apart by these messages.
+const PLAYER_CONFLICTS = new Map([
   ["players_name_unique", "Player name already taken."],
   ["players_user_id_unique", "Player already created for this account."],
 ]);
@@ -398,7 +398,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         freeTransferPass,
       });
     } catch (error) {
-      const conflict = CREATE_PLAYER_CONFLICTS.get(getViolatedUniqueIndex(error) ?? "");
+      const conflict = PLAYER_CONFLICTS.get(getViolatedUniqueIndex(error) ?? "");
 
       if (conflict) {
         return reply.status(409).send({ error: conflict });
@@ -598,6 +598,12 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
 
       return reply.status(200).send({ player: updatedPlayer });
     } catch (error) {
+      const conflict = PLAYER_CONFLICTS.get(getViolatedUniqueIndex(error) ?? "");
+
+      if (conflict) {
+        return reply.status(409).send({ error: conflict });
+      }
+
       request.log.error(error, "Failed to update player");
       throw new Error(error);
     }
