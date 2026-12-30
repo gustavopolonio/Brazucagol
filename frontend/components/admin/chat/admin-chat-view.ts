@@ -40,7 +40,7 @@ export function getUnmutedText({ name }: ModeratedPlayer): string {
 export function getMuteTexts({ chatMutedBy, chatMutedUntil, chatMuteReason }: ActiveChatMute) {
   return {
     mutedByText: chatMutedBy ? `Silenciado por ${chatMutedBy.name}` : "Sem registro de quem silenciou",
-    reasonText: chatMuteReason ? `Motivo: ${chatMuteReason}` : "Sem motivo informado",
+    reasonText: chatMuteReason ? `Motivo: ${chatMuteReason}` : "Sem motivo registrado",
     untilText: `Até ${formatBrasiliaDateTime(new Date(chatMutedUntil))} ${brasiliaTimeLabel}`,
   };
 }

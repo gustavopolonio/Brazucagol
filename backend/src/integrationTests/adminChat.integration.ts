@@ -231,8 +231,10 @@ test("the active mutes have the reason and who muted, until they end", async () 
     assert.equal(status, 200);
   };
   await mute(laterPlayerId, minutesFromNow(60), "Spam");
-  await mute(soonerPlayerId, minutesFromNow(10));
+  await mute(soonerPlayerId, minutesFromNow(10), "Spam");
   await mute(deletedPlayerId, minutesFromNow(10), "Spam");
+  // As in a mute from before the reason was required
+  await db.update(players).set({ chatMuteReason: null }).where(eq(players.id, soonerPlayerId));
   await db.update(players).set({ deletedAt: NOW }).where(eq(players.id, deletedPlayerId));
   await db.update(players).set({ chatMutedUntil: NOW }).where(eq(players.id, endedPlayerId));
 
@@ -269,6 +271,23 @@ test("the active mutes have the reason and who muted, until they end", async () 
     [unmutedPlayer.chatMutedUntil, unmutedPlayer.chatMuteReason, unmutedPlayer.chatMutedBy],
     [null, null, null]
   );
+});
+
+test("a mute without a reason is a 400 and keeps the player as it was", async () => {
+  const { playerId } = await createNamedPlayer("Canhotinha10", clubId);
+  const url = `/admin/players/${playerId}/chat-mute`;
+  const until = minutesFromNow(60);
+
+  assert.equal((await send("PATCH", url, { payload: { until } })).status, 400);
+  assert.equal((await readPlayer(playerId)).chatMutedUntil, null);
+
+  assert.equal((await send("PATCH", url, { payload: { until, reason: "Spam" } })).status, 200);
+  assert.equal(
+    (await send("PATCH", url, { payload: { until: minutesFromNow(90), reason: "  " } })).status,
+    400
+  );
+  const mutedPlayer = await readPlayer(playerId);
+  assert.deepEqual([mutedPlayer.chatMutedUntil, mutedPlayer.chatMuteReason], [until, "Spam"]);
 });
 
 test("the lookup returns the id of every player with the name, also without a club", async () => {
@@ -315,14 +334,19 @@ test("every route is a 401 without a session and a 403 for a player", async () =
   }
 });
 
-test("a muted player who changes the name does not receive the reason nor the admin", async () => {
+test("a muted player does not receive the reason nor the admin", async () => {
   const { playerId, userId } = await createNamedPlayer("Canhotinha10", clubId);
   await send("PATCH", `/admin/players/${playerId}/chat-mute`, {
     payload: { until: minutesFromNow(60), reason: "Spam" },
   });
+  const cookie = await createSessionCookie(userId);
+
+  const ownPlayer = await send("GET", "/players/me", { cookie });
+  assert.equal(ownPlayer.status, 200);
+  assert.doesNotMatch(JSON.stringify(ownPlayer.body), /Spam|chatMuteReason|chatMutedBy/);
 
   const { status, body } = await send("PATCH", `/players/${playerId}`, {
-    cookie: await createSessionCookie(userId),
+    cookie,
     payload: { playerName: "Canhotinha11" },
   });
 

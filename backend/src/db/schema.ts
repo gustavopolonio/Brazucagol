@@ -173,6 +173,7 @@ export const players = pgTable(
     avatar: jsonb("avatar").$type<StoredAvatarConfig>(),
     chatMutedUntil: timestamp("chat_muted_until", { withTimezone: true }),
     // Only for admins: never sent to players. Both are of the last mute, and null after an unmute.
+    // The API requires a reason to mute, but older mutes may not have one.
     chatMuteReason: varchar("chat_mute_reason", { length: 300 }),
     // The admin's user: admins have no player.
     chatMutedBy: uuid("chat_muted_by").references(() => users.id, { onDelete: "set null" }),
