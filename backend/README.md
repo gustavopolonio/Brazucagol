@@ -2,6 +2,29 @@
 
 ## Deploy
 
+### Production mode
+
+The API and the workers run in production mode when `NODE_ENV` is `production` **and when it is not set**.
+In that mode `BETTER_AUTH_URL` and `TRUSTED_PROXIES` are required, and the login rate limit is on. To run
+outside production, set `NODE_ENV=development`, as `.env.example` does.
+
+### Listen address
+
+`HOST` is the address the API listens on: `localhost` (the default) or an IP.
+
+| Setup                     | Value                                                             |
+| ------------------------- | ----------------------------------------------------------------- |
+| Proxy in the same machine | `127.0.0.1`, with the same address in the proxy                   |
+| Proxy in another machine  | The IP of this machine in the private network, such as `10.0.0.4` |
+| API in a container        | `0.0.0.0` (`::` for IPv6), every network of the container         |
+
+With `localhost` the API answers on `127.0.0.1` and on `::1`, but the real-time connection (Socket.IO) only fully
+works on one of them, the first that the machine gives for that name. Behind a proxy, set the address.
+
+With any value other than these local ones, other machines can reach the API directly, over plain HTTP. Only use
+one with a proxy in front of the API and a firewall (or a private container network) that lets nothing but
+the proxy reach the port.
+
 ### Reverse proxy
 
 The login rate limit counts the requests of each client IP. Behind a proxy, the API only knows that IP from
@@ -19,7 +42,8 @@ the `X-Forwarded-For` header, and it only believes the header when the connectio
 
 - List only addresses that belong to the proxies: any machine in the list can choose the IP it is counted as.
   `linklocal` and `uniquelocal` (all the private networks) are accepted too, but only use them when nothing
-  else in those networks can reach the API. A number of proxies is not accepted.
+  else in those networks can reach the API. A number of proxies is not accepted: the API and the workers do
+  not start with one.
 - The proxy must add the client address to `X-Forwarded-For`, or replace the header. It must never pass on
   what the client sent unchanged. In nginx:
 
