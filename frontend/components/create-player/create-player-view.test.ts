@@ -8,6 +8,7 @@ import {
   getCreatePlayerRefusal,
   getNextStep,
   getNicknameError,
+  getPlayerCreatedAnswer,
   toClubChoice,
   type ClubChoice,
 } from "./create-player-view.ts";
@@ -82,11 +83,28 @@ test("goes through the steps in order, and back to the review after a change", (
   assert.equal(getNextStep("club", true), "review");
 });
 
+test("tells if the player got the free transfer pass, and does not claim it when it is not known", () => {
+  const cases: [boolean | null, RegExp][] = [
+    [true, /Você ganhou 1 Passe de Transferência/],
+    [false, /você começa sem ele/],
+    [null, /Veja no inventário se você recebeu/],
+  ];
+
+  for (const [isFreeTransferPassGranted, text] of cases) {
+    const answer = getPlayerCreatedAnswer(isFreeTransferPassGranted);
+
+    assert.equal(answer.step, "created");
+    assert.match(answer.text, /^Jogador criado!/);
+    assert.match(answer.text, text);
+    assert.equal(answer.text.includes("Você ganhou"), isFreeTransferPassGranted === true);
+  }
+});
+
 test("takes the player to the step that the server refused", () => {
   const cases: [number, string, string, RegExp][] = [
     [409, "Player name already taken.", "nickname", /já está em uso/],
     [404, "Club not found.", "club", /não existe mais/],
-    [400, "Player already created for this account.", "created", /já tem um jogador/],
+    [409, "Player already created for this account.", "created", /já tem um jogador/],
     [403, "Only gameplay accounts can create a player.", "review", /não pode criar/],
     [403, "Forbidden", "review", /não pode criar/],
     [401, "Unauthorized", "review", /sessão terminou/],

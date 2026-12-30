@@ -204,10 +204,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - Create player: the avatar is not sent, because `POST /players` only accepts the 2D one (#152). The look stays in the
   memory of the browser until the page is reloaded, with the default kit and not the colors of the club. The options with
   a price cannot be chosen there, because a new player has no coins.
-- Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname. The
-  screen always promises the free transfer pass, but a store without the pass item (`seed:store-items` not run) gives
-  none. The answer of `POST /players` says it in `freeTransferPass` (`{ isGranted, itemId }`), which the screen does not
-  read yet.
+- Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
+- Create player: a store without the transfer pass item (`seed:store-items` not run) gives no free pass. Only the answer
+  of `POST /players` says it (`freeTransferPass`), so the screen shows it after the creation and waits for "Entrar em
+  campo" to open the game.
 - The backend checks the session after it accepts the connection, so even with #59 a socket that it rejects is
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
