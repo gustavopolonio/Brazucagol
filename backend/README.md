@@ -90,6 +90,7 @@ The prizes and the squad rule of a cup used to come from its name. Now they are 
 3. Restart the API and the workers with the new version.
 
 A cup that is still empty keeps the rules of its name, so no prize is lost between the steps.
+`repeatInNextSeason` needs no step: a cup saved without it is repeated only if it is Copa do Brasil or Copa Brazuca.
 
 ### Admin endpoints
 
@@ -101,6 +102,7 @@ All of them need the session of an admin. Expected refusals answer `{ error, mes
 | `POST /admin/seasons`                                    | `name`, `skipRollover?`                      | Creates a season without dates                                            |
 | `POST /admin/seasons/:seasonId/leagues`                  | `divisionClubIds?`                           | Creates the league, its divisions and matches                             |
 | `POST /admin/seasons/:seasonId/cups`                     | `name`, `clubIds?`, `prizes?`, `usesSquads?` | Creates a cup and its knockout bracket                                    |
+| `PATCH /admin/seasons/:seasonId/cups/:competitionId`     | `prizes?`, `usesSquads?`, `repeatInNextSeason?` | Edits the rules of a cup                                               |
 | `POST /admin/seasons/:seasonId/start`                    | `startsAt`, `skipRollover?`                  | Gives a date to every round, from the day of `startsAt`                   |
 | `POST /admin/seasons/:seasonId/cancel-start`             |                                              | Before the first round only: takes the dates away                         |
 | `POST /admin/seasons/:seasonId/rollover`                 |                                              | Creates the next season now, with the same rules as the worker            |
@@ -108,9 +110,9 @@ All of them need the session of an admin. Expected refusals answer `{ error, mes
 | `DELETE /admin/seasons/:seasonId/leagues/:competitionId` |                                              | Deletes the league of a draft season                                      |
 | `DELETE /admin/seasons/:seasonId/cups/:competitionId`    |                                              | Deletes a cup of a draft season                                           |
 
-- **Confirm:** every `POST` and `DELETE`, except the one that creates a season, needs `confirm: true` in the body.
-- **Preview:** `leagues`, `cups`, `start`, `rollover` and the deletions accept `dryRun: true`, which answers what would
-  be created or deleted and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the
+- **Confirm:** every `POST`, `PATCH` and `DELETE` above, except the one that creates a season, needs `confirm: true` in the body.
+- **Preview:** `leagues`, `cups` (also the edit), `start`, `rollover` and the deletions accept `dryRun: true`, which
+  answers what would be created, changed or deleted and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the
   cup of a preview, send back its clubs in the same order: the `clubIds` of each division as `divisionClubIds` (Série A
   first), or the `clubIds` of the cup.
 - **`skipRollover: true`** is needed to create a season when there is any other, and to start one that would stop the
@@ -118,11 +120,20 @@ All of them need the session of an admin. Expected refusals answer `{ error, mes
   that a rollover needs, now or in some years, and then nobody is promoted or relegated. In `bootstrap-league` the flag is
   `--skip-rollover`.
 - **Cups:** `clubIds` has from 2 to 128 active clubs, all of them when it is not sent. Copa do Brasil and Copa Brazuca
-  always have the same prizes and squad rule, so `prizes` and `usesSquads` are refused with these names. Any other name
+  are created with their own prizes and squad rule, so `prizes` and `usesSquads` are refused with these names: edit the
+  cup after it is created. Any other name
   needs `prizes`: up to 3 of `{ coins, vipQuantity }`, for the champion, the finalist and the third place (cups with
   fewer than 4 clubs have none), with VIPs of 24 hours. `[]` is a cup without prizes. With `usesSquads: true` (`false` by
   default) only the goals of the players picked by the club add to its score, and none does until it picks them.
   `GET /seasons/:seasonId/competitions` tells the clients which cups have squads (`usesSquads`).
+- **Editing a cup:** any cup, also Copa do Brasil and Copa Brazuca. Only the rules that are sent change, and `prizes`
+  replaces the whole list, with the same limits as in the creation. The edited prizes are the ones paid at the end of the cup.
+  Refused with 409 once the first prize of the cup is paid (`cup_prizes_already_paid`), which happens right after the final and
+  the third-place match. A cup without prizes can be edited until the next season is created
+  (`season_already_rolled_over`). `usesSquads` cannot change after the first round of the cup starts
+  (`cup_already_started`), because its goals were counted with the current rule. The other rules can.
+- **`repeatInNextSeason`:** the rollover creates the cup again in the next season. It is `true` for Copa do Brasil and Copa Brazuca and
+  `false` for the other cups, until it is edited. `GET /admin/seasons` has it in the `cupRules` of each cup.
 - **Mistakes:** delete the season, league or cup and create it again. Deleting a season also frees its name, so
   `skipRollover` is not needed because of it. Refused with 409 when the season has dates (`season_already_scheduled`:
   send `cancel-start` first), has started (`season_rounds_already_started`) or has paid rewards (`season_has_payouts`). The
@@ -133,15 +144,18 @@ All of them need the session of an admin. Expected refusals answer `{ error, mes
 ### Season change
 
 It is automatic. After the last round, when every reward is paid, the rollover worker creates the next season with the
-promotions and relegations, the league, Copa do Brasil, Copa Brazuca and the dates. Other cups are not repeated: to add one,
-send `cancel-start`, create the cup and start the season again, before the first round.
+promotions and relegations, the league, the cups with `repeatInNextSeason` and the dates. A repeated cup has the same name and
+rules, and all the active clubs. A cup that the season did not have is not created, not even Copa do Brasil or Copa Brazuca.
+To add or delete a cup of the new season, send `cancel-start`, create or delete it and start the season again, before the first round.
 
-1. Optional, before the season ends: `PATCH /seasons/:seasonId/next-season-delay` with `nextSeasonDelayDays` adds days
+1. Before the last cup finals end, choose the cups of the next season with `repeatInNextSeason`: it cannot change after the
+   prizes of the cup are paid.
+2. Optional, before the season ends: `PATCH /seasons/:seasonId/next-season-delay` with `nextSeasonDelayDays` adds days
    without rounds before the next season.
-2. After the season ends, check in `GET /admin/seasons` that it has a `nextSeasonId`.
-3. If it has none, send the rollover with `dryRun: true`. The `error` tells what is missing, such as
+3. After the season ends, check in `GET /admin/seasons` that it has a `nextSeasonId`.
+4. If it has none, send the rollover with `dryRun: true`. The `error` tells what is missing, such as
    `matches_not_finished` or `rewards_not_paid`: the workers must be running to finish and pay them.
-4. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
+5. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
    `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
 
 ## Tests

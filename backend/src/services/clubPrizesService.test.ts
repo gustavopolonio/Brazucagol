@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, mock, test } from "node:test";
-import type { CupRules } from "@/config/cupRules";
+import type { StoredCupRules } from "@/config/cupRules";
 import type { FinalizableMatch } from "@/repositories/matchFinalizationRepository";
 import type { Transaction } from "@/lib/drizzle";
 import { createModuleMocker } from "@/testSupport/mockModule";
@@ -25,6 +25,7 @@ interface ClubReward {
 const rewardByClubId = new Map<string, ClubReward>();
 const paidPeriods = new Set<string>();
 const notify = mock.fn(async (_notifications: Array<{ playerId: string }>) => {});
+let storedCupRules: StoredCupRules | null; // null = an old cup, from before the rules were stored
 let failingClubId: string | null;
 let finalStandings: Array<{ clubId: string; divisionNumber: number }>;
 let clubPrizesService: typeof import("@/services/clubPrizesService");
@@ -67,12 +68,16 @@ before(async () => {
     listActiveClubMembersByRoles: async ({ clubIds }: { clubIds: string[] }) =>
       clubIds.map((clubId) => ({ clubId, playerId: `president-${clubId}` })),
   });
-  mockModule("../repositories/cupRepository.ts", { listFinishedCups: async () => [] });
+  mockModule("../repositories/cupRepository.ts", {
+    getStoredCupRulesForPayout: async () => storedCupRules,
+    listFinishedCups: async () => [],
+  });
   mockModule("../repositories/leagueStandingsRepository.ts", {
     listLeagueFinalStandings: async () => finalStandings,
   });
   mockModule("../repositories/rewardPayoutsRepository.ts", {
-    hasRewardPayout: async () => false,
+    hasRewardPayout: async ({ type, periodKey }: { type: string; periodKey: string }) =>
+      paidPeriods.has(`${type} ${periodKey}`),
     tryCreateRewardPayout: async ({ type, periodKey }: { type: string; periodKey: string }) => {
       const isNew = !paidPeriods.has(`${type} ${periodKey}`);
       paidPeriods.add(`${type} ${periodKey}`);
@@ -101,6 +106,7 @@ beforeEach(() => {
   rewardByClubId.clear();
   paidPeriods.clear();
   notify.mock.resetCalls();
+  storedCupRules = null;
   failingClubId = null;
   finalStandings = [];
 });
@@ -191,7 +197,7 @@ test("cup: champion, finalist and third place are paid, whatever side the champi
     await clubPrizesService.processCupPrizes({
       competitionId: `cup-won-by-${winnerClubId}`,
       cupName: "Copa Brazuca",
-      cupRules: null, // An old cup, from before the rules were stored
+      cupRules: storedCupRules,
       clubHomeId: "home",
       clubAwayId: "away",
       winnerClubId,
@@ -213,7 +219,7 @@ test("cup: a deleted club is skipped and the others are paid", async () => {
   const result = await clubPrizesService.processCupPrizes({
     competitionId: "cup",
     cupName: "Copa do Brasil",
-    cupRules: null,
+    cupRules: storedCupRules,
     clubHomeId: DELETED_CLUB_ID,
     clubAwayId: "away",
     winnerClubId: DELETED_CLUB_ID,
@@ -225,16 +231,18 @@ test("cup: a deleted club is skipped and the others are paid", async () => {
 });
 
 test("cup: the stored prizes are paid, whatever the name, and a placement without a prize is not", async () => {
-  const processCup = (competitionId: string, prizes: CupRules["prizes"]) =>
-    clubPrizesService.processCupPrizes({
+  const processCup = (competitionId: string, prizes: StoredCupRules["prizes"]) => {
+    storedCupRules = { prizes, usesSquads: false };
+    return clubPrizesService.processCupPrizes({
       competitionId,
       cupName: "Copa Brazuca",
-      cupRules: { prizes, usesSquads: false },
+      cupRules: storedCupRules,
       clubHomeId: "home",
       clubAwayId: "away",
       winnerClubId: "away",
       thirdPlaceClubId: "third",
     });
+  };
 
   const result = await processCup("cup", [
     { coins: 700, vipQuantity: 0 },
@@ -242,7 +250,8 @@ test("cup: the stored prizes are paid, whatever the name, and a placement withou
   ]);
   const resultWithoutPrizes = await processCup("cup-without-prizes", []);
 
-  assert.deepEqual([result.paidPrizesCount, resultWithoutPrizes.paidPrizesCount], [2, 0]);
+  assert.deepEqual(result, { paidPrizesCount: 2, isPaid: true });
+  assert.deepEqual(resultWithoutPrizes, { paidPrizesCount: 0, isPaid: false });
   assert.deepEqual(
     [...rewardByClubId],
     [

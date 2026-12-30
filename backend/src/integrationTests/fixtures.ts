@@ -3,7 +3,7 @@
 import "@/integrationTests/setup";
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { type CupRules } from "@/config/cupRules";
+import { type StoredCupRules } from "@/config/cupRules";
 import {
   clubItems,
   clubMembers,
@@ -193,7 +193,7 @@ export async function createLeagueMatch(match: CreateLeagueMatchProps): Promise<
 interface CreateCupProps {
   seasonId: string;
   name: string;
-  cupRules?: CupRules; // Without them, it is a cup from before the rules were stored
+  cupRules?: StoredCupRules; // Without them, it is a cup from before the rules were stored
 }
 
 export async function createCup({ seasonId, name, cupRules }: CreateCupProps): Promise<string> {

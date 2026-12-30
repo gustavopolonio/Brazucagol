@@ -66,6 +66,7 @@ export async function runClubPrizesOnce(currentDate: Date = new Date()): Promise
         processedKey: buildCupPrizesProcessedKey(finishedCup.competitionId),
         processedTtlSeconds: SEASON_REWARD_PROCESSED_TTL_SECONDS,
         processRewards: () => processCupPrizes(finishedCup),
+        isBatchPaid: (result) => result.isPaid,
       });
     } catch (error) {
       console.error(`Cup prizes failed competitionId=${finishedCup.competitionId}`, error);

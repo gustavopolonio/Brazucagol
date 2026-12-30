@@ -84,7 +84,7 @@ async function post(
   url: string,
   payload: InjectOptions["payload"],
   cookie: string | null = adminCookie,
-  method: "POST" | "DELETE" = "POST"
+  method: "POST" | "PATCH" | "DELETE" = "POST"
 ) {
   const response = await fastify.inject({
     method,
@@ -113,7 +113,7 @@ async function assertRefused(
   payload: InjectOptions["payload"],
   expectedStatus: number,
   expectedError: string,
-  method: "POST" | "DELETE" = "POST"
+  method: "POST" | "PATCH" | "DELETE" = "POST"
 ) {
   const { status, body } = await post(url, payload, adminCookie, method);
   assert.deepEqual([status, body.error], [expectedStatus, expectedError], JSON.stringify(body));
@@ -511,6 +511,59 @@ test("the manual rollover creates the next season once, after a preview", async 
   assert.equal((await db.select().from(clubDivisionMovements)).length, 24);
 });
 
+test("the rollover repeats exactly the cups with the flag, with their edited rules and every active club", async () => {
+  const seasonId = await createSeasonWithCompetitions("2025/2026");
+  const cupsUrl = `/admin/seasons/${seasonId}/cups`;
+  const prizes = [{ coins: 700, vipQuantity: 2 }];
+  const cupIdByName: Record<string, string> = {};
+  for (const name of ["Copa de Verão", "Copa de Inverno"]) {
+    const cup = { name, prizes, usesSquads: true, clubIds: clubIds.slice(0, 4), confirm: true };
+    cupIdByName[name] = (await postOk(cupsUrl, cup)).id;
+  }
+  for (const { id, name } of (await listSeasons())[0].competitions) {
+    cupIdByName[name] = id;
+  }
+  const edit = async (name: string, rules: object) => {
+    const url = `${cupsUrl}/${cupIdByName[name]}`;
+    const { status, body } = await post(url, { ...rules, confirm: true }, adminCookie, "PATCH");
+    assert.equal(status, 200, JSON.stringify(body));
+  };
+  await edit("Copa de Verão", { repeatInNextSeason: true });
+  await edit("Copa do Brasil", { repeatInNextSeason: false });
+  await edit("Copa Brazuca", { prizes });
+  await postOk(`/admin/seasons/${seasonId}/start`, { startsAt: FIRST_ROUND, confirm: true }, 200);
+  const { endsAt } = (await listSeasons())[0];
+  mock.timers.setTime(new Date(endsAt).getTime());
+  adminCookie = await createSessionCookie(adminUserId); // The first session has expired
+  await db.update(matches).set({ status: "finished" });
+  await processLeaguePrizes(seasonId);
+
+  await postOk(`/admin/seasons/${seasonId}/rollover`, { confirm: true });
+
+  const [nextSeason] = await listSeasons();
+  const repeatedRules = { prizes, usesSquads: true, repeatInNextSeason: true };
+  assert.deepEqual(
+    nextSeason.competitions.map(({ name, status, totalMatches, cupRules }) => [
+      name,
+      status,
+      totalMatches,
+      cupRules,
+    ]),
+    [
+      ["Copa Brazuca", "scheduled", 79, repeatedRules],
+      ["Copa de Verão", "scheduled", 79, repeatedRules],
+      ["Liga Brazucagol", "scheduled", LEAGUE_MATCHES, null],
+    ]
+  );
+  await assertRefused(
+    `${cupsUrl}/${cupIdByName["Copa de Inverno"]}`,
+    { repeatInNextSeason: true, confirm: true },
+    409,
+    "season_already_rolled_over",
+    "PATCH"
+  );
+});
+
 test("drafts are deleted with everything in them, after a preview that deletes nothing", async () => {
   const seasonId = await createSeasonWithCompetitions("2025/2026");
   const seasonUrl = `/admin/seasons/${seasonId}`;
@@ -642,7 +695,11 @@ test("a cup with any name has its own prizes, squad rule and clubs", async () =>
     ["Copa de Verão", prizes, true, cupClubIds]
   );
   const [season] = await listSeasons();
-  assert.deepEqual(season.competitions[0].cupRules, { prizes, usesSquads: true });
+  assert.deepEqual(season.competitions[0].cupRules, {
+    prizes,
+    usesSquads: true,
+    repeatInNextSeason: false,
+  });
   assert.deepEqual((await getSeasonCompetitions(seasonId)).cups, [
     { id: cup.id, name: "Copa de Verão", usesSquads: true },
   ]);
@@ -720,6 +777,7 @@ test("every route is a 401 without a session and a 403 for a player", async () =
   const requests = [
     ...urls.map((url) => ({ url, method: "POST" as const })),
     ...deletionUrls.map((url) => ({ url, method: "DELETE" as const })),
+    { url: `/admin/seasons/${seasonId}/cups/${UNKNOWN_ID}`, method: "PATCH" as const },
   ];
 
   for (const { url, method } of requests) {

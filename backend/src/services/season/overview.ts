@@ -98,7 +98,7 @@ export async function getSeasonsPageForAdmin({ page, limit }: Pagination) {
           status: getCompetitionStatus(competition),
           totalMatches: competition.totalMatches,
           finishedMatches: competition.finishedMatches,
-          // Prizes and squad rule
+          // Prizes, squad rule and if it is repeated in the next season
           cupRules:
             competition.type === "cup"
               ? getCupRules({ cupName: competition.name, cupRules: competition.cupRules })

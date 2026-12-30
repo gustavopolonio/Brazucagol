@@ -80,7 +80,7 @@ interface SeasonProps {
   seasonId: string;
 }
 
-async function lockExistingSeason({ db, seasonId }: SeasonProps): Promise<Season> {
+export async function lockExistingSeason({ db, seasonId }: SeasonProps): Promise<Season> {
   const season = await getSeasonForUpdate({ db, seasonId });
 
   if (!season) {
@@ -221,7 +221,7 @@ function chooseCupRules({ cupName, prizes, usesSquads }: ChooseCupRulesProps): C
     if (prizes !== undefined || usesSquads !== undefined) {
       throw new SeasonAdministrationError(
         "invalid_cup_rules",
-        `The prizes and the squad rule of "${cupName}" are always the same. Do not send them, or use another name.`
+        `The prizes and the squad rule of "${cupName}" are set by its name. Do not send them, and edit the cup after it is created.`
       );
     }
 
@@ -235,7 +235,7 @@ function chooseCupRules({ cupName, prizes, usesSquads }: ChooseCupRulesProps): C
     );
   }
 
-  return { prizes, usesSquads: usesSquads ?? false };
+  return { prizes, usesSquads: usesSquads ?? false, repeatInNextSeason: false };
 }
 
 interface AddCupToSeasonProps extends ChooseCupRulesProps {
