@@ -247,17 +247,19 @@ test("a mute saves the reason and the admin, and an unmute takes both away", asy
   assert.deepEqual(queries[0].parameters, [null, null, null, PLAYER_ID]);
 });
 
-test("a mute without a reason is accepted, and an invalid one is a 400", async () => {
-  getRowsOfQuery = () => [[PLAYER_ID, "2026-12-30 12:00:00+00", null]];
-  assert.equal((await mutePlayer({ until: MUTED_UNTIL })).status, 200);
+test("a mute without a reason, or with an invalid one, is a 400", async () => {
+  getRowsOfQuery = () => [[PLAYER_ID, "2026-12-30 12:00:00+00", "Spam"]];
   assert.equal((await mutePlayer({ until: MUTED_UNTIL, reason: "a".repeat(300) })).status, 200);
 
   queries = [];
   for (const payload of [
-    { until: MUTED_UNTIL, reason: "a".repeat(301) },
+    { until: MUTED_UNTIL },
+    { until: MUTED_UNTIL, reason: null },
+    { until: MUTED_UNTIL, reason: "" },
     { until: MUTED_UNTIL, reason: " " },
+    { until: MUTED_UNTIL, reason: "a".repeat(301) },
     { until: MUTED_UNTIL, reason: "line\nbreak" },
-    { until: MUTED_UNTIL, unknown: "Spam" },
+    { until: MUTED_UNTIL, reason: "Spam", unknown: "Spam" },
     { until: NOW.toISOString(), reason: "Spam" },
     { until: null, reason: "Spam" },
     { reason: "Spam" },

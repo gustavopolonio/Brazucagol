@@ -92,7 +92,7 @@ code, so their queries do not belong in the `repositories` layer.
 
 - `GET /admin/chat/global`, `/admin/chat/club`, `/admin/chat/mutes`, `/admin/players`: order, pages, search with
   the wildcards of LIKE, deleted messages and players, no email (U, I)
-- Mute with a reason, who muted, unmute; the reason and the admin are not sent to the player (U, I)
+- Mute with a required reason, old mutes without one, who muted, unmute; the reason and the admin are not sent to the player (U, I)
 - 401 without a session, 403 for a player, 400 for unknown or invalid parameters (U, I)
 
 ### Login

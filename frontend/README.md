@@ -141,8 +141,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - `/admin` shows the messages of the global chat and of the clubs, but not the private ones, which cannot be deleted
   either. The lists do not change by themselves: a new message shows up after "Buscar", and a mute that ended stays in
   "Jogadores silenciados" until the list is loaded again.
-- The reason of a mute is optional, and only the admins see it (product decision pending). `GET /admin/players` does not
-  say if the player is already muted, so the search always offers to mute and to end the mute.
+- The reason of a mute is required, and only the admins see it. A mute from before that may not have one, and shows "Sem
+  motivo registrado". `GET /admin/players` does not say if the player is already muted, so the search always offers to
+  mute and to end the mute.
 - An admin that already had a player still sees the game, but the API refuses everything of that player, so its
   screens show errors and the socket keeps trying to connect.
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.

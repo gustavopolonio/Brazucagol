@@ -73,6 +73,10 @@ export async function adminChatRoutes(fastify: FastifyInstance) {
       .refine(({ until, reason }) => until !== null || reason === null, {
         message: "reason is only accepted with until",
         path: ["reason"],
+      })
+      .refine(({ until, reason }) => until === null || reason !== null, {
+        message: "reason is required to mute",
+        path: ["reason"],
       });
 
     const { playerId } = paramsSchema.parse(request.params);
