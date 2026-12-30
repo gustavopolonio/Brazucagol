@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   clubChatMessages,
@@ -9,6 +9,7 @@ import {
   players,
 } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
+import { buildContainsPattern } from "@/utils/searchPattern";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
@@ -47,6 +48,14 @@ export interface InsertedChatMessageRow {
 
 export interface ChatMessageRow extends InsertedChatMessageRow {
   sender: ChatPlayerRow;
+}
+
+export interface AdminChatMessageRow extends ChatMessageRow {
+  deletedAt: Date | null;
+}
+
+export interface AdminClubChatMessageRow extends AdminChatMessageRow {
+  club: { id: string; name: string };
 }
 
 export interface PrivateChatMessageRow extends ChatMessageRow {
@@ -169,6 +178,51 @@ export async function listGlobalChatMessages({
     .limit(limit);
 }
 
+interface ListGlobalChatMessagesForAdminProps extends ListGlobalChatMessagesProps {
+  search: string | undefined;
+}
+
+// Includes the deleted messages
+export async function listGlobalChatMessagesForAdmin({
+  db,
+  search,
+  beforeMessageId,
+  limit,
+}: ListGlobalChatMessagesForAdminProps): Promise<AdminChatMessageRow[]> {
+  const cursorMessage = alias(globalChatMessages, "cursor_message");
+
+  return db
+    .select({
+      id: globalChatMessages.id,
+      body: globalChatMessages.body,
+      createdAt: globalChatMessages.createdAt,
+      deletedAt: globalChatMessages.deletedAt,
+      sender: chatPlayerColumns,
+    })
+    .from(globalChatMessages)
+    .innerJoin(players, eq(players.id, globalChatMessages.senderPlayerId))
+    .leftJoin(clubMembers, activeClubMembershipJoin)
+    .leftJoin(clubs, eq(clubs.id, clubMembers.clubId))
+    .where(
+      and(
+        search ? ilike(globalChatMessages.body, buildContainsPattern(search)) : undefined,
+        beforeMessageId
+          ? buildBeforeMessageCondition({
+              createdAtColumn: globalChatMessages.createdAt,
+              idColumn: globalChatMessages.id,
+              cursorCreatedAt: sql`${db
+                .select({ createdAt: cursorMessage.createdAt })
+                .from(cursorMessage)
+                .where(eq(cursorMessage.id, beforeMessageId))}`,
+              beforeMessageId,
+            })
+          : undefined
+      )
+    )
+    .orderBy(desc(globalChatMessages.createdAt), desc(globalChatMessages.id))
+    .limit(limit);
+}
+
 interface SoftDeleteChatMessageProps {
   db: Transaction | DbClient;
   messageId: string;
@@ -254,6 +308,61 @@ export async function listClubChatMessages({
                 .where(
                   and(eq(cursorMessage.id, beforeMessageId), eq(cursorMessage.clubId, clubId))
                 )}`,
+              beforeMessageId,
+            })
+          : undefined
+      )
+    )
+    .orderBy(desc(clubChatMessages.createdAt), desc(clubChatMessages.id))
+    .limit(limit);
+}
+
+interface ListClubChatMessagesForAdminProps {
+  db: Transaction | DbClient;
+  clubId: string | undefined;
+  search: string | undefined;
+  beforeMessageId: string | undefined;
+  limit: number;
+}
+
+// Includes the deleted messages. Without `clubId`, lists the chats of all clubs together.
+export async function listClubChatMessagesForAdmin({
+  db,
+  clubId,
+  search,
+  beforeMessageId,
+  limit,
+}: ListClubChatMessagesForAdminProps): Promise<AdminClubChatMessageRow[]> {
+  const cursorMessage = alias(clubChatMessages, "cursor_message");
+  // The sender may have changed clubs after writing the message
+  const chatClubs = alias(clubs, "chat_clubs");
+
+  return db
+    .select({
+      id: clubChatMessages.id,
+      body: clubChatMessages.message,
+      createdAt: clubChatMessages.createdAt,
+      deletedAt: clubChatMessages.deletedAt,
+      club: { id: chatClubs.id, name: chatClubs.name },
+      sender: chatPlayerColumns,
+    })
+    .from(clubChatMessages)
+    .innerJoin(chatClubs, eq(chatClubs.id, clubChatMessages.clubId))
+    .innerJoin(players, eq(players.id, clubChatMessages.playerId))
+    .leftJoin(clubMembers, activeClubMembershipJoin)
+    .leftJoin(clubs, eq(clubs.id, clubMembers.clubId))
+    .where(
+      and(
+        clubId ? eq(clubChatMessages.clubId, clubId) : undefined,
+        search ? ilike(clubChatMessages.message, buildContainsPattern(search)) : undefined,
+        beforeMessageId
+          ? buildBeforeMessageCondition({
+              createdAtColumn: clubChatMessages.createdAt,
+              idColumn: clubChatMessages.id,
+              cursorCreatedAt: sql`${db
+                .select({ createdAt: cursorMessage.createdAt })
+                .from(cursorMessage)
+                .where(eq(cursorMessage.id, beforeMessageId))}`,
               beforeMessageId,
             })
           : undefined

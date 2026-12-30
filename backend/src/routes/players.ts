@@ -3,6 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
+import { ownPlayerColumns } from "@/repositories/playerRepository";
 import { grantInitialTransferPass } from "@/services/initialTransferPass";
 import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
@@ -24,8 +25,16 @@ import {
 } from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
 import { canCreatePlayer } from "@/lib/authorization";
+import { getViolatedUniqueIndex } from "@/lib/databaseErrors";
 import { avatarConfigSchema, readStoredAvatarConfig } from "@/utils/avatarConfig";
 import { paginationQuerySchema } from "@/utils/pagination";
+
+// Two requests at the same time both pass the checks of `POST /players`, and the database refuses one.
+// The client tells the refusals apart by these messages.
+const CREATE_PLAYER_CONFLICTS = new Map([
+  ["players_name_unique", "Player name already taken."],
+  ["players_user_id_unique", "Player already created for this account."],
+]);
 
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
   fastify.get("/players", async (request, reply) => {
@@ -324,7 +333,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
     }
 
     if (session.user.hasPlayer) {
-      return reply.status(400).send({ error: "Player already created for this account." });
+      return reply.status(409).send({ error: "Player already created for this account." });
     }
 
     try {
@@ -345,7 +354,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         return reply.status(404).send({ error: "Club not found." });
       }
 
-      const player = await db.transaction(async (tx) => {
+      const { player, freeTransferPass } = await db.transaction(async (tx) => {
         const [createdPlayer] = await tx
           .insert(players)
           .values({
@@ -353,7 +362,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
             userId: session.user.id,
             avatar,
           })
-          .returning();
+          .returning(ownPlayerColumns);
 
         await tx.insert(clubMembers).values({
           clubId,
@@ -366,19 +375,19 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           playerId: createdPlayer.id,
         });
 
-        const hasGrantedTransferPass = await grantInitialTransferPass({
+        const freeTransferPass = await grantInitialTransferPass({
           transaction: tx,
           playerId: createdPlayer.id,
         });
 
-        if (!hasGrantedTransferPass) {
+        if (!freeTransferPass.isGranted) {
           request.log.error(
             { playerId: createdPlayer.id },
             "Transfer pass item not found in store_items. Player created without the free pass."
           );
         }
 
-        return createdPlayer;
+        return { player: createdPlayer, freeTransferPass };
       });
 
       await unlockAchievement(player.id, "joined_club");
@@ -386,8 +395,15 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       return reply.status(201).send({
         player,
         club,
+        freeTransferPass,
       });
     } catch (error) {
+      const conflict = CREATE_PLAYER_CONFLICTS.get(getViolatedUniqueIndex(error) ?? "");
+
+      if (conflict) {
+        return reply.status(409).send({ error: conflict });
+      }
+
       request.log.error(error, "Failed to create player");
       throw new Error(error);
     }
@@ -578,7 +594,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         .update(players)
         .set({ name: playerName })
         .where(eq(players.id, playerId))
-        .returning();
+        .returning(ownPlayerColumns);
 
       return reply.status(200).send({ player: updatedPlayer });
     } catch (error) {

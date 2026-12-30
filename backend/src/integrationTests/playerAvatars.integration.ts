@@ -1,12 +1,15 @@
 import { useIntegrationServices } from "@/integrationTests/services";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
 import { eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance, type InjectOptions } from "fastify";
-import { players, playerSavedAvatars, sessions, users } from "@/db/schema";
-import { env } from "@/env";
-import { createClub, createPlayer, readPlayer } from "@/integrationTests/fixtures";
+import { players, playerSavedAvatars, users } from "@/db/schema";
+import {
+  createClub,
+  createPlayer,
+  createSessionCookie,
+  readPlayer,
+} from "@/integrationTests/fixtures";
 import { db } from "@/lib/drizzle";
 import { errorHandler } from "@/plugins/errorHandler";
 import { protectedRoutes } from "@/plugins/protectedRoutes";
@@ -16,7 +19,6 @@ import { MAX_SAVED_AVATARS_PER_PLAYER } from "@/services/playerAvatars";
 import { DEFAULT_AVATAR_CONFIG, type PlayerAvatarConfig } from "@/utils/avatarConfig";
 
 const NOW = new Date("2026-03-10T15:30:00.000Z");
-const HOUR_IN_MILLISECONDS = 60 * 60 * 1000;
 const EQUIPPED_URL = "/players/me/avatar";
 const SAVED_URL = "/players/me/avatars";
 const UNKNOWN_AVATAR_ID = "11111111-1111-4111-8111-111111111111";
@@ -60,23 +62,10 @@ beforeEach(async () => {
   otherPlayer = await createLoggedPlayer();
 });
 
-// The same signed cookie that Better Auth sets after a login
 async function createLoggedPlayer(): Promise<TestPlayer> {
   const { playerId, userId } = await createPlayer({ clubId });
-  const token = crypto.randomUUID();
-  await db
-    .insert(sessions)
-    .values({ userId, token, expiresAt: new Date(NOW.getTime() + HOUR_IN_MILLISECONDS) });
-  const signature = crypto
-    .createHmac("sha256", env.BETTER_AUTH_SECRET)
-    .update(token)
-    .digest("base64");
 
-  return {
-    playerId,
-    userId,
-    cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
-  };
+  return { playerId, userId, cookie: await createSessionCookie(userId) };
 }
 
 async function send(

@@ -1,17 +1,41 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, ilike, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { clubMembers, clubs, players, type Club, type ClubMember, type Player } from "@/db/schema";
+import {
+  clubMembers,
+  clubs,
+  players,
+  users,
+  type Club,
+  type ClubMember,
+  type Player,
+  type User,
+} from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import { type PlayerAvatarConfig } from "@/utils/avatarConfig";
+import { buildContainsPattern } from "@/utils/searchPattern";
 
 export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt" | "createdAt">;
 export type PlayerIdRow = Pick<Player, "id">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
 export type PlayerAvatarRow = Pick<Player, "id" | "avatar">;
-export type PlayerChatMuteRow = Pick<Player, "id" | "chatMutedUntil">;
+export type PlayerChatMuteRow = Pick<Player, "id" | "chatMutedUntil" | "chatMuteReason">;
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
+// What the player can read of their own row: not why, nor by which admin, they were muted.
+export const ownPlayerColumns = {
+  id: players.id,
+  userId: players.userId,
+  name: players.name,
+  level: players.level,
+  coins: players.coins,
+  vipExpiresAt: players.vipExpiresAt,
+  avatar: players.avatar,
+  chatMutedUntil: players.chatMutedUntil,
+  deletedAt: players.deletedAt,
+  createdAt: players.createdAt,
+};
 
 interface GetPlayerByIdProps {
   db: Transaction | DbClient;
@@ -283,27 +307,138 @@ export async function updatePlayerVipExpiresAt({
   return rows[0] ?? null;
 }
 
-interface UpdatePlayerChatMutedUntilProps {
+interface UpdatePlayerChatMuteProps {
   db: Transaction | DbClient;
   playerId: string;
   chatMutedUntil: Date | null;
+  chatMuteReason: string | null;
+  chatMutedBy: string | null;
 }
 
-export async function updatePlayerChatMutedUntil({
+export async function updatePlayerChatMute({
   db,
   playerId,
   chatMutedUntil,
-}: UpdatePlayerChatMutedUntilProps): Promise<PlayerChatMuteRow | null> {
+  chatMuteReason,
+  chatMutedBy,
+}: UpdatePlayerChatMuteProps): Promise<PlayerChatMuteRow | null> {
   const rows = await db
     .update(players)
-    .set({ chatMutedUntil })
+    .set({ chatMutedUntil, chatMuteReason, chatMutedBy })
     .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
     .returning({
       id: players.id,
       chatMutedUntil: players.chatMutedUntil,
+      chatMuteReason: players.chatMuteReason,
     });
 
   return rows[0] ?? null;
+}
+
+export interface ActiveChatMuteRow extends Pick<Player, "chatMutedUntil" | "chatMuteReason"> {
+  player: Pick<Player, "id" | "name">;
+  chatMutedBy: Pick<User, "id" | "name"> | null;
+}
+
+function buildActiveChatMutesFilter(currentDate: Date) {
+  return and(isNull(players.deletedAt), gt(players.chatMutedUntil, currentDate));
+}
+
+interface ListActiveChatMutesProps {
+  db: Transaction | DbClient;
+  currentDate: Date;
+  limit: number;
+  offset: number;
+}
+
+// The mutes that end first come first
+export async function listActiveChatMutes({
+  db,
+  currentDate,
+  limit,
+  offset,
+}: ListActiveChatMutesProps): Promise<ActiveChatMuteRow[]> {
+  return db
+    .select({
+      player: { id: players.id, name: players.name },
+      chatMutedUntil: players.chatMutedUntil,
+      chatMuteReason: players.chatMuteReason,
+      chatMutedBy: { id: users.id, name: users.name },
+    })
+    .from(players)
+    .leftJoin(users, eq(users.id, players.chatMutedBy))
+    .where(buildActiveChatMutesFilter(currentDate))
+    .orderBy(asc(players.chatMutedUntil), asc(players.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountActiveChatMutesProps {
+  db: Transaction | DbClient;
+  currentDate: Date;
+}
+
+export async function countActiveChatMutes({
+  db,
+  currentDate,
+}: CountActiveChatMutesProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(players)
+    .where(buildActiveChatMutesFilter(currentDate));
+
+  return result.total;
+}
+
+export interface PlayerSearchRow extends Pick<Player, "id" | "name"> {
+  club: Pick<Club, "id" | "name"> | null;
+}
+
+function buildPlayerSearchFilter(search: string) {
+  return and(isNull(players.deletedAt), ilike(players.name, buildContainsPattern(search)));
+}
+
+interface SearchPlayersByNameProps {
+  db: Transaction | DbClient;
+  search: string;
+  limit: number;
+  offset: number;
+}
+
+// The shortest names come first, so a player with exactly the searched name is at the top
+export async function searchPlayersByName({
+  db,
+  search,
+  limit,
+  offset,
+}: SearchPlayersByNameProps): Promise<PlayerSearchRow[]> {
+  return db
+    .select({
+      id: players.id,
+      name: players.name,
+      club: { id: clubs.id, name: clubs.name },
+    })
+    .from(players)
+    .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
+    .leftJoin(clubs, eq(clubs.id, clubMembers.clubId))
+    .where(buildPlayerSearchFilter(search))
+    .orderBy(sql`char_length(${players.name})`, asc(players.name), asc(players.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+interface CountPlayersByNameProps {
+  db: Transaction | DbClient;
+  search: string;
+}
+
+export async function countPlayersByName({ db, search }: CountPlayersByNameProps): Promise<number> {
+  const [result] = await db
+    .select({ total: count() })
+    .from(players)
+    .where(buildPlayerSearchFilter(search));
+
+  return result.total;
 }
 
 type PlayerProfileClub = Pick<Club, "id" | "name" | "logoUrl">;
