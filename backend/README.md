@@ -1,5 +1,37 @@
 # Backend
 
+## Deploy
+
+### Reverse proxy
+
+The login rate limit counts the requests of each client IP. Behind a proxy, the API only knows that IP from
+the `X-Forwarded-For` header, and it only believes the header when the connection comes from an address in
+`TRUSTED_PROXIES`. From any other address the header is ignored and the address of the connection counts.
+
+`TRUSTED_PROXIES` is required with `NODE_ENV=production` (the API and the workers do not start without it):
+
+| Setup                                        | Value                                                   |
+| -------------------------------------------- | ------------------------------------------------------- |
+| Proxy in the same machine                    | `loopback`                                              |
+| Proxy in another machine or container        | Its IP or CIDR range, for example `10.0.0.5`            |
+| More than one proxy (a CDN and nginx)        | All of them, separated by commas, with the CDN ranges   |
+| No proxy                                     | Empty (`TRUSTED_PROXIES=`)                              |
+
+- List only addresses that belong to the proxies: any machine in the list can choose the IP it is counted as.
+  `linklocal` and `uniquelocal` (all the private networks) are accepted too, but only use them when nothing
+  else in those networks can reach the API. A number of proxies is not accepted.
+- The proxy must add the client address to `X-Forwarded-For`, or replace the header. It must never pass on
+  what the client sent unchanged. In nginx:
+
+  ```nginx
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  ```
+
+- With a missing or wrong address, every player counts as the proxy and they all share one limit: logins
+  answer 429 as soon as a few players log in together.
+- The counters are in the memory of the API process: they restart with it, and are not shared if more than
+  one runs.
+
 ## Tests
 
 What is covered, and what is not, is listed in [TESTING.md](./TESTING.md). Run every command from

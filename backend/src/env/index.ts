@@ -20,6 +20,17 @@ const envSchema = z.object({
   // Public origin of this API. Required in production (checked below): with https, Better Auth sets the
   // session cookie as `Secure` and with the `__Secure-` prefix.
   BETTER_AUTH_URL: z.url().optional(),
+  // Addresses of the proxies in front of this API, the only ones whose `X-Forwarded-For` is believed
+  // (see "Reverse proxy" in README.md). Required in production (checked below), empty when there is none.
+  TRUSTED_PROXIES: z
+    .string()
+    .transform((value) =>
+      value
+        .split(",")
+        .map((proxyAddress) => proxyAddress.trim())
+        .filter((proxyAddress) => proxyAddress !== "")
+    )
+    .optional(),
 
   // Google
   GOOGLE_CLIENT_ID: z.string(),
@@ -64,6 +75,10 @@ const _env = envSchema
   .refine(({ NODE_ENV, BETTER_AUTH_URL }) => NODE_ENV !== "production" || BETTER_AUTH_URL, {
     path: ["BETTER_AUTH_URL"],
     message: "Required when NODE_ENV is production",
+  })
+  .refine(({ NODE_ENV, TRUSTED_PROXIES }) => NODE_ENV !== "production" || TRUSTED_PROXIES, {
+    path: ["TRUSTED_PROXIES"],
+    message: "Required when NODE_ENV is production (empty when there is no proxy)",
   })
   .safeParse(process.env);
 

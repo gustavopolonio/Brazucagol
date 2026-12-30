@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/lib/drizzle";
 import { env } from "@/env";
 import { schema } from "@/db/schema";
+import { CLIENT_IP_ADDRESS_HEADER } from "@/lib/clientIpAddress";
 
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
@@ -32,6 +33,13 @@ export const auth = betterAuth({
     database: {
       generateId: "uuid",
     },
+    ipAddress: {
+      ipAddressHeaders: [CLIENT_IP_ADDRESS_HEADER],
+    },
+  },
+  rateLimit: {
+    // Better Auth reads NODE_ENV by itself and does not limit when it is missing, but here that is production
+    enabled: env.NODE_ENV === "production",
   },
   socialProviders: {
     google: {

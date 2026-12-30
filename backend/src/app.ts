@@ -21,6 +21,7 @@ import { syncAchievementsBestEffort } from "./services/achievements";
 
 const fastify = Fastify({
   logger: true,
+  trustProxy: env.TRUSTED_PROXIES ?? false,
 });
 
 // Configure CORS policies
