@@ -72,10 +72,15 @@ code, so their queries do not belong in the `repositories` layer.
 - Save, list, change, equip and delete, only of the own player; limit and names, also concurrent (I)
 - A 2D avatar from before is answered as the default 3D one, in every route that shows an avatar (U, I)
 
+### Player creation
+
+- `POST /players`: requests at the same time with one name or one account create one player, the other is a
+  409 (I)
+
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns` and the avatars; session and roles
+- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` and the avatars; session and roles
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
