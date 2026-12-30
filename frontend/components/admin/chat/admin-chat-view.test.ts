@@ -1,31 +1,70 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { getMutedText, getUnmutedText, parseId } from "./admin-chat-view.ts";
+import type { ActiveChatMute, AdminChatMessage } from "@/lib/admin-chat-api";
 
-const PLAYER_ID = "0b6f1f0e-3f5a-4c39-9d8e-0d6c1a2b3c4d";
+import {
+  getMessageDetailsText,
+  getMutedText,
+  getMuteTexts,
+  getUnmutedText,
+  toSingleLineText,
+} from "./admin-chat-view.ts";
 
-test("reads an id with spaces around it or in capital letters", () => {
-  assert.equal(parseId(` ${PLAYER_ID.toUpperCase()}\n`), PLAYER_ID);
-});
+const PLAYER = { id: "player-id", name: "Canhotinha10" };
 
-test("refuses what the server would refuse", () => {
-  for (const text of ["", "Canhotinha10", PLAYER_ID.slice(1), `${PLAYER_ID}0`, "../players/me", PLAYER_ID.replace("-4", "-9")]) {
-    assert.equal(parseId(text), null);
-  }
+test("takes away what the server refuses in a search and in a reason", () => {
+  assert.equal(toSingleLineText("  Propaganda\t no\r\nchat \u0000"), "Propaganda  no chat");
+  assert.equal(toSingleLineText(" \t\n "), "");
+  assert.equal(toSingleLineText("100% \\_ ção"), "100% \\_ ção");
 });
 
 test("says until when the player is muted, in Brasília time", () => {
   assert.equal(
-    getMutedText({ id: PLAYER_ID, name: "Canhotinha10" }, new Date("2026-12-29T01:30:00.000Z")),
+    getMutedText(PLAYER, new Date("2026-12-29T01:30:00.000Z")),
     "Pronto: Canhotinha10 não pode escrever no chat até 28/12/2026, 22:30 (Brasília).",
   );
-  assert.equal(
-    getMutedText({ id: PLAYER_ID, name: null }, null),
-    `Pronto: o jogador ${PLAYER_ID} não pode escrever no chat.`,
-  );
+  assert.equal(getMutedText(PLAYER, null), "Pronto: Canhotinha10 não pode escrever no chat.");
 });
 
 test("says that the player can write again", () => {
-  assert.equal(getUnmutedText({ id: PLAYER_ID, name: "Canhotinha10" }), "Pronto: Canhotinha10 pode escrever no chat.");
+  assert.equal(getUnmutedText(PLAYER), "Pronto: Canhotinha10 pode escrever no chat.");
+});
+
+test("says until when, why and by whom a player is muted, and what is not known", () => {
+  const chatMute: ActiveChatMute = {
+    chatMutedBy: { name: "Moderadora" },
+    chatMutedUntil: "2026-12-29T01:30:00.000Z",
+    chatMuteReason: "Propaganda",
+    player: PLAYER,
+  };
+
+  assert.deepEqual(getMuteTexts(chatMute), {
+    mutedByText: "Silenciado por Moderadora",
+    reasonText: "Motivo: Propaganda",
+    untilText: "Até 28/12/2026, 22:30 (Brasília)",
+  });
+  assert.deepEqual(getMuteTexts({ ...chatMute, chatMutedBy: null, chatMuteReason: null }), {
+    mutedByText: "Sem registro de quem silenciou",
+    reasonText: "Sem motivo informado",
+    untilText: "Até 28/12/2026, 22:30 (Brasília)",
+  });
+});
+
+test("says when a message was sent, and in the chat of which club", () => {
+  const message: AdminChatMessage = {
+    body: "Oi",
+    club: null,
+    createdAt: "2026-12-29T01:30:00.000Z",
+    id: "message-id",
+    isDeleted: false,
+    scope: "global",
+    sender: PLAYER,
+  };
+
+  assert.equal(getMessageDetailsText(message), "28/12/2026, 22:30");
+  assert.equal(
+    getMessageDetailsText({ ...message, club: { id: "club-id", name: "Bahia" }, scope: "club" }),
+    "28/12/2026, 22:30 · Chat do Bahia",
+  );
 });
