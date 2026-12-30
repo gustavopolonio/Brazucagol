@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { rewardPayouts, type RewardPayoutType } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
@@ -39,6 +39,25 @@ export async function hasRewardPayout({
     .select({ id: rewardPayouts.id })
     .from(rewardPayouts)
     .where(and(eq(rewardPayouts.type, type), eq(rewardPayouts.periodKey, periodKey)));
+
+  return rows.length > 0;
+}
+
+interface HasRewardPayoutForAnyIdProps {
+  db: Transaction;
+  ids: string[]; // Season, competition or match ids
+}
+
+// Except for the hour rewards, the period key starts with the id of what was rewarded.
+export async function hasRewardPayoutForAnyId({
+  db,
+  ids,
+}: HasRewardPayoutForAnyIdProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: rewardPayouts.id })
+    .from(rewardPayouts)
+    .where(inArray(sql`split_part(${rewardPayouts.periodKey}, ':', 1)`, ids))
+    .limit(1);
 
   return rows.length > 0;
 }

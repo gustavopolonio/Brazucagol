@@ -7,18 +7,6 @@ type DbClient = (typeof import("@/lib/drizzle"))["db"];
 export type DeletedSeasonPauseRow = Pick<SeasonPause, "id" | "date">;
 export type SeasonPauseRow = Pick<SeasonPause, "id" | "date" | "reason">;
 
-interface DeleteSeasonPausesBySeasonIdProps {
-  db: Transaction;
-  seasonId: string;
-}
-
-export async function deleteSeasonPausesBySeasonId({
-  db,
-  seasonId,
-}: DeleteSeasonPausesBySeasonIdProps): Promise<void> {
-  await db.delete(seasonPauses).where(eq(seasonPauses.seasonId, seasonId));
-}
-
 interface DeleteSeasonPauseByIdProps {
   db: Transaction;
   seasonId: string;

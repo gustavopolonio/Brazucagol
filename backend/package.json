@@ -20,6 +20,7 @@
     "seed:levels": "tsx --env-file .env src/scripts/seed-levels.ts",
     "seed:achievements": "tsx --env-file .env src/scripts/seed-achievements.ts",
     "backfill-achievements": "tsx --env-file .env src/scripts/backfill-achievements.ts",
+    "backfill-cup-rules": "tsx --env-file .env src/scripts/backfill-cup-rules.ts",
     "bootstrap-league": "tsx --env-file .env src/scripts/bootstrap-league.ts",
     "bootstrap-cup": "tsx --env-file .env src/scripts/bootstrap-cup.ts",
     "rollover-season": "tsx --env-file .env src/scripts/rollover-season.ts",

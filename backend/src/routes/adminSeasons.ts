@@ -2,7 +2,6 @@ import { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { runPreviewableTransaction } from "@/lib/previewTransaction";
-import { COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
 import {
   addCupToSeason,
   addLeagueToSeason,
@@ -10,12 +9,20 @@ import {
   createDraftSeason,
   startSeason,
 } from "@/services/season/administration";
+import { deleteDraftCompetition, deleteDraftSeason } from "@/services/season/draftDeletion";
 import { getSeasonsPageForAdmin } from "@/services/season/overview";
 import { rolloverSeason, type SeasonRolloverNotReadyReason } from "@/services/season/rollover";
 import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { paginationQuerySchema } from "@/utils/pagination";
 
 const seasonParamsSchema = z.object({ seasonId: z.uuid() });
+
+const competitionParamsSchema = seasonParamsSchema.extend({ competitionId: z.uuid() });
+
+const DELETABLE_COMPETITIONS = [
+  { path: "leagues", type: "league" },
+  { path: "cups", type: "cup" },
+] as const;
 
 const createSeasonBodySchema = z.strictObject({
   name: z.string().trim().min(1).max(50),
@@ -42,10 +49,26 @@ const createLeagueBodySchema = confirmationSchema
   .extend({ divisionClubIds: z.array(z.array(z.uuid())).optional() })
   .refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
 
+// Far above the prizes of the game: they only stop typing mistakes and values the database cannot add
+const MAX_CUP_PRIZE_COINS = 1_000_000;
+const MAX_CUP_PRIZE_VIPS = 1_000;
+const CUP_PRIZE_PLACEMENTS = 3; // Champion, finalist and third place
+
+const cupPrizeSchema = z
+  .strictObject({
+    coins: z.number().int().min(0).max(MAX_CUP_PRIZE_COINS),
+    vipQuantity: z.number().int().min(0).max(MAX_CUP_PRIZE_VIPS),
+  })
+  .refine(({ coins, vipQuantity }) => coins > 0 || vipQuantity > 0, {
+    message: "A prize needs coins or VIPs. Remove the placements without a prize",
+  });
+
 const createCupBodySchema = confirmationSchema
   .extend({
-    // The prizes and the squad rule depend on the name of the cup, so only these are accepted.
-    name: z.enum([COPA_DO_BRASIL_NAME, COPA_BRAZUCA_NAME]),
+    name: z.string().trim().min(1).max(100),
+    // Both only for cups other than Copa do Brasil and Copa Brazuca. The first prize is the champion's
+    prizes: z.array(cupPrizeSchema).max(CUP_PRIZE_PLACEMENTS).optional(),
+    usesSquads: z.boolean().optional(),
     clubIds: z.array(z.uuid()).optional(),
   })
   .refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
@@ -58,6 +81,8 @@ const startSeasonBodySchema = confirmationSchema
   .refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
 
 const rolloverBodySchema = confirmationSchema.refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
+
+const deletionBodySchema = confirmationSchema.refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
 
 const cancelStartBodySchema = z.strictObject({ confirm: z.literal(true) });
 
@@ -98,6 +123,41 @@ export async function adminSeasonsRoutes(fastify: FastifyInstance) {
     }
   });
 
+  fastify.delete("/admin/seasons/:seasonId", async (request, reply) => {
+    const { seasonId } = seasonParamsSchema.parse(request.params);
+    const { dryRun } = deletionBodySchema.parse(request.body);
+
+    try {
+      const deletedSeason = await runPreviewableTransaction({
+        dryRun,
+        run: (transaction) => deleteDraftSeason({ db: transaction, seasonId }),
+      });
+
+      return reply.status(200).send({ ...deletedSeason, dryRun });
+    } catch (error) {
+      return replyWithSeasonAdministrationError(error, reply);
+    }
+  });
+
+  for (const { path, type } of DELETABLE_COMPETITIONS) {
+    fastify.delete(`/admin/seasons/:seasonId/${path}/:competitionId`, async (request, reply) => {
+      const { seasonId, competitionId } = competitionParamsSchema.parse(request.params);
+      const { dryRun } = deletionBodySchema.parse(request.body);
+
+      try {
+        const deletedCompetition = await runPreviewableTransaction({
+          dryRun,
+          run: (transaction) =>
+            deleteDraftCompetition({ db: transaction, seasonId, competitionId, type }),
+        });
+
+        return reply.status(200).send({ ...deletedCompetition, dryRun });
+      } catch (error) {
+        return replyWithSeasonAdministrationError(error, reply);
+      }
+    });
+  }
+
   fastify.post("/admin/seasons/:seasonId/leagues", async (request, reply) => {
     const { seasonId } = seasonParamsSchema.parse(request.params);
     const { divisionClubIds, dryRun } = createLeagueBodySchema.parse(request.body);
@@ -118,13 +178,20 @@ export async function adminSeasonsRoutes(fastify: FastifyInstance) {
 
   fastify.post("/admin/seasons/:seasonId/cups", async (request, reply) => {
     const { seasonId } = seasonParamsSchema.parse(request.params);
-    const { name, clubIds, dryRun } = createCupBodySchema.parse(request.body);
+    const { name, prizes, usesSquads, clubIds, dryRun } = createCupBodySchema.parse(request.body);
 
     try {
       const cup = await runPreviewableTransaction({
         dryRun,
         run: (transaction) =>
-          addCupToSeason({ db: transaction, seasonId, cupName: name, drawnClubIds: clubIds }),
+          addCupToSeason({
+            db: transaction,
+            seasonId,
+            cupName: name,
+            prizes,
+            usesSquads,
+            drawnClubIds: clubIds,
+          }),
       });
 
       return reply.status(dryRun ? 200 : 201).send({ ...cup, id: dryRun ? null : cup.id, dryRun });

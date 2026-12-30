@@ -1,12 +1,12 @@
 import { type RewardPayoutType } from "@/db/schema";
 import {
-  CUP_PRIZES,
   LEAGUE_MATCH_DRAW_BONUS,
   LEAGUE_MATCH_WIN_BONUS,
   LEAGUE_PRIZES,
   PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
   type ClubPrize,
 } from "@/config/clubPrizes";
+import { getCupRules } from "@/config/cupRules";
 import { db, type Transaction } from "@/lib/drizzle";
 import { upsertClubItemQuantityIncrease } from "@/repositories/clubItemsRepository";
 import { listActiveClubMembersByRoles } from "@/repositories/clubMembersRepository";
@@ -195,12 +195,7 @@ async function listLeaguePrizePayouts({
 function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
   const { competitionId, cupName, clubHomeId, clubAwayId, winnerClubId, thirdPlaceClubId } =
     finishedCup;
-  const prizeByPlacement = CUP_PRIZES[cupName];
-
-  if (!prizeByPlacement) {
-    return [];
-  }
-
+  const { prizes } = getCupRules(finishedCup);
   const finalistClubId = winnerClubId === clubHomeId ? clubAwayId : clubHomeId;
 
   const clubIdsByPlacement = [winnerClubId, finalistClubId];
@@ -209,7 +204,8 @@ function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
     clubIdsByPlacement.push(thirdPlaceClubId);
   }
 
-  return clubIdsByPlacement.map((clubId, index) => {
+  // The cup can have fewer prizes than placements.
+  return clubIdsByPlacement.slice(0, prizes.length).map((clubId, index) => {
     const placement = index + 1;
 
     return {
@@ -217,7 +213,7 @@ function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
       periodKey: `${competitionId}:${placement}`,
       clubId,
       prize: {
-        ...prizeByPlacement[placement],
+        ...prizes[index],
         vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
       },
       context: { competitionId, cupName, placement },

@@ -2,7 +2,7 @@ import { useIntegrationServices } from "@/integrationTests/services";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { leagueStandings } from "@/db/schema";
+import { competitions, leagueStandings } from "@/db/schema";
 import {
   createClub,
   createCup,
@@ -24,6 +24,7 @@ import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { listFinishedCups } from "@/repositories/cupRepository";
 import { processCupPrizes, processLeaguePrizes } from "@/services/clubPrizesService";
+import { backfillCupRules } from "@/services/cup/rulesBackfill";
 import { processHourLeaderboardRewards } from "@/services/hourLeaderboardRewardsService";
 import { checkHourSeasonRecordForHourKey } from "@/services/leaderboardService";
 import { processRoundLeaderboardRewards } from "@/services/roundLeaderboardRewardsService";
@@ -188,6 +189,90 @@ test("the league and cup prizes are paid once per club under concurrent calls", 
   assert.equal(await readClubItemQuantity(championClubId, vipItemId), 35 + 25);
   assert.equal(await readClubItemQuantity(runnerUpClubId, vipItemId), 25 + 35);
   assert.equal((await readPayouts()).length, 4);
+});
+
+test("the known cups pay the same with stored rules as they did by their names", async () => {
+  const vipItemId = await getVipItemId(24 * HOUR_IN_SECONDS);
+  // The amounts paid before the rules were stored. A cup with another name had no prize.
+  const prizesByCupName: Record<string, number[][]> = {
+    "Copa do Brasil": [
+      [120000, 35],
+      [90000, 25],
+      [60000, 20],
+    ],
+    "Copa Brazuca": [
+      [150000, 50],
+      [90000, 35],
+      [60000, 25],
+    ],
+    "Other cup": [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ],
+  };
+  const payFinishedCup = async (name: string, isBackfilled: boolean) => {
+    const podiumClubIds: string[] = [];
+    for (const placement of [1, 2, 3, 4]) {
+      podiumClubIds.push(await createClub(`${name} ${placement} ${isBackfilled}`));
+    }
+    const [champion, finalist, third, fourth] = podiumClubIds;
+    const competitionId = await createCup({ seasonId, name });
+    const finishedMatch = {
+      roundSlug: "final" as const,
+      competitionId,
+      status: "finished" as const,
+      date: new Date("2026-03-08T22:00:00.000Z"),
+    };
+    await createCupMatch({
+      ...finishedMatch,
+      clubHomeId: finalist,
+      clubAwayId: champion,
+      winnerClubId: champion,
+    });
+    await createCupMatch({
+      ...finishedMatch,
+      clubHomeId: third,
+      clubAwayId: fourth,
+      winnerClubId: third,
+      isThirdPlace: true,
+    });
+    if (isBackfilled) {
+      assert.equal(await backfillCupRules(), 1);
+      assert.equal(await backfillCupRules(), 0);
+    }
+    const [{ cupRules }] = await db
+      .select({ cupRules: competitions.cupRules })
+      .from(competitions)
+      .where(eq(competitions.id, competitionId));
+    assert.equal(cupRules !== null, isBackfilled);
+
+    const finishedCups = await listFinishedCups({ db });
+    await processCupPrizes(finishedCups.find((cup) => cup.competitionId === competitionId));
+    await db.delete(competitions).where(eq(competitions.id, competitionId));
+
+    return Promise.all(
+      [champion, finalist, third].map(async (clubId) => [
+        await readClubCoins(clubId),
+        await readClubItemQuantity(clubId, vipItemId),
+      ])
+    );
+  };
+
+  for (const [name, prizes] of Object.entries(prizesByCupName)) {
+    assert.deepEqual(await payFinishedCup(name, false), prizes, `${name} before the backfill`);
+    assert.deepEqual(await payFinishedCup(name, true), prizes, `${name} after the backfill`);
+  }
+});
+
+test("the backfill does not change a cup that has rules, whatever its name", async () => {
+  const cupRules = { prizes: [{ coins: 10, vipQuantity: 1 }], usesSquads: false };
+  await createCup({ seasonId, name: "Copa Brazuca", cupRules });
+
+  assert.equal(await backfillCupRules(), 0);
+
+  const [cup] = await db.select({ cupRules: competitions.cupRules }).from(competitions);
+  assert.deepEqual(cup.cupRules, cupRules);
 });
 
 test("a payout that fails is rolled back and can be paid later", async () => {

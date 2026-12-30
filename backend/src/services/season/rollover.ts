@@ -1,3 +1,4 @@
+import { STANDARD_CUP_RULES } from "@/config/cupRules";
 import { seasonRecordTypeEnum, type NewClubDivisionMovement } from "@/db/schema";
 import { type Transaction } from "@/lib/drizzle";
 import { runPreviewableTransaction } from "@/lib/previewTransaction";
@@ -16,7 +17,7 @@ import {
   lockSeasonsCalendar,
 } from "@/repositories/seasonRepository";
 import { areSeasonClubPrizesPaid } from "@/services/clubPrizesService";
-import { bootstrapCup, COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
+import { bootstrapCup } from "@/services/cup";
 import {
   assertValidDivisionClubIds,
   bootstrapLeague,
@@ -277,11 +278,12 @@ export async function rolloverSeason(
       divisionClubIds: nextDivisionClubIds,
     });
 
-    for (const cupName of [COPA_DO_BRASIL_NAME, COPA_BRAZUCA_NAME]) {
+    for (const [cupName, cupRules] of STANDARD_CUP_RULES) {
       await bootstrapCup({
         db: transaction,
         seasonId: nextSeason.id,
         cupName,
+        cupRules,
         clubIds: nextDivisionClubIds.flat(),
       });
     }

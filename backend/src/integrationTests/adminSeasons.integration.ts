@@ -3,14 +3,18 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { and, asc, eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance, type InjectOptions } from "fastify";
+import { STANDARD_CUP_RULES } from "@/config/cupRules";
 import {
   clubDivisionMovements,
   clubs,
   competitionClubs,
   competitions,
   cupRounds,
+  leagueDivisions,
   leagueStandings,
   matches,
+  rewardPayouts,
+  seasonPauses,
   seasons,
   users,
 } from "@/db/schema";
@@ -19,6 +23,7 @@ import { db } from "@/lib/drizzle";
 import { adminRoutes } from "@/plugins/adminRoutes";
 import { errorHandler } from "@/plugins/errorHandler";
 import { processLeaguePrizes } from "@/services/clubPrizesService";
+import { getSeasonCompetitions } from "@/services/season/overview";
 
 const { startDueRound } = await importWithoutStartingWorker(
   () => import("@/workers/matchLifecycleWorker")
@@ -78,10 +83,11 @@ function daysAfterFirstRound(days: number): string {
 async function post(
   url: string,
   payload: InjectOptions["payload"],
-  cookie: string | null = adminCookie
+  cookie: string | null = adminCookie,
+  method: "POST" | "DELETE" = "POST"
 ) {
   const response = await fastify.inject({
-    method: "POST",
+    method,
     url,
     payload,
     headers: cookie ? { cookie } : {},
@@ -96,13 +102,20 @@ async function postOk(url: string, payload: InjectOptions["payload"], expectedSt
   return body;
 }
 
+async function remove(url: string, payload: InjectOptions["payload"]) {
+  const { status, body } = await post(url, payload, adminCookie, "DELETE");
+  assert.equal(status, 200, JSON.stringify(body));
+  return body;
+}
+
 async function assertRefused(
   url: string,
   payload: InjectOptions["payload"],
   expectedStatus: number,
-  expectedError: string
+  expectedError: string,
+  method: "POST" | "DELETE" = "POST"
 ) {
-  const { status, body } = await post(url, payload);
+  const { status, body } = await post(url, payload, adminCookie, method);
   assert.deepEqual([status, body.error], [expectedStatus, expectedError], JSON.stringify(body));
   assert.equal(typeof body.message, "string");
 }
@@ -342,7 +355,6 @@ test("wrong seasons, clubs and dates are refused without saving anything", async
     const payload = { name: "Copa do Brasil", clubIds: cupClubIds, confirm: true };
     await assertRefused(cupsUrl, payload, 400, "invalid_clubs");
   }
-  await assertRefused(cupsUrl, { name: "Other cup", confirm: true }, 400, "ValidationError");
   for (const action of ["leagues", "start", "rollover", "cancel-start", "cups"]) {
     const url = `/admin/seasons/${UNKNOWN_ID}/${action}`;
     const payload = {
@@ -384,13 +396,11 @@ test("no season created by hand takes a name that a rollover needs without the f
   // The one before it would be stopped by it, the others would stop a rollover now or later
   for (const name of ["2025/2026", "2024/2025", "2027/2028", "2028/2029", "2030/2031"]) {
     await assertRefused("/admin/seasons", { name }, 409, "season_would_block_rollover");
-    await assertRefused("/seasons", { seasonName: name }, 409, "season_would_block_rollover");
   }
   assert.equal((await listSeasons()).length, 1);
 
   await createSeason("2025/2026", true);
-  await postOk("/seasons", { seasonName: "2028/2029", skipRollover: true });
-  assert.equal((await listSeasons()).length, 3);
+  assert.equal((await listSeasons()).length, 2);
 });
 
 test("two seasons are never played at the same time, and skipping a rollover is explicit", async () => {
@@ -436,6 +446,11 @@ test("the manual rollover creates the next season once, after a preview", async 
   await assertRefused(url, { confirm: true }, 409, "rewards_not_paid");
   await processLeaguePrizes(seasonId); // Without goals, there is no other reward to pay
 
+  // A season created by mistake stops the rollover until it is deleted
+  const mistakenSeasonId = await createSeason("2026/2027", true);
+  await assertRefused(url, { confirm: true }, 409, "later_season_exists");
+  await remove(`/admin/seasons/${mistakenSeasonId}`, { confirm: true });
+
   const preview = await postOk(url, { dryRun: true }, 200);
 
   assert.deepEqual(preview, {
@@ -469,10 +484,209 @@ test("the manual rollover creates the next season once, after a preview", async 
     [previousSeason.status, previousSeason.nextSeasonId, nextSeason.status, nextSeason.name],
     ["finished", nextSeason.id, "scheduled", "2026/2027"]
   );
-  assert.equal(nextSeason.competitions.length, 3);
+  assert.deepEqual(
+    nextSeason.competitions.map(({ name, cupRules }) => [name, cupRules]),
+    [
+      ["Copa Brazuca", STANDARD_CUP_RULES.get("Copa Brazuca")],
+      ["Copa do Brasil", STANDARD_CUP_RULES.get("Copa do Brasil")],
+      ["Liga Brazucagol", null],
+    ]
+  );
+  // Its league has the promotions, so only its cups can be deleted, and only without a calendar
+  const nextSeasonUrl = `/admin/seasons/${nextSeason.id}`;
+  await postOk(`${nextSeasonUrl}/cancel-start`, { confirm: true }, 204);
+  const [nextCup, , nextLeague] = nextSeason.competitions;
+  for (const deletionUrl of [nextSeasonUrl, `${nextSeasonUrl}/leagues/${nextLeague.id}`]) {
+    await assertRefused(
+      deletionUrl,
+      { confirm: true },
+      409,
+      "season_created_by_rollover",
+      "DELETE"
+    );
+  }
+  await remove(`${nextSeasonUrl}/cups/${nextCup.id}`, { confirm: true });
   // Two ahead of the first season: it would stop the rollover of the season just created
   await assertRefused("/admin/seasons", { name: "2027/2028" }, 409, "season_would_block_rollover");
   assert.equal((await db.select().from(clubDivisionMovements)).length, 24);
+});
+
+test("drafts are deleted with everything in them, after a preview that deletes nothing", async () => {
+  const seasonId = await createSeasonWithCompetitions("2025/2026");
+  const seasonUrl = `/admin/seasons/${seasonId}`;
+  await db.insert(seasonPauses).values({ seasonId, date: new Date(FIRST_ROUND) });
+  const [brazucaCup, brasilCup, league] = (await listSeasons())[0].competitions;
+  const cupUrl = `${seasonUrl}/cups/${brazucaCup.id}`;
+  const leagueUrl = `${seasonUrl}/leagues/${league.id}`;
+  const countMatches = async () => (await countSeasonMatches(seasonId)).total;
+
+  const cupPreview = await remove(cupUrl, { dryRun: true });
+
+  assert.deepEqual(cupPreview, {
+    dryRun: true,
+    id: brazucaCup.id,
+    type: "cup",
+    name: "Copa Brazuca",
+    totalMatches: 79,
+  });
+  assert.equal(await countMatches(), LEAGUE_MATCHES + 2 * 79);
+
+  assert.deepEqual(await remove(cupUrl, { confirm: true }), { ...cupPreview, dryRun: false });
+  assert.equal(await countMatches(), LEAGUE_MATCHES + 79);
+  await remove(leagueUrl, { confirm: true });
+  assert.equal(await countMatches(), 79);
+  assert.equal((await db.select().from(leagueDivisions)).length, 0);
+  assert.equal((await db.select().from(leagueStandings)).length, 0);
+  assert.equal((await db.select().from(competitionClubs)).length, 0);
+  await assertRefused(leagueUrl, { confirm: true }, 404, "competition_not_found", "DELETE");
+
+  // Both can be created again
+  await postOk(`${seasonUrl}/leagues`, { confirm: true });
+  await postOk(`${seasonUrl}/cups`, { name: "Copa Brazuca", confirm: true });
+
+  const seasonPreview = await remove(seasonUrl, { dryRun: true });
+  assert.deepEqual(
+    [seasonPreview.id, seasonPreview.name, seasonPreview.competitions.length],
+    [seasonId, "2025/2026", 3]
+  );
+  assert.ok(seasonPreview.competitions.some(({ id }) => id === brasilCup.id));
+  assert.equal(await countMatches(), LEAGUE_MATCHES + 2 * 79);
+
+  assert.deepEqual(await remove(seasonUrl, { confirm: true }), { ...seasonPreview, dryRun: false });
+  for (const table of [seasons, seasonPauses, competitions, matches]) {
+    assert.equal((await db.select().from(table)).length, 0);
+  }
+  await assertRefused(seasonUrl, { confirm: true }, 404, "season_not_found", "DELETE");
+  await createSeason("2026/2027"); // Without skipRollover
+});
+
+test("nothing is deleted from a season with dates, rounds or payouts, nor without a confirmation", async () => {
+  const seasonId = await createSeasonWithCompetitions("2025/2026");
+  const otherSeasonId = await createSeason("2027/2028", true);
+  const seasonUrl = `/admin/seasons/${seasonId}`;
+  const [cup, , league] = (await listSeasons()).find(({ id }) => id === seasonId).competitions;
+  const urls = [seasonUrl, `${seasonUrl}/cups/${cup.id}`, `${seasonUrl}/leagues/${league.id}`];
+  const refuseAll = async (status: number, error: string, payload = {}) => {
+    for (const url of urls) {
+      await assertRefused(url, payload, status, error, "DELETE");
+    }
+  };
+
+  await refuseAll(400, "ValidationError");
+  await refuseAll(400, "ValidationError", { confirm: false });
+  for (const wrongUrl of [
+    `${seasonUrl}/leagues/${cup.id}`,
+    `${seasonUrl}/cups/${league.id}`,
+    `/admin/seasons/${otherSeasonId}/cups/${cup.id}`,
+  ]) {
+    await assertRefused(wrongUrl, { confirm: true }, 404, "competition_not_found", "DELETE");
+  }
+
+  for (const periodKey of [seasonId, `${seasonId}:hour_goals`, `${cup.id}:1`, `${league.id}:1:1`]) {
+    await db.insert(rewardPayouts).values({ type: "season_record", periodKey });
+    await refuseAll(409, "season_has_payouts", { confirm: true });
+    await db.delete(rewardPayouts);
+  }
+
+  await postOk(`${seasonUrl}/start`, { startsAt: FIRST_ROUND, confirm: true }, 200);
+  await refuseAll(409, "season_already_scheduled", { confirm: true });
+  await refuseAll(409, "season_already_scheduled", { dryRun: true });
+
+  await db
+    .update(matches)
+    .set({ status: "in_progress" })
+    .where(eq(matches.date, new Date(FIRST_ROUND)));
+  await refuseAll(409, "season_rounds_already_started", { confirm: true });
+  assert.equal((await countSeasonMatches(seasonId)).total, LEAGUE_MATCHES + 2 * 79);
+});
+
+test("a start and a deletion at the same time never leave a season half deleted", async () => {
+  const seasonId = await createSeasonWithCompetitions("2025/2026");
+  const seasonUrl = `/admin/seasons/${seasonId}`;
+
+  const [start, deletion] = await Promise.all([
+    post(`${seasonUrl}/start`, { startsAt: FIRST_ROUND, confirm: true }),
+    post(seasonUrl, { confirm: true }, adminCookie, "DELETE"),
+  ]);
+
+  const { total, dated } = await countSeasonMatches(seasonId);
+  if (start.status === 200) {
+    assert.deepEqual([deletion.status, deletion.body.error], [409, "season_already_scheduled"]);
+    assert.deepEqual([total, dated], [LEAGUE_MATCHES + 2 * 79, total]);
+  } else {
+    assert.deepEqual(
+      [start.status, start.body.error, deletion.status],
+      [404, "season_not_found", 200]
+    );
+    assert.equal(total, 0);
+  }
+});
+
+test("a cup with any name has its own prizes, squad rule and clubs", async () => {
+  const seasonId = await createSeason("2025/2026");
+  const url = `/admin/seasons/${seasonId}/cups`;
+  const prizes = [
+    { coins: 5000, vipQuantity: 3 },
+    { coins: 0, vipQuantity: 1 },
+  ];
+  const cupClubIds = clubIds.slice(10, 15);
+  const payload = { name: " Copa de Verão ", prizes, usesSquads: true, clubIds: cupClubIds };
+
+  const preview = await postOk(url, { ...payload, dryRun: true }, 200);
+  assert.equal((await db.select().from(competitions)).length, 0);
+  const cup = await postOk(url, { ...payload, confirm: true });
+
+  assert.deepEqual({ ...cup, id: null, dryRun: true }, preview);
+  assert.deepEqual(
+    [cup.name, cup.prizes, cup.usesSquads, cup.clubIds],
+    ["Copa de Verão", prizes, true, cupClubIds]
+  );
+  const [season] = await listSeasons();
+  assert.deepEqual(season.competitions[0].cupRules, { prizes, usesSquads: true });
+  assert.deepEqual((await getSeasonCompetitions(seasonId)).cups, [
+    { id: cup.id, name: "Copa de Verão", usesSquads: true },
+  ]);
+  const cupMatches = await db.select().from(matches).where(eq(matches.competitionId, cup.id));
+  const playingClubIds = cupMatches.flatMap((match) => [match.clubHomeId, match.clubAwayId]);
+  assert.deepEqual(playingClubIds.filter(Boolean).sort(), [...cupClubIds].sort());
+
+  // All the active clubs by default, and no squads
+  const allClubsCup = await postOk(url, { name: "Copa sem prêmio", prizes: [], confirm: true });
+  assert.deepEqual([allClubsCup.clubIds.length, allClubsCup.usesSquads], [80, false]);
+
+  await assertRefused(
+    url,
+    { ...payload, name: "COPA DE VERÃO", confirm: true },
+    409,
+    "season_already_has_cup"
+  );
+  await assertRefused(url, { name: "Other", confirm: true }, 400, "invalid_cup_rules");
+  for (const rules of [{ prizes }, { prizes: [] }, { usesSquads: false }]) {
+    const standardCup = { name: "Copa Brazuca", ...rules, confirm: true };
+    await assertRefused(url, standardCup, 400, "invalid_cup_rules");
+  }
+  for (const wrongPrizes of [
+    [{ coins: 0, vipQuantity: 0 }],
+    [{ coins: -1, vipQuantity: 1 }],
+    [{ coins: 1.5, vipQuantity: 1 }],
+    [{ coins: 1_000_001, vipQuantity: 1 }],
+    [{ coins: 1, vipQuantity: 1_001 }],
+    [{ coins: 1 }],
+    [{ coins: 1, vipQuantity: 1, vipDurationSeconds: 60 }],
+    Array.from({ length: 4 }, () => ({ coins: 1, vipQuantity: 1 })),
+  ]) {
+    const wrongCup = { name: "Other", prizes: wrongPrizes, confirm: true };
+    await assertRefused(url, wrongCup, 400, "ValidationError");
+  }
+  assert.equal((await db.select().from(competitions)).length, 2);
+});
+
+test("the old endpoints that created and scheduled seasons do not exist", async () => {
+  const seasonId = await createSeason("2025/2026");
+  const { status } = await post("/seasons", { seasonName: "2026/2027", skipRollover: true });
+  const schedule = await post(`/seasons/${seasonId}/schedule`, { seasonStartsAt: FIRST_ROUND });
+
+  assert.deepEqual([status, schedule.status], [404, 404]);
 });
 
 test("requests at the same time create one season, one league and one cup", async () => {
@@ -500,13 +714,22 @@ test("every route is a 401 without a session and a 403 for a player", async () =
     ),
   ];
 
-  for (const url of urls) {
-    assert.equal((await post(url, { confirm: true }, null)).status, 401, url);
-    assert.deepEqual(await post(url, { confirm: true }, playerCookie), {
+  const deletionUrls = ["", `/leagues/${UNKNOWN_ID}`, `/cups/${UNKNOWN_ID}`].map(
+    (path) => `/admin/seasons/${seasonId}${path}`
+  );
+  const requests = [
+    ...urls.map((url) => ({ url, method: "POST" as const })),
+    ...deletionUrls.map((url) => ({ url, method: "DELETE" as const })),
+  ];
+
+  for (const { url, method } of requests) {
+    assert.equal((await post(url, { confirm: true }, null, method)).status, 401, url);
+    assert.deepEqual(await post(url, { confirm: true }, playerCookie, method), {
       status: 403,
       body: { error: "Forbidden" },
     });
   }
+  assert.equal((await listSeasons()).length, 1);
   const listResponse = await fastify.inject({
     method: "GET",
     url: "/admin/seasons",

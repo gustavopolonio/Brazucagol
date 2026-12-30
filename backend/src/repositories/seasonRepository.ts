@@ -36,7 +36,7 @@ type DbClient = (typeof import("@/lib/drizzle"))["db"];
 export type SeasonIdRow = Pick<Season, "id">;
 export type SeasonStartsAtRow = Pick<Season, "startsAt">;
 export type SeasonSummaryRow = Pick<Season, "id" | "name" | "startsAt" | "endsAt">;
-export type SeasonCompetitionRow = Pick<Competition, "id" | "type" | "name">;
+export type SeasonCompetitionRow = Pick<Competition, "id" | "type" | "name" | "cupRules">;
 export type SeasonMatchDateRow = Pick<Match, "date">;
 export type SeasonLeagueRoundRow = Pick<Match, "competitionId" | "leagueRound">;
 export type SeasonCupRoundRow = Pick<Match, "competitionId" | "cupRoundId"> & {
@@ -341,6 +341,16 @@ export async function insertSeason({ db, season }: InsertSeasonProps): Promise<S
   return createdSeason;
 }
 
+interface DeleteSeasonProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+// Deletes its competitions, pauses, records and division movements too.
+export async function deleteSeason({ db, seasonId }: DeleteSeasonProps): Promise<void> {
+  await db.delete(seasons).where(eq(seasons.id, seasonId));
+}
+
 interface GetSeasonMatchesProgressProps {
   db: Transaction | DbClient;
   seasonId: string;
@@ -420,6 +430,7 @@ export async function getSeasonCompetitionsBySeasonId({
       id: competitions.id,
       type: competitions.type,
       name: competitions.name,
+      cupRules: competitions.cupRules,
     })
     .from(competitions)
     .where(eq(competitions.seasonId, seasonId))

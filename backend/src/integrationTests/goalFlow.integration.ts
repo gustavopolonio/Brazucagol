@@ -288,27 +288,35 @@ test("a goal that fails to be saved gives the action back", async () => {
   assert.deepEqual(await readPlayerRoundStats(playerId), []);
 });
 
-test("in the Copa Brazuca a goal outside the squad counts for the player, not for the club", async () => {
-  const cupId = await createCup({ seasonId, name: "Copa Brazuca" });
-  const cupMatchId = await createCupMatch({
-    roundSlug: "final",
-    competitionId: cupId,
-    clubHomeId: homeClubId,
-    clubAwayId: awayClubId,
-    date: ROUND_STARTS_AT,
-    status: "in_progress",
-  });
-  const { playerId } = await createPlayer({ clubId: homeClubId });
-  await connectReadyPlayer(playerId);
+for (const { name, cupRules, expectedHomeGoals } of [
+  { name: "Copa Brazuca", cupRules: undefined, expectedHomeGoals: 0 }, // From before the rules were stored
+  { name: "Copa Brazuca", cupRules: { prizes: [], usesSquads: true }, expectedHomeGoals: 0 },
+  { name: "Copa de Verão", cupRules: { prizes: [], usesSquads: true }, expectedHomeGoals: 0 },
+  { name: "Copa de Verão", cupRules: { prizes: [], usesSquads: false }, expectedHomeGoals: 1 },
+  { name: "Copa do Brasil", cupRules: undefined, expectedHomeGoals: 1 },
+]) {
+  test(`a goal outside the squad counts for the player and ${expectedHomeGoals} for the club: ${name}, usesSquads ${cupRules?.usesSquads}`, async () => {
+    const cupId = await createCup({ seasonId, name, cupRules });
+    const cupMatchId = await createCupMatch({
+      roundSlug: "final",
+      competitionId: cupId,
+      clubHomeId: homeClubId,
+      clubAwayId: awayClubId,
+      date: ROUND_STARTS_AT,
+      status: "in_progress",
+    });
+    const { playerId } = await createPlayer({ clubId: homeClubId });
+    await connectReadyPlayer(playerId);
 
-  const result = await attemptGoalAction({
-    playerId,
-    matchId: cupMatchId,
-    actionType: "penalty",
-  });
+    const result = await attemptGoalAction({
+      playerId,
+      matchId: cupMatchId,
+      actionType: "penalty",
+    });
 
-  assert.equal(result.status, "scored");
-  assert.equal((await readMatch(cupMatchId)).homeGoals, 0);
-  assert.equal((await readPlayerRoundStats(playerId))[0].penaltyGoal, 1);
-  assert.equal(await redisClient.zscore(`leaderboard:v1:season:${seasonId}`, playerId), "1");
-});
+    assert.equal(result.status, "scored");
+    assert.equal((await readMatch(cupMatchId)).homeGoals, expectedHomeGoals);
+    assert.equal((await readPlayerRoundStats(playerId))[0].penaltyGoal, 1);
+    assert.equal(await redisClient.zscore(`leaderboard:v1:season:${seasonId}`, playerId), "1");
+  });
+}
