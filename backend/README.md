@@ -56,6 +56,66 @@ the `X-Forwarded-For` header, and it only believes the header when the connectio
 - The counters are in the memory of the API process: they restart with it, and are not shared if more than
   one runs.
 
+## Seasons runbook
+
+A season has one league (4 divisions of 20 clubs), Copa do Brasil and Copa Brazuca. Every round takes one day,
+from 19:00 in São Paulo.
+
+### First run
+
+1. Push the schema: `pnpm db:push`.
+2. Seed, in this order: `pnpm seed:levels`, `pnpm seed:store-items` (the prizes are items of the store),
+   `pnpm seed:achievements`, `pnpm seed:clubs` (the 80 clubs of the league).
+3. Log in once with the account of the admin and set `role = 'admin'` in its row of the `users` table.
+4. Create the first season with the admin endpoints below, in this order: season, league, both cups, start.
+5. Start the workers (`pnpm start-workers`). They start each round at its date.
+
+The season, the league and the cups can also be created by script. The start is only an endpoint:
+
+```sh
+pnpm bootstrap-league -- --season-name 2025/2026
+pnpm bootstrap-cup -- --season-id <seasonId>
+pnpm bootstrap-cup -- --season-id <seasonId> --cup-name "Copa Brazuca"
+```
+
+The rounds of the cups are created with the first cup. `pnpm seed:cup-rounds` creates only them.
+
+### Admin endpoints
+
+All of them need the session of an admin. Expected refusals answer `{ error, message }`, where `error` is a code.
+
+| Endpoint                                     | Body                                | What it does                                                              |
+| -------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `GET /admin/seasons?page&limit`              |                                     | Seasons and competitions: `draft`, `scheduled`, `in_progress`, `finished` |
+| `POST /admin/seasons`                        | `name`, `skipRollover?`             | Creates a season without dates                                            |
+| `POST /admin/seasons/:seasonId/leagues`      | `divisionClubIds?`                  | Creates the league, its divisions and matches                             |
+| `POST /admin/seasons/:seasonId/cups`         | `name`, `clubIds?`                  | Creates a cup and its knockout bracket                                    |
+| `POST /admin/seasons/:seasonId/start`        | `startsAt`, `skipRollover?`         | Gives a date to every round, from the day of `startsAt`                   |
+| `POST /admin/seasons/:seasonId/cancel-start` |                                     | Before the first round only: takes the dates away                         |
+| `POST /admin/seasons/:seasonId/rollover`     |                                     | Creates the next season now, with the same rules as the worker            |
+
+- **Confirm:** every `POST`, except the one that creates a season, needs `confirm: true`.
+- **Preview:** `leagues`, `cups`, `start` and `rollover` accept `dryRun: true`, which answers what would be created
+  and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the cup of a
+  preview, send back its clubs in the same order: the `clubIds` of each division as `divisionClubIds` (Série A
+  first), or the `clubIds` of the cup.
+- **`skipRollover: true`** is needed for a season that would stop the rollover of another one, because then nobody is
+  promoted or relegated.
+- After the start, no competition can be added. Until the first round, `start` can be sent again with another date.
+
+### Season change
+
+It is automatic. After the last round, when every reward is paid, the rollover worker creates the next season with the
+promotions and relegations, the league, both cups and the dates.
+
+1. Optional, before the season ends: `PATCH /seasons/:seasonId/next-season-delay` with `nextSeasonDelayDays` adds days
+   without rounds before the next season.
+2. After the season ends, check in `GET /admin/seasons` that it has a `nextSeasonId`.
+3. If it has none, send the rollover with `dryRun: true`. The `error` tells what is missing, such as
+   `matches_not_finished` or `rewards_not_paid`: the workers must be running to finish and pay them.
+4. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
+   `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
+
 ## Tests
 
 What is covered, and what is not, is listed in [TESTING.md](./TESTING.md). Run every command from

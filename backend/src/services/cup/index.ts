@@ -1,6 +1,9 @@
-import { eq } from "drizzle-orm";
 import { Transaction } from "@/lib/drizzle";
-import { matches, cupRounds } from "@/db/schema";
+import {
+  hasCompetitionMatches,
+  insertMatch,
+  listCupRounds,
+} from "@/repositories/competitionSetupRepository";
 import { createCompetition } from "@/services/competition";
 import { nearestPowerOfTwoCeil, shuffle } from "@/utils";
 
@@ -19,7 +22,7 @@ type BracketRound = {
   matches: BracketMatch[];
 };
 
-type CupBracket = {
+export type CupBracket = {
   rounds: BracketRound[];
 };
 
@@ -131,21 +134,11 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
   console.log("Persisting cup matches...");
 
   // Check if competition already has matches
-  const alreadyHasMatches = await db
-    .select()
-    .from(matches)
-    .where(eq(matches.competitionId, competitionId));
-
-  if (alreadyHasMatches.length > 0)
+  if (await hasCompetitionMatches({ db, competitionId }))
     throw new Error(`Competition already has matches, competition id: ${competitionId}`);
 
   // Get cup rounds from DB
-  const cupRoundsFromDB = await db
-    .select({
-      id: cupRounds.id,
-      totalClubs: cupRounds.totalClubs,
-    })
-    .from(cupRounds);
+  const cupRoundsFromDB = await listCupRounds({ db });
 
   const cupRoundIdByTotalClubs = new Map(
     cupRoundsFromDB.map((round) => [round.totalClubs, round.id])
@@ -166,9 +159,9 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
     // Persist matches of current round
     for (let matchIndex = 0; matchIndex < round.matches.length; matchIndex++) {
       const match = round.matches[matchIndex];
-      const [createdMatch] = await db
-        .insert(matches)
-        .values({
+      const createdMatchId = await insertMatch({
+        db,
+        match: {
           competitionId,
           cupRoundId,
           type: "cup",
@@ -188,10 +181,10 @@ export async function persistCupMatches({ db, competitionId, bracket }: PersistC
             match.awayFromMatchIndex !== undefined
               ? insertedMatchIdsByRound[roundIndex - 1][match.awayFromMatchIndex]
               : null,
-        })
-        .returning({ id: matches.id });
+        },
+      });
 
-      insertedMatchIds.push(createdMatch.id);
+      insertedMatchIds.push(createdMatchId);
     }
 
     // Save IDs for dependency resolution in next round
@@ -208,7 +201,20 @@ interface BootstrapCupProps {
   clubIds: string[];
 }
 
-export async function bootstrapCup({ db, seasonId, cupName, clubIds }: BootstrapCupProps) {
+export async function bootstrapCup({ clubIds, ...cupProps }: BootstrapCupProps) {
+  const { cup } = await createDrawnCup({ ...cupProps, drawnClubIds: shuffle(clubIds) });
+
+  return cup;
+}
+
+interface CreateDrawnCupProps {
+  db: Transaction;
+  seasonId: string;
+  cupName: string;
+  drawnClubIds: string[]; // In the order of the draw, which decides the whole bracket
+}
+
+export async function createDrawnCup({ db, seasonId, cupName, drawnClubIds }: CreateDrawnCupProps) {
   const cup = await createCompetition({
     db,
     seasonId,
@@ -216,11 +222,8 @@ export async function bootstrapCup({ db, seasonId, cupName, clubIds }: Bootstrap
     competitionType: "cup",
   });
 
-  await persistCupMatches({
-    db,
-    competitionId: cup.id,
-    bracket: buildFixedCupBracket({ clubIds: shuffle(clubIds) }),
-  });
+  const bracket = buildFixedCupBracket({ clubIds: drawnClubIds });
+  await persistCupMatches({ db, competitionId: cup.id, bracket });
 
-  return cup;
+  return { cup, bracket };
 }

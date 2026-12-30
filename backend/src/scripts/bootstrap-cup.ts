@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/drizzle";
-import { listActiveClubs } from "@/repositories/clubRepository";
-import { bootstrapCup, COPA_DO_BRASIL_NAME } from "@/services/cup";
+import { COPA_DO_BRASIL_NAME } from "@/services/cup";
+import { addCupToSeason } from "@/services/season/administration";
 import { getScriptArguments } from "@/utils/scriptArguments";
 
 // Usage: pnpm bootstrap-cup -- --season-id <seasonId> [--cup-name "Copa Brazuca"]
@@ -20,15 +20,8 @@ async function runBootstrapCup() {
     throw new Error('Usage: pnpm bootstrap-cup -- --season-id <seasonId> [--cup-name "<name>"]');
   }
 
-  const clubsList = await listActiveClubs();
-
   await db.transaction((transaction) =>
-    bootstrapCup({
-      db: transaction,
-      seasonId,
-      cupName: values["cup-name"],
-      clubIds: clubsList.map((club) => club.id),
-    })
+    addCupToSeason({ db: transaction, seasonId, cupName: values["cup-name"] })
   );
 }
 

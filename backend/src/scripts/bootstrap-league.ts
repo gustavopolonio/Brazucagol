@@ -3,28 +3,20 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/drizzle";
 import { listActiveClubs } from "@/repositories/clubRepository";
-import {
-  bootstrapLeague,
-  LEAGUE_DIVISION_LETTERS,
-  randomlySplitClubsIntoDivisions,
-} from "@/services/league";
-import { createSeason, isValidSeasonName } from "@/services/season";
+import { LEAGUE_DIVISION_LETTERS } from "@/services/league";
+import { addLeagueToSeason, createDraftSeason } from "@/services/season/administration";
 import { getScriptArguments } from "@/utils/scriptArguments";
 
-const USAGE = `Usage: pnpm bootstrap-league -- (--season-id <seasonId> | --season-name <2025/2026>) [--clubs-file <path>]
+const USAGE = `Usage: pnpm bootstrap-league -- (--season-id <seasonId> | --season-name <2025/2026>) [--clubs-file <path>] [--skip-rollover]
 
   --clubs-file  JSON with the club names of each division: { "A": [...], "B": [...], "C": [...], "D": [...] }
-                Without it, all the clubs are split randomly.`;
+                Without it, all the clubs are split randomly.
+  --skip-rollover  With --season-name: create the season even if the rollover of the previous one would create it.`;
 
 const clubsFileSchema = z.partialRecord(z.enum(LEAGUE_DIVISION_LETTERS), z.array(z.string()));
 
-async function resolveDivisionClubIds(clubsFilePath: string | undefined): Promise<string[][]> {
-  const clubsList = await listActiveClubs();
-
-  if (!clubsFilePath) {
-    return randomlySplitClubsIntoDivisions(clubsList.map((club) => club.id));
-  }
-
+async function readDivisionClubIds(clubsFilePath: string): Promise<string[][]> {
+  const clubsList = await listActiveClubs({ db });
   const clubNamesByDivision = clubsFileSchema.parse(
     JSON.parse(await readFile(clubsFilePath, "utf8"))
   );
@@ -50,6 +42,7 @@ async function runBootstrapLeague() {
       "season-id": { type: "string" },
       "season-name": { type: "string" },
       "clubs-file": { type: "string" },
+      "skip-rollover": { type: "boolean", default: false },
     },
   });
   const seasonId = values["season-id"];
@@ -63,21 +56,21 @@ async function runBootstrapLeague() {
     throw new Error(`Invalid season id "${seasonId}".`);
   }
 
-  // The rollover derives the next season name from this one.
-  if (seasonName && !isValidSeasonName(seasonName)) {
-    throw new Error(
-      `Season name must be two consecutive years like 2025/2026, got "${seasonName}".`
-    );
-  }
-
   console.log("Bootstraping league ...");
 
-  const divisionClubIds = await resolveDivisionClubIds(values["clubs-file"]);
+  const clubsFilePath = values["clubs-file"];
+  const divisionClubIds = clubsFilePath ? await readDivisionClubIds(clubsFilePath) : undefined;
 
   await db.transaction(async (transaction) => {
-    const leagueSeasonId = seasonId ?? (await createSeason(seasonName, { db: transaction })).id;
+    const season = seasonName
+      ? await createDraftSeason({
+          db: transaction,
+          seasonName,
+          skipRollover: values["skip-rollover"],
+        })
+      : { id: seasonId };
 
-    await bootstrapLeague({ db: transaction, seasonId: leagueSeasonId, divisionClubIds });
+    await addLeagueToSeason({ db: transaction, seasonId: season.id, divisionClubIds });
   });
 }
 

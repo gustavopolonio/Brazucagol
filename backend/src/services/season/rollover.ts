@@ -1,5 +1,6 @@
 import { seasonRecordTypeEnum, type NewClubDivisionMovement } from "@/db/schema";
-import { db, type Transaction } from "@/lib/drizzle";
+import { type Transaction } from "@/lib/drizzle";
+import { runPreviewableTransaction } from "@/lib/previewTransaction";
 import { createClubDivisionMovements } from "@/repositories/clubDivisionMovementsRepository";
 import { deleteCachedSeasonLeaderboard } from "@/repositories/leaderboardRepository";
 import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
@@ -12,6 +13,7 @@ import {
   getSeasonCompetitionsBySeasonId,
   getSeasonForUpdate,
   getSeasonMatchesProgress,
+  lockSeasonsCalendar,
 } from "@/repositories/seasonRepository";
 import { areSeasonClubPrizesPaid } from "@/services/clubPrizesService";
 import { bootstrapCup, COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
@@ -22,6 +24,7 @@ import {
 } from "@/services/league";
 import { createSeason, getNextSeasonName } from "@/services/season";
 import { scheduleSeasonMatches } from "@/services/season/schedule";
+import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { addDaysKeepingRoundStart, toRoundStartDate } from "@/utils";
 
 const CLUBS_MOVED_PER_BOUNDARY = 4;
@@ -102,7 +105,10 @@ async function getFinalDivisionClubIds({
   const leagues = seasonCompetitions.filter((competition) => competition.type === "league");
 
   if (leagues.length !== 1) {
-    throw new Error(`Season ${seasonId} needs exactly 1 league, got ${leagues.length}.`);
+    throw new SeasonAdministrationError(
+      "season_without_single_league",
+      `Season ${seasonId} needs exactly 1 league, got ${leagues.length}.`
+    );
   }
 
   const finalStandings = await listLeagueFinalStandings({
@@ -181,22 +187,28 @@ function getNextSeasonStart({
 
 interface RolloverSeasonOptions {
   currentDate?: Date;
+  dryRun?: boolean; // The result is the same, but nothing is saved: the season id does not exist
 }
 
 // Creates the season that follows previousSeasonId. Concurrent calls wait on the season row lock and
 // then find the season created by the first one.
 export async function rolloverSeason(
   previousSeasonId: string,
-  { currentDate = new Date() }: RolloverSeasonOptions = {}
+  { currentDate = new Date(), dryRun = false }: RolloverSeasonOptions = {}
 ): Promise<RolloverSeasonResult> {
-  return db.transaction(async (transaction): Promise<RolloverSeasonResult> => {
+  const run = async (transaction: Transaction): Promise<RolloverSeasonResult> => {
+    await lockSeasonsCalendar({ db: transaction });
+
     const previousSeason = await getSeasonForUpdate({
       db: transaction,
       seasonId: previousSeasonId,
     });
 
     if (!previousSeason) {
-      throw new Error(`Season not found. Season id: ${previousSeasonId}`);
+      throw new SeasonAdministrationError(
+        "season_not_found",
+        `Season not found. Season id: ${previousSeasonId}`
+      );
     }
 
     const existingNextSeason = await getSeasonByPreviousSeasonId({
@@ -289,7 +301,9 @@ export async function rolloverSeason(
 
     // The season leaderboard key contains the season id, so the new season starts empty. Only the
     // cached snapshot is shared. Deleted before the commit: if Redis fails, the rollover is retried.
-    await deleteCachedSeasonLeaderboard();
+    if (!dryRun) {
+      await deleteCachedSeasonLeaderboard();
+    }
 
     return {
       status: "created",
@@ -298,5 +312,7 @@ export async function rolloverSeason(
       startsAt: nextSeasonStartsAt,
       endsAt: seasonEndsAt,
     };
-  });
+  };
+
+  return runPreviewableTransaction({ dryRun, run });
 }

@@ -10,6 +10,8 @@ import {
 import { db } from "@/lib/drizzle";
 import { Transaction } from "@/lib/drizzle";
 
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
 export type ClubPreviewRow = Pick<Club, "id" | "name" | "logoUrl">;
 export type ClubIdRow = Pick<Club, "id">;
 export type ClubCoinsRow = Pick<Club, "id" | "coins">;
@@ -54,7 +56,11 @@ export async function getClubsByIds(clubIds: string[]): Promise<ClubPreviewRow[]
 
 export type ClubNameRow = Pick<Club, "id" | "name">;
 
-export async function listActiveClubs(): Promise<ClubNameRow[]> {
+interface ListActiveClubsProps {
+  db: Transaction | DbClient;
+}
+
+export async function listActiveClubs({ db }: ListActiveClubsProps): Promise<ClubNameRow[]> {
   return db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(isNull(clubs.deletedAt));
 }
 

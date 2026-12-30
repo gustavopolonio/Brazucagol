@@ -5,8 +5,10 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   gt,
   gte,
+  inArray,
   isNotNull,
   lte,
   lt,
@@ -77,6 +79,25 @@ export async function listSeasons({
   return db
     .select(SEASON_SUMMARY_COLUMNS)
     .from(seasons)
+    .orderBy(desc(seasons.startsAt), desc(seasons.createdAt), asc(seasons.id))
+    .limit(limit)
+    .offset(offset);
+}
+
+export type SeasonAdminRow = Season & { nextSeasonId: Season["id"] | null };
+
+// Same order as listSeasons.
+export async function listSeasonsForAdmin({
+  db,
+  limit,
+  offset,
+}: ListSeasonsProps): Promise<SeasonAdminRow[]> {
+  const nextSeasons = alias(seasons, "next_seasons");
+
+  return db
+    .select({ ...getTableColumns(seasons), nextSeasonId: nextSeasons.id })
+    .from(seasons)
+    .leftJoin(nextSeasons, eq(nextSeasons.previousSeasonId, seasons.id))
     .orderBy(desc(seasons.startsAt), desc(seasons.createdAt), asc(seasons.id))
     .limit(limit)
     .offset(offset);
@@ -176,6 +197,81 @@ export async function listSeasonsPendingRollover({
     .select({ id: seasons.id })
     .from(seasons)
     .where(and(lte(seasons.endsAt, now), exists(seasonMatches), notExists(nextOrLaterSeasons)));
+}
+
+interface LockSeasonsCalendarProps {
+  db: Transaction;
+}
+
+// Creating a season and choosing its dates depend on the other seasons, so these transactions run one
+// after the other. It must be their first lock, before any season row, to avoid deadlocks.
+export async function lockSeasonsCalendar({ db }: LockSeasonsCalendarProps): Promise<void> {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext('seasons_calendar'))`);
+}
+
+interface GetSeasonByNameProps {
+  db: Transaction | DbClient;
+  seasonName: string;
+}
+
+export async function getSeasonByName({
+  db,
+  seasonName,
+}: GetSeasonByNameProps): Promise<SeasonIdRow | null> {
+  const rows = await db
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(eq(seasons.name, seasonName))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface GetLatestScheduledSeasonProps {
+  db: Transaction | DbClient;
+  exceptSeasonId: string;
+}
+
+export async function getLatestScheduledSeason({
+  db,
+  exceptSeasonId,
+}: GetLatestScheduledSeasonProps): Promise<SeasonSummaryRow | null> {
+  const rows = await db
+    .select(SEASON_SUMMARY_COLUMNS)
+    .from(seasons)
+    .where(and(isNotNull(seasons.startsAt), ne(seasons.id, exceptSeasonId)))
+    .orderBy(desc(seasons.startsAt))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface GetOverlappingSeasonProps {
+  db: Transaction | DbClient;
+  exceptSeasonId: string;
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export async function getOverlappingSeason({
+  db,
+  exceptSeasonId,
+  startsAt,
+  endsAt,
+}: GetOverlappingSeasonProps): Promise<SeasonSummaryRow | null> {
+  const rows = await db
+    .select(SEASON_SUMMARY_COLUMNS)
+    .from(seasons)
+    .where(
+      and(
+        ne(seasons.id, exceptSeasonId),
+        lt(seasons.startsAt, endsAt),
+        gt(seasons.endsAt, startsAt)
+      )
+    )
+    .limit(1);
+
+  return rows[0] ?? null;
 }
 
 interface GetSeasonForUpdateProps {
@@ -501,6 +597,33 @@ export async function updateSeasonScheduleDates({
   endsAt,
 }: UpdateSeasonScheduleDatesProps): Promise<void> {
   await db.update(seasons).set({ startsAt, endsAt }).where(eq(seasons.id, seasonId));
+}
+
+interface ClearSeasonScheduleDatesProps {
+  db: Transaction;
+  seasonId: string;
+}
+
+export async function clearSeasonScheduleDates({
+  db,
+  seasonId,
+}: ClearSeasonScheduleDatesProps): Promise<void> {
+  await db.update(seasons).set({ startsAt: null, endsAt: null }).where(eq(seasons.id, seasonId));
+  await db
+    .update(matches)
+    .set({ date: null })
+    .where(
+      and(
+        eq(matches.status, "pending"),
+        inArray(
+          matches.competitionId,
+          db
+            .select({ id: competitions.id })
+            .from(competitions)
+            .where(eq(competitions.seasonId, seasonId))
+        )
+      )
+    );
 }
 
 interface UpdateSeasonNextSeasonDelayDaysProps {
