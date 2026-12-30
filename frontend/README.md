@@ -79,6 +79,8 @@ player sees "Crie seu jogador" (#181).
   a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`.
 - `components/admin/news`: a post is saved only from its preview, which is the `NewsArticleContent` of the page of the
   post. So the preview always follows that page, and shows the markdown the same way (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
+- `components/admin/useAdminList.ts`: a list of the chat moderation in `/admin`. "Ver mais" and every action load it again
+  from the first item, so it has no repeated or missing items when the chat moves meanwhile.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -136,12 +138,11 @@ Without PR #55 a player that the server took out of play only comes back with a 
   they have an image. The ranking shows the number of the level, because the API does not send its icon there.
 - The home has no news box: news are only in `/noticias`, and no other screen tells about a new one.
 - The posts have no category in the API, so `/noticias` shows it only with mock data.
-- `/admin` cannot show the messages of the chat, because the API refuses `GET /chat/*` to an admin and has no other
-  list. To delete a message, its id has to be found in the database. Private messages cannot be deleted.
-- `/admin` does not ask for a reason to mute a player: `PATCH /admin/players/:playerId/chat-mute` does not have one.
-  It also cannot show who is muted, because no endpoint tells it to an admin.
-- `/admin` finds a player in the list of a club, or by the id: `GET /players?playerName=` does not send the id. A
-  player without a club can only be muted by the id.
+- `/admin` shows the messages of the global chat and of the clubs, but not the private ones, which cannot be deleted
+  either. The lists do not change by themselves: a new message shows up after "Buscar", and a mute that ended stays in
+  "Jogadores silenciados" until the list is loaded again.
+- The reason of a mute is optional, and only the admins see it (product decision pending). `GET /admin/players` does not
+  say if the player is already muted, so the search always offers to mute and to end the mute.
 - An admin that already had a player still sees the game, but the API refuses everything of that player, so its
   screens show errors and the socket keeps trying to connect.
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
