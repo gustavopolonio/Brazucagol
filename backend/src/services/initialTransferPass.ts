@@ -9,16 +9,22 @@ interface GrantInitialTransferPassParams {
   playerId: string;
 }
 
+export interface FreeTransferPass {
+  isGranted: boolean;
+  /** `null` when the pass was not granted. */
+  itemId: string | null;
+}
+
 /**
  * Must run in the transaction that creates the player: the unique user of a player is what
  * guarantees that a retry never grants a second pass.
  *
- * Returns false when the store has no transfer pass item, so the player is created without it.
+ * Not granted when the store has no transfer pass item, so the player is created without it.
  */
 export async function grantInitialTransferPass({
   transaction,
   playerId,
-}: GrantInitialTransferPassParams): Promise<boolean> {
+}: GrantInitialTransferPassParams): Promise<FreeTransferPass> {
   const transferPassItem = await getStoreItemByTypeAndDurationSeconds({
     db: transaction,
     itemType: "transfer_pass",
@@ -26,7 +32,7 @@ export async function grantInitialTransferPass({
   });
 
   if (!transferPassItem) {
-    return false;
+    return { isGranted: false, itemId: null };
   }
 
   await upsertPlayerItemQuantityIncrease({
@@ -36,5 +42,5 @@ export async function grantInitialTransferPass({
     quantityToIncrease: INITIAL_TRANSFER_PASS_QUANTITY,
   });
 
-  return true;
+  return { isGranted: true, itemId: transferPassItem.id };
 }

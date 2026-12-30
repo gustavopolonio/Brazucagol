@@ -346,7 +346,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         return reply.status(404).send({ error: "Club not found." });
       }
 
-      const player = await db.transaction(async (tx) => {
+      const { player, freeTransferPass } = await db.transaction(async (tx) => {
         const [createdPlayer] = await tx
           .insert(players)
           .values({
@@ -367,19 +367,19 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           playerId: createdPlayer.id,
         });
 
-        const hasGrantedTransferPass = await grantInitialTransferPass({
+        const freeTransferPass = await grantInitialTransferPass({
           transaction: tx,
           playerId: createdPlayer.id,
         });
 
-        if (!hasGrantedTransferPass) {
+        if (!freeTransferPass.isGranted) {
           request.log.error(
             { playerId: createdPlayer.id },
             "Transfer pass item not found in store_items. Player created without the free pass."
           );
         }
 
-        return createdPlayer;
+        return { player: createdPlayer, freeTransferPass };
       });
 
       await unlockAchievement(player.id, "joined_club");
@@ -387,6 +387,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       return reply.status(201).send({
         player,
         club,
+        freeTransferPass,
       });
     } catch (error) {
       request.log.error(error, "Failed to create player");
