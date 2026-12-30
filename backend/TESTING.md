@@ -70,6 +70,8 @@ code, so their queries do not belong in the `repositories` layer.
 
 - `POST /players` says if the free transfer pass was given, and its item; without the item in the store the player is
   created anyway (U, I)
+- `POST /players`: requests at the same time with one name or one account create one player, the other is a
+  409 (I)
 
 ### Avatars
 
@@ -87,8 +89,8 @@ code, so their queries do not belong in the `repositories` layer.
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (only the success), the avatars and the chat
-  moderation of the admin panel; session and roles in the other routes
+- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
+  time), the avatars and the chat moderation of the admin panel; session and roles in the other routes
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
