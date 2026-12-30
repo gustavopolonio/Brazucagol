@@ -1,9 +1,13 @@
 import { z } from "zod";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { FastifyInstance } from "fastify";
 import { db } from "@/lib/drizzle";
 import { clubs, clubMembers, levels, playerTotalStats, players, users } from "@/db/schema";
-import { ownPlayerColumns } from "@/repositories/playerRepository";
+import {
+  isPlayerNameTaken,
+  matchesPlayerName,
+  ownPlayerColumns,
+} from "@/repositories/playerRepository";
 import { grantInitialTransferPass } from "@/services/initialTransferPass";
 import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
@@ -32,7 +36,7 @@ import { paginationQuerySchema } from "@/utils/pagination";
 // Two requests at the same time both pass the checks of the creation or of the rename, and the database
 // refuses one. The client tells the refusals apart by these messages.
 const PLAYER_CONFLICTS = new Map([
-  ["players_name_unique", "Player name already taken."],
+  ["players_name_lower_unique", "Player name already taken."],
   ["players_user_id_unique", "Player already created for this account."],
 ]);
 
@@ -56,7 +60,7 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
         })
         .from(players)
         .leftJoin(levels, eq(players.level, levels.id))
-        .where(and(eq(players.name, playerName), isNull(players.deletedAt)))
+        .where(matchesPlayerName(playerName))
         .limit(1);
 
       if (!player) {
@@ -337,16 +341,14 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
     }
 
     try {
-      const [existingPlayerByName, club] = await Promise.all([
-        db.query.players.findFirst({
-          where: and(eq(players.name, playerName), isNull(players.deletedAt)),
-        }),
+      const [isNameTaken, club] = await Promise.all([
+        isPlayerNameTaken({ db, name: playerName }),
         db.query.clubs.findFirst({
           where: and(eq(clubs.id, clubId), isNull(clubs.deletedAt)),
         }),
       ]);
 
-      if (existingPlayerByName) {
+      if (isNameTaken) {
         return reply.status(409).send({ error: "Player name already taken." });
       }
 
@@ -576,15 +578,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         return reply.status(404).send({ error: "Player not found." });
       }
 
-      const nameAlreadyExists = await db.query.players.findFirst({
-        where: and(
-          eq(players.name, playerName),
-          isNull(players.deletedAt),
-          ne(players.id, playerId)
-        ),
-      });
-
-      if (nameAlreadyExists) {
+      if (await isPlayerNameTaken({ db, name: playerName, exceptPlayerId: playerId })) {
         return reply.status(409).send({ error: "Player name already taken." });
       }
 

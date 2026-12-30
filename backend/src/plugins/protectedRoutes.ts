@@ -18,7 +18,10 @@ export async function protectedRoutes(fastify: FastifyInstance) {
     await authPlugin(app);
 
     app.register(async (gameplayScope) => {
-      gameplayScope.addHook("onRequest", requirePermission("gameplay.access"));
+      gameplayScope.addHook(
+        "onRequest",
+        requirePermission("gameplay.access", "Admin accounts cannot create a player or play.")
+      );
 
       gameplayScope.register(protectedPlayersRoutes);
       gameplayScope.register(protectedPlayerAvatarsRoutes);

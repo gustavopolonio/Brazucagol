@@ -2,10 +2,17 @@ import { useIntegrationServices } from "@/integrationTests/services";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import Fastify, { type FastifyInstance } from "fastify";
-import { createPlayer, createSessionCookie, readPlayer } from "@/integrationTests/fixtures";
+import { clubMembers } from "@/db/schema";
+import {
+  createClub,
+  createPlayer,
+  createSessionCookie,
+  readPlayer,
+} from "@/integrationTests/fixtures";
 import { db } from "@/lib/drizzle";
 import { errorHandler } from "@/plugins/errorHandler";
 import { protectedRoutes } from "@/plugins/protectedRoutes";
+import { publicPlayersRoutes } from "@/routes/players";
 
 const NAME_TAKEN = { status: 409, body: { error: "Player name already taken." } };
 
@@ -25,6 +32,7 @@ before(async () => {
   fastify = Fastify();
   fastify.setErrorHandler(errorHandler);
   fastify.register(protectedRoutes);
+  fastify.register(publicPlayersRoutes);
   await fastify.ready();
 });
 
@@ -57,7 +65,7 @@ async function renamePlayer({ playerId, cookie }: TestPlayer, playerName: string
  * Sends the two requests and only lets them write after both passed the check of the name, so it is
  * always the database that refuses one of them.
  */
-async function renameAtTheSameTime(playerName: string) {
+async function renameAtTheSameTime(playerName: string, otherPlayerName = playerName) {
   let startWriting = () => {};
   const bothPassedTheCheck = new Promise<void>((resolve) => {
     startWriting = resolve;
@@ -84,7 +92,7 @@ async function renameAtTheSameTime(playerName: string) {
 
   const answers = await Promise.all([
     renamePlayer(player, playerName),
-    renamePlayer(otherPlayer, playerName),
+    renamePlayer(otherPlayer, otherPlayerName),
   ]);
   queryMock.mock.restore();
   assert.equal(waitingRequestsCount, 2);
@@ -122,4 +130,34 @@ test("one rename after the other gets the same answer", async () => {
   });
   assert.equal(await readName(player), "Zico");
   assert.equal(await readName(otherPlayer), otherPlayer.originalName);
+});
+
+test("names that only differ in uppercase letters are the same name, also at the same time", async () => {
+  const answers = await renameAtTheSameTime("Gol", "gol");
+  const renamed = answers.filter(({ status }) => status === 200);
+  const refused = answers.filter(({ status }) => status !== 200);
+
+  assert.equal(renamed.length, 1);
+  assert.deepEqual(refused, [{ ...NAME_TAKEN, playerId: refused[0].playerId }]);
+
+  const refusedPlayer = refused[0].playerId === player.playerId ? player : otherPlayer;
+  assert.deepEqual(await renamePlayer(refusedPlayer, "GOL"), refused[0]);
+  assert.equal(await readName(refusedPlayer), refusedPlayer.originalName);
+});
+
+test("a player can change only the uppercase letters of the own name", async () => {
+  assert.equal((await renamePlayer(player, "gol")).status, 200);
+  assert.equal((await renamePlayer(player, "Gol")).status, 200);
+  assert.equal(await readName(player), "Gol");
+});
+
+test("the public profile finds the player by the name in any case", async () => {
+  const clubId = await createClub("Club");
+  await db.insert(clubMembers).values({ clubId, playerId: player.playerId });
+  await renamePlayer(player, "Gol");
+
+  const response = await fastify.inject({ method: "GET", url: "/players?playerName=gOL" });
+
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.json().name, "Gol");
 });

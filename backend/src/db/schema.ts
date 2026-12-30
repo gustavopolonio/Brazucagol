@@ -182,7 +182,10 @@ export const players = pgTable(
   },
   (table) => [
     uniqueIndex("players_user_id_unique").on(table.userId),
-    uniqueIndex("players_name_unique").on(table.name).where(isNull(table.deletedAt)),
+    // "Gol" and "gol" are the same name
+    uniqueIndex("players_name_lower_unique")
+      .on(sql`lower(${table.name})`)
+      .where(isNull(table.deletedAt)),
   ]
 );
 

@@ -25,12 +25,12 @@ export function hasPermission(role: string | undefined, permission: Permission):
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
-export function requirePermission(permission: Permission) {
+export function requirePermission(permission: Permission, refusalMessage = "Forbidden") {
   return async function guardByPermission(request: FastifyRequest, reply: FastifyReply) {
     const userRole = request.authSession?.user.role;
 
     if (!hasPermission(userRole, permission)) {
-      return reply.status(403).send({ error: "Forbidden" });
+      return reply.status(403).send({ error: refusalMessage });
     }
   };
 }

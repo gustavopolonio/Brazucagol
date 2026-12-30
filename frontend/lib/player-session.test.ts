@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { LOADING_PLAYER_SESSION, resolvePlayerSession, type PlayerSession } from "./player-session.ts";
 
 const NOTHING_LOADED = { data: null, error: null, isPending: false };
-const READY_SESSION: PlayerSession = { isAdmin: false, status: "ready", userId: "user-1" };
+const READY_SESSION: PlayerSession = { status: "ready", userId: "user-1" };
 
 test("only a user with a player is ready", () => {
   const withPlayer = { ...NOTHING_LOADED, data: { user: { hasPlayer: true, id: "user-1" } } };
@@ -12,34 +12,32 @@ test("only a user with a player is ready", () => {
 
   assert.deepEqual(resolvePlayerSession(LOADING_PLAYER_SESSION, withPlayer), READY_SESSION);
   assert.equal(resolvePlayerSession(LOADING_PLAYER_SESSION, withoutPlayer).status, "withoutPlayer");
-  assert.deepEqual(resolvePlayerSession(READY_SESSION, NOTHING_LOADED), {
-    isAdmin: false,
-    status: "loggedOut",
-    userId: null,
-  });
+  assert.deepEqual(resolvePlayerSession(READY_SESSION, NOTHING_LOADED), { status: "loggedOut", userId: null });
 });
 
-test("only the admin role opens the administration, with or without a player", () => {
-  const isAdmin = (role: string | null | undefined, hasPlayer = false) =>
+test("an admin never plays nor creates a player, with or without a player from before", () => {
+  const getStatus = (role: string | null | undefined, hasPlayer: boolean) =>
     resolvePlayerSession(LOADING_PLAYER_SESSION, {
       ...NOTHING_LOADED,
       data: { user: { hasPlayer, id: "user-1", role } },
-    }).isAdmin;
+    }).status;
 
-  assert.equal(isAdmin("admin"), true);
-  assert.equal(isAdmin("admin", true), true);
+  assert.equal(getStatus("admin", false), "admin");
+  assert.equal(getStatus("admin", true), "admin");
 
   for (const role of ["user", "ADMIN", "", null, undefined]) {
-    assert.equal(isAdmin(role), false);
+    assert.equal(getStatus(role, false), "withoutPlayer");
+    assert.equal(getStatus(role, true), "ready");
   }
 });
 
-test("an admin that logs out, or loses the role, is not an admin anymore", () => {
-  const adminSession: PlayerSession = { isAdmin: true, status: "withoutPlayer", userId: "user-1" };
-  const withoutRole = { ...NOTHING_LOADED, data: { user: { hasPlayer: false, id: "user-1", role: "user" } } };
+test("a player that becomes an admin leaves the game, and an admin that logs out or loses the role is not one", () => {
+  const adminSession: PlayerSession = { status: "admin", userId: "user-1" };
+  const withRole = (role: string) => ({ ...NOTHING_LOADED, data: { user: { hasPlayer: true, id: "user-1", role } } });
 
-  assert.equal(resolvePlayerSession(adminSession, NOTHING_LOADED).isAdmin, false);
-  assert.equal(resolvePlayerSession(adminSession, withoutRole).isAdmin, false);
+  assert.deepEqual(resolvePlayerSession(READY_SESSION, withRole("admin")), adminSession);
+  assert.deepEqual(resolvePlayerSession(adminSession, withRole("user")), READY_SESSION);
+  assert.equal(resolvePlayerSession(adminSession, NOTHING_LOADED).status, "loggedOut");
   assert.equal(resolvePlayerSession(adminSession, { ...NOTHING_LOADED, isPending: true }), adminSession);
 });
 

@@ -11,7 +11,7 @@ import { PanelCard } from "@/components/layout/PanelCard";
 import { LogoutButton } from "@/components/session/LogoutButton";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 
-/** Without `GameLayout`, because an admin usually has no player. */
+/** Without `GameLayout`, because an admin does not play. */
 export function AdminPage() {
   const { status } = usePlayerSession();
 
@@ -20,11 +20,11 @@ export function AdminPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 py-5">
         <OldScoreboardLogo />
         <div className="flex items-center gap-5">
-          {status === "withoutPlayer" ? null : (
+          {status === "mock" ? (
             <Link className="text-sm font-black text-white hover:underline" href="/">
               Voltar para o jogo
             </Link>
-          )}
+          ) : null}
           <LogoutButton label="Sair" />
         </div>
       </div>

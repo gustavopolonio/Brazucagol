@@ -1,36 +1,38 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 
 import { CreatePlayerScreen } from "@/components/create-player/CreatePlayerScreen";
 import { LoginPrompt } from "@/components/session/LoginPrompt";
-import { LogoutButton } from "@/components/session/LogoutButton";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { SessionPanel } from "@/components/session/SessionPanel";
 import { Button } from "@/components/ui/Button";
 
+/** An admin does not play: the API refuses everything of the game to this account. */
+function AdministrationRedirect() {
+  const router = useRouter();
+
+  useEffect(() => router.replace("/admin"), [router]);
+
+  return (
+    <SessionPanel title="Administração">
+      <p role="status">Abrindo a administração...</p>
+    </SessionPanel>
+  );
+}
+
 /** Shows the game only to a logged in user with a player (or to everyone, with mock data). */
 export function SessionGuard({ children }: Readonly<{ children: ReactNode }>) {
-  const { isAdmin, reloadSession, status } = usePlayerSession();
-
-  // The API does not let an admin create a player.
-  if (isAdmin && status === "withoutPlayer") {
-    return (
-      <SessionPanel title="Administração">
-        <p>Esta conta é de administrador e não entra em campo.</p>
-        <Link className="text-[var(--homepage-highlight-label)] underline" href="/admin">
-          Abrir a administração
-        </Link>
-        <LogoutButton label="Sair" />
-      </SessionPanel>
-    );
-  }
+  const { reloadSession, status } = usePlayerSession();
 
   switch (status) {
   case "mock":
   case "ready":
     return children;
+
+  case "admin":
+    return <AdministrationRedirect />;
 
   case "loading":
     return (

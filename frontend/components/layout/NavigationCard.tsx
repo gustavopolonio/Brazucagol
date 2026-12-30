@@ -25,8 +25,9 @@ const menuItems: MenuItem[] = [
 export function NavigationCard() {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAdmin } = usePlayerSession();
-  const visibleMenuItems = isAdmin ? [...menuItems, { label: "Administração", href: "/admin" }] : menuItems;
+  const { status } = usePlayerSession();
+  // An admin never sees the game, so the link is only for who sees everything, with mock data.
+  const visibleMenuItems = status === "mock" ? [...menuItems, { label: "Administração", href: "/admin" }] : menuItems;
 
   return (
     <PanelCard title="MENU">

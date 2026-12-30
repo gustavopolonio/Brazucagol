@@ -73,10 +73,11 @@ player sees "Crie seu jogador" (#181).
   lines of quotes, 500 lines of `---` or `===`, or 4,500 marks of bold and italics. The title and the summary are always
   plain text. It uses `react-markdown`, which never renders HTML by default, and `remark-breaks`, for
   the single line breaks: about 37 KB (gzip), loaded only by `/noticias/[newsId]` and `/admin`.
-- `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (`isAdmin` of
-  `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
+- `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (the `admin` status
+  of `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
   `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
-  a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`.
+  a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`,
+  and `SessionGuard` sends an admin that opens any other screen, or that just logged in, to `/admin`.
 - `components/admin/news`: a post is saved only from its preview, which is the `NewsArticleContent` of the page of the
   post. So the preview always follows that page, and shows the markdown the same way (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/admin/useAdminList.ts`: a list of the chat moderation in `/admin`. "Ver mais" and every action load it again
@@ -144,8 +145,6 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The reason of a mute is required, and only the admins see it. A mute from before that may not have one, and shows "Sem
   motivo registrado". `GET /admin/players` does not say if the player is already muted, so the search always offers to
   mute and to end the mute.
-- An admin that already had a player still sees the game, but the API refuses everything of that player, so its
-  screens show errors and the socket keeps trying to connect.
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
