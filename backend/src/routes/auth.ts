@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { auth } from "@/lib/auth";
 import { CLIENT_IP_ADDRESS_HEADER, getClientIpAddress } from "@/lib/clientIpAddress";
 import { db } from "@/lib/drizzle";
+import { getLoginFailureUrl, isLoginReturnPath } from "@/lib/loginFailure";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
 import { endGameplayOnLogout } from "@/services/gameplayPresence";
 
@@ -51,6 +52,14 @@ export const authRoutes = async (fastify: FastifyInstance) => {
         // A refused logout keeps the session valid, so the player must stay connected.
         if (logoutPlayerId && response.ok) {
           await endGameplayOnLogout(logoutPlayerId);
+        }
+
+        const loginFailureUrl = isLoginReturnPath(pathname) ? getLoginFailureUrl(response) : null;
+
+        if (loginFailureUrl) {
+          return reply
+            .header("set-cookie", response.headers.getSetCookie())
+            .redirect(loginFailureUrl);
         }
 
         response.headers.forEach((value, key) => reply.header(key, value));

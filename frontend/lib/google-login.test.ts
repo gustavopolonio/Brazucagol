@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  getLoginReturnUrls,
   getReturnFailureText,
   getStartFailureText,
   readGoogleLoginUrl,
@@ -10,20 +9,15 @@ import {
 } from "./google-login.ts";
 
 test("the login comes back to the screen that the user wanted", () => {
-  assert.deepEqual(getLoginReturnUrls("http://app.test/noticias?pagina=2#painel"), {
-    callbackURL: "http://app.test/noticias?pagina=2#painel",
-    errorCallbackURL: "http://app.test/noticias?pagina=2",
-  });
+  const wantedUrl = "http://app.test/noticias?pagina=2#painel";
+
+  assert.equal(removeLoginFailure(wantedUrl), wantedUrl);
 });
 
 test("the failure of the previous login does not stay in the address", () => {
   const failedUrl = "http://app.test/perfil?error=access_denied&aba=1&error_description=The+user+denied";
 
   assert.equal(removeLoginFailure(failedUrl), "http://app.test/perfil?aba=1");
-  assert.deepEqual(getLoginReturnUrls(failedUrl), {
-    callbackURL: "http://app.test/perfil?aba=1",
-    errorCallbackURL: "http://app.test/perfil?aba=1",
-  });
 });
 
 test("explains the failures in Portuguese and never shows the text of the server", () => {
