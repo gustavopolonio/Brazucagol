@@ -22,7 +22,7 @@ const authClient = createAuthClient({
 
 export const { signIn, useSession, signOut, getSession } = authClient;
 
-/** Asks the API whether the session still has a player. When it does not, `useSession` is updated too. */
+/** Asks the API whether the session still has a player that can play. When it does not, `useSession` is updated too. */
 export async function checkPlayerSession(): Promise<SessionCheck> {
   const { data, error } = await getSession();
   const user = readSessionUser(data);
@@ -32,7 +32,7 @@ export async function checkPlayerSession(): Promise<SessionCheck> {
     return "unknown";
   }
 
-  if (user?.hasPlayer) {
+  if (user?.status === "ready") {
     return "valid";
   }
 

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, ilike, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, ilike, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   clubMembers,
@@ -36,6 +36,34 @@ export const ownPlayerColumns = {
   deletedAt: players.deletedAt,
   createdAt: players.createdAt,
 };
+
+/** "Gol" and "gol" are the same name. The database compares both, like `players_name_lower_unique` does. */
+export function matchesPlayerName(name: string) {
+  return and(sql`lower(${players.name}) = lower(${name})`, isNull(players.deletedAt));
+}
+
+interface IsPlayerNameTakenProps {
+  db: Transaction | DbClient;
+  name: string;
+  /** The player that asks for the name, who can change only its uppercase letters. */
+  exceptPlayerId?: string;
+}
+
+export async function isPlayerNameTaken({
+  db,
+  name,
+  exceptPlayerId,
+}: IsPlayerNameTakenProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: players.id })
+    .from(players)
+    .where(
+      and(matchesPlayerName(name), exceptPlayerId ? ne(players.id, exceptPlayerId) : undefined)
+    )
+    .limit(1);
+
+  return rows.length > 0;
+}
 
 interface GetPlayerByIdProps {
   db: Transaction | DbClient;

@@ -2,6 +2,7 @@ import { useIntegrationServices } from "@/integrationTests/services";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { after, before, beforeEach, mock, test } from "node:test";
+import { eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance } from "fastify";
 import { clubMembers, players, playerTotalStats, users } from "@/db/schema";
 import { createClub, createSessionCookie } from "@/integrationTests/fixtures";
@@ -125,6 +126,29 @@ test("two accounts that ask for the same name at the same time: one gets it, the
   // The account that was refused can still choose another name
   const refusedAccount = created[0].body.player.userId === account.userId ? otherAccount : account;
   assert.equal((await postPlayer(refusedAccount, "Zico 2")).status, 201);
+});
+
+test("names that only differ in uppercase letters are the same name, also at the same time", async () => {
+  const { created, refused } = await postAtTheSameTime([account, "Édson"], [otherAccount, "ÉDSON"]);
+
+  assert.equal(created.length, 1);
+  assert.deepEqual(refused, [NAME_TAKEN]);
+  await assertOnlyPlayer(created[0].body.player);
+
+  const refusedAccount = created[0].body.player.userId === account.userId ? otherAccount : account;
+  assert.deepEqual(await postPlayer(refusedAccount, "édson"), NAME_TAKEN);
+  assert.equal((await postPlayer(refusedAccount, "Edson")).status, 201);
+});
+
+test("the name of a deleted player is free, in any case", async () => {
+  const { body } = await postPlayer(account, "Gol");
+  assert.deepEqual(await postPlayer(otherAccount, "gol"), NAME_TAKEN);
+  await db.update(players).set({ deletedAt: new Date() }).where(eq(players.id, body.player.id));
+
+  const { status, body: otherBody } = await postPlayer(otherAccount, "gol");
+
+  assert.equal(status, 201);
+  assert.equal(otherBody.player.name, "gol");
 });
 
 test("one account that asks for two names at the same time gets one player and a 409", async () => {

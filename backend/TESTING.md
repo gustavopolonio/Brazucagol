@@ -77,6 +77,10 @@ code, so their queries do not belong in the `repositories` layer.
   created anyway (U, I)
 - `POST /players`: requests at the same time with one name or one account create one player, the other is a
   409 (I)
+- Names are the same in any case ("Gol" and "gol"), for the 409 of `POST /players` and of the rename, also at the
+  same time, and for `GET /players`; the name of a deleted player is free (I)
+- An admin gets a 403 from `POST /players` and from the actions of the player and of the club, also with a player
+  from before; nothing changes in the database (I)
 - `PATCH /players/:playerId`: players that ask for the same name at the same time or one after the other, only one
   gets it, the other is a 409 and keeps its name (I)
 
