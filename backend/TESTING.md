@@ -71,12 +71,14 @@ code, so their queries do not belong in the `repositories` layer.
 - Deny, cancel and expire (after 3 days) give the pass back once (I)
 - Change of club with the player's own transfer pass (I)
 
-### Player creation
+### Player creation and rename
 
 - `POST /players` says if the free transfer pass was given, and its item; without the item in the store the player is
   created anyway (U, I)
 - `POST /players`: requests at the same time with one name or one account create one player, the other is a
   409 (I)
+- `PATCH /players/:playerId`: players that ask for the same name at the same time or one after the other, only one
+  gets it, the other is a 409 and keeps its name (I)
 
 ### Avatars
 
@@ -100,9 +102,8 @@ code, so their queries do not belong in the `repositories` layer.
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
-  time), the avatars, the chat moderation of the admin panel, the start of the login and the return from Google;
-  session and roles in the
-  other routes
+  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation of the admin panel, the start of the
+  login and the return from Google; session and roles in the other routes
 - Payments: checkout and webhook
 - Store purchases with coins, club inventory and giving items to players
 - Club presidency, roles and the squad picking of the Copa Brazuca
