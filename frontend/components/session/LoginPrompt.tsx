@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { LoginPanel } from "@/components/session/LoginPanel";
 import { signIn } from "@/lib/auth-client";
 import {
-  getLoginReturnUrls,
   getReturnFailureText,
   getStartFailureText,
   readGoogleLoginUrl,
@@ -53,8 +52,9 @@ export function LoginPrompt() {
     setFailureText(null);
     setOpeningGoogle(true);
 
+    // Google comes back to the screen that the user wanted. A login that fails comes back to `/entrar`.
     const { failureStatus, googleUrl } = await signIn
-      .social({ ...getLoginReturnUrls(window.location.href), provider: "google" })
+      .social({ callbackURL: removeLoginFailure(window.location.href), provider: "google" })
       .then(
         ({ data, error }) => ({ failureStatus: error?.status ?? 200, googleUrl: readGoogleLoginUrl(data) }),
         () => ({ failureStatus: null, googleUrl: null }),

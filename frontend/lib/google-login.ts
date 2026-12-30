@@ -24,17 +24,6 @@ export function removeLoginFailure(currentUrl: string): string {
   return url.href;
 }
 
-/**
- * Where Google comes back to: the screen that the user wanted to open. The addresses are absolute, because the
- * API is on another origin.
- */
-export function getLoginReturnUrls(currentUrl: string): { callbackURL: string; errorCallbackURL: string } {
-  const callbackURL = removeLoginFailure(currentUrl);
-
-  // Better Auth adds the error at the end, where it would be part of the hash.
-  return { callbackURL, errorCallbackURL: callbackURL.split("#")[0] };
-}
-
 /** Why the login that just came back from Google failed, or `null` when none did. */
 export function getReturnFailureText(currentUrl: string): string | null {
   const errorCode = new URL(currentUrl).searchParams.get("error");
