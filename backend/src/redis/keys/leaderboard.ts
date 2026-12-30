@@ -25,6 +25,10 @@ export function buildHourLeaderboardRewardProcessedKey(hourKey: string) {
   return `leaderboard_reward:v1:hour_processed:${hourKey}`;
 }
 
+// The hour key of the last time the worker checked the hour rewards. It never expires, so after a long
+// stop the worker knows which hours it missed.
+export const HOUR_LEADERBOARD_REWARD_LAST_CHECKED_KEY = "leaderboard_reward:v1:hour_last_checked";
+
 export function buildRoundLeaderboardRewardProcessedKey(roundId: string) {
   return `leaderboard_reward:v1:round_processed:${roundId}`;
 }

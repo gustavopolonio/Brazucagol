@@ -48,6 +48,8 @@ code, so their queries do not belong in the `repositories` layer.
 - Season records (hour and round): every holder is paid, a lower value never replaces a record (U, I)
 - Club prizes: league (first four of each division), cups (three placements), league win and draw bonus (U, I)
 - Never paid twice, under concurrent calls and after a repeated run: every reward above (I)
+- The hours missed while the worker was stopped are paid late, once, oldest first; the ones without a ranking are
+  skipped and logged once (U, I)
 - A failed payout is rolled back and can be paid later (I)
 
 ### Rounds
