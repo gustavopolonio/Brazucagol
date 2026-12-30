@@ -99,7 +99,7 @@ function runQuery(sql: string, params: unknown[]): unknown[][] {
   }
 
   if (sql.includes('from "competitions"')) {
-    return [[COMPETITION_ID, "cup", "Copa Brazuca"]];
+    return [[COMPETITION_ID, "cup", "Any name", { prizes: [], usesSquads: true }]];
   }
 
   if (sql.includes('from "matches"')) {

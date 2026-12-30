@@ -32,8 +32,6 @@ export function getNextSeasonName(seasonName: string): string {
 type CreateSeasonOptions = {
   db?: Transaction;
   previousSeasonId?: string;
-  startsAt?: Date;
-  endsAt?: Date;
 };
 
 export async function createSeason(seasonName: string, options: CreateSeasonOptions = {}) {
@@ -43,8 +41,6 @@ export async function createSeason(seasonName: string, options: CreateSeasonOpti
     db: options.db ?? databaseClient,
     season: {
       name: seasonName,
-      startsAt: options.startsAt,
-      endsAt: options.endsAt,
       previousSeasonId: options.previousSeasonId,
     },
   });

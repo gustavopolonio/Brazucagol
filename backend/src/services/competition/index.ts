@@ -8,6 +8,7 @@ interface CreateCompetitionProps {
   seasonId: string;
   competitionName: string;
   competitionType: NewCompetition["type"];
+  cupRules?: NewCompetition["cupRules"]; // Cup only
 }
 
 export async function createCompetition({
@@ -15,6 +16,7 @@ export async function createCompetition({
   seasonId,
   competitionName,
   competitionType,
+  cupRules,
 }: CreateCompetitionProps) {
   console.log(`Creating ${competitionType} competition...`);
 
@@ -24,7 +26,7 @@ export async function createCompetition({
 
   const competition = await insertCompetition({
     db,
-    competition: { seasonId, name: competitionName, type: competitionType },
+    competition: { seasonId, name: competitionName, type: competitionType, cupRules },
   });
 
   console.log(`

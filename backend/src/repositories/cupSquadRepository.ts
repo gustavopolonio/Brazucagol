@@ -4,7 +4,7 @@ import { Transaction } from "@/lib/drizzle";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
-export type SquadCompetitionRow = Pick<Competition, "id" | "type" | "name">;
+export type SquadCompetitionRow = Pick<Competition, "id" | "type" | "name" | "cupRules">;
 export type CupSquadPlayerRow = Pick<Player, "id" | "name">;
 
 interface GetSquadCompetitionByIdProps {
@@ -17,7 +17,12 @@ export async function getSquadCompetitionById({
   competitionId,
 }: GetSquadCompetitionByIdProps): Promise<SquadCompetitionRow | null> {
   const rows = await db
-    .select({ id: competitions.id, type: competitions.type, name: competitions.name })
+    .select({
+      id: competitions.id,
+      type: competitions.type,
+      name: competitions.name,
+      cupRules: competitions.cupRules,
+    })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
     .limit(1);
@@ -96,8 +101,8 @@ export async function removePlayerFromClubCupSquads({
     .where(and(eq(cupSquadPlayers.playerId, playerId), eq(cupSquadPlayers.clubId, clubId)));
 }
 
-export type CupSquadGoalContext = {
-  competitionName: Competition["name"];
+export type CupSquadGoalContext = Pick<Competition, "cupRules"> & {
+  cupName: Competition["name"];
   squadSize: number;
   isPlayerInSquad: boolean;
 };
@@ -119,7 +124,8 @@ export async function getCupSquadGoalContext({
 }: GetCupSquadGoalContextProps): Promise<CupSquadGoalContext | null> {
   const rows = await db
     .select({
-      competitionName: competitions.name,
+      cupName: competitions.name,
+      cupRules: competitions.cupRules,
       squadSize: sql<number>`count(${cupSquadPlayers.playerId})::int`,
       isPlayerInSquad: sql<boolean>`coalesce(bool_or(${cupSquadPlayers.playerId} = ${playerId}), false)`,
     })

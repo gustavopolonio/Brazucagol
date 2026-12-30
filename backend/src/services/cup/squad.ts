@@ -1,3 +1,4 @@
+import { getCupRules } from "@/config/cupRules";
 import { db, type Transaction } from "@/lib/drizzle";
 import {
   getClubMembershipByPlayerAndClub,
@@ -15,11 +16,9 @@ import {
 } from "@/repositories/cupSquadRepository";
 import { type ScoringMatchRow } from "@/repositories/matchRepository";
 import { assertClubMembershipAccess, getActorMembershipForClub } from "@/services/clubAccess";
-import { COPA_BRAZUCA_NAME } from "@/services/cup";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
-const SQUAD_CUP_NAMES: string[] = [COPA_BRAZUCA_NAME];
 const CUP_SQUAD_MANAGER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
 const MAX_CUP_SQUAD_PLAYERS = 11;
 
@@ -46,7 +45,9 @@ async function assertSquadCup({ db, competitionId }: AssertSquadCupProps): Promi
     throw new Error("Competition not found.");
   }
 
-  if (competition.type !== "cup" || !SQUAD_CUP_NAMES.includes(competition.name)) {
+  const { type, name, cupRules } = competition;
+
+  if (type !== "cup" || !getCupRules({ cupName: name, cupRules }).usesSquads) {
     throw new Error("Competition does not use squads.");
   }
 }
@@ -174,7 +175,7 @@ export async function doesGoalCountForClub({
     playerId,
   });
 
-  if (!goalContext || !SQUAD_CUP_NAMES.includes(goalContext.competitionName)) {
+  if (!goalContext || !getCupRules(goalContext).usesSquads) {
     return true;
   }
 

@@ -1,3 +1,4 @@
+import { STANDARD_CUP_RULES, type CupPlacementPrize, type CupRules } from "@/config/cupRules";
 import { type Season } from "@/db/schema";
 import { type Transaction } from "@/lib/drizzle";
 import { listActiveClubs } from "@/repositories/clubRepository";
@@ -33,31 +34,10 @@ import { scheduleSeasonMatches } from "@/services/season/schedule";
 import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { shuffle, toRoundStartDate } from "@/utils";
 
-interface SeasonNameProps {
+interface CreateDraftSeasonProps {
   db: Transaction;
   seasonName: string;
   skipRollover: boolean;
-}
-
-// The rollovers name the next seasons year after year and stop at a name that is taken. So when there
-// is any other season, sooner or later the new one stops the rollover of an earlier season, or is
-// stopped by a later one. Takes the lock that makes concurrent creations see each other.
-export async function assertSeasonNameKeepsRollovers({
-  db,
-  seasonName,
-  skipRollover,
-}: SeasonNameProps): Promise<void> {
-  await lockSeasonsCalendar({ db });
-
-  // The rollover never uses another kind of name.
-  if (skipRollover || !isValidSeasonName(seasonName) || (await countSeasons({ db })) === 0) {
-    return;
-  }
-
-  throw new SeasonAdministrationError(
-    "season_would_block_rollover",
-    `The rollover creates every season after the first one. Creating season "${seasonName}" by hand would stop a rollover, without promotions and relegations. To accept it, use skipRollover (--skip-rollover in the script).`
-  );
 }
 
 // The season has no dates until it is started.
@@ -65,7 +45,7 @@ export async function createDraftSeason({
   db,
   seasonName,
   skipRollover,
-}: SeasonNameProps): Promise<Season> {
+}: CreateDraftSeasonProps): Promise<Season> {
   if (!isValidSeasonName(seasonName)) {
     throw new SeasonAdministrationError(
       "invalid_season_name",
@@ -82,7 +62,15 @@ export async function createDraftSeason({
     );
   }
 
-  await assertSeasonNameKeepsRollovers({ db, seasonName, skipRollover });
+  // The rollovers name the next seasons year after year and stop at a name that is taken. So when there
+  // is any other season, sooner or later the new one stops the rollover of an earlier season, or is
+  // stopped by a later one.
+  if (!skipRollover && (await countSeasons({ db })) > 0) {
+    throw new SeasonAdministrationError(
+      "season_would_block_rollover",
+      `The rollover creates every season after the first one. Creating season "${seasonName}" by hand would stop a rollover, without promotions and relegations. If another season was created by mistake, delete it. To accept it, use skipRollover (--skip-rollover in the script).`
+    );
+  }
 
   return createSeason(seasonName, { db });
 }
@@ -220,10 +208,39 @@ async function buildCupRounds({ db, bracket }: BuildCupRoundsProps) {
   });
 }
 
-interface AddCupToSeasonProps {
+interface ChooseCupRulesProps {
+  cupName: string;
+  prizes?: CupPlacementPrize[];
+  usesSquads?: boolean;
+}
+
+function chooseCupRules({ cupName, prizes, usesSquads }: ChooseCupRulesProps): CupRules {
+  const standardRules = STANDARD_CUP_RULES.get(cupName);
+
+  if (standardRules) {
+    if (prizes !== undefined || usesSquads !== undefined) {
+      throw new SeasonAdministrationError(
+        "invalid_cup_rules",
+        `The prizes and the squad rule of "${cupName}" are always the same. Do not send them, or use another name.`
+      );
+    }
+
+    return standardRules;
+  }
+
+  if (!prizes) {
+    throw new SeasonAdministrationError(
+      "invalid_cup_rules",
+      `The cup "${cupName}" needs its prizes. An empty list creates a cup without prizes. Only these have prizes of their own: ${[...STANDARD_CUP_RULES.keys()].join(", ")}.`
+    );
+  }
+
+  return { prizes, usesSquads: usesSquads ?? false };
+}
+
+interface AddCupToSeasonProps extends ChooseCupRulesProps {
   db: Transaction;
   seasonId: string;
-  cupName: string;
   drawnClubIds?: string[]; // In the order of the draw. A random draw of all the clubs when omitted
 }
 
@@ -232,11 +249,16 @@ export async function addCupToSeason({
   db,
   seasonId,
   cupName,
+  prizes,
+  usesSquads,
   drawnClubIds: requestedClubIds,
 }: AddCupToSeasonProps) {
+  const cupRules = chooseCupRules({ cupName, prizes, usesSquads });
   const competitions = await lockSeasonWithoutCalendar({ db, seasonId });
 
-  if (competitions.some(({ type, name }) => type === "cup" && name === cupName)) {
+  const isSameName = (name: string) => name.toLowerCase() === cupName.toLowerCase();
+
+  if (competitions.some(({ type, name }) => type === "cup" && isSameName(name))) {
     throw new SeasonAdministrationError(
       "season_already_has_cup",
       `The season already has the cup "${cupName}".`
@@ -260,18 +282,25 @@ export async function addCupToSeason({
   assertActiveClubs({ clubIds: drawnClubIds, activeClubIds });
 
   await seedCupRounds({ db });
-  const { cup, bracket } = await createDrawnCup({ db, seasonId, cupName, drawnClubIds });
+  const { cup, bracket } = await createDrawnCup({
+    db,
+    seasonId,
+    cupName,
+    cupRules,
+    drawnClubIds,
+  });
 
   return {
     id: cup.id,
     name: cup.name,
+    ...cupRules,
     clubIds: drawnClubIds,
     rounds: await buildCupRounds({ db, bracket }),
   };
 }
 
 // Locks the season and its matches, so the lifecycle worker cannot start a round until the commit.
-async function lockSeasonBeforeFirstRound({ db, seasonId }: SeasonProps) {
+export async function lockSeasonBeforeFirstRound({ db, seasonId }: SeasonProps) {
   const season = await lockExistingSeason({ db, seasonId });
   await lockSeasonPendingMatches({ db, seasonId });
 

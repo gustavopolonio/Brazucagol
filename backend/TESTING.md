@@ -30,7 +30,7 @@ code, so their queries do not belong in the `repositories` layer.
 - Counted once in the match, the player round stats, the coins and the hour, round and season leaderboards (I)
 - Concurrent attempts of one player count one goal; concurrent goals of many players are all counted (I)
 - A failure while saving gives the action back (U, I)
-- Copa Brazuca: a goal outside the squad counts for the player only (I)
+- Cup with squads: a goal outside the squad counts for the player only, with the stored rule or, in old cups, by the name (I)
 
 ### Auto goals
 
@@ -47,6 +47,8 @@ code, so their queries do not belong in the `repositories` layer.
 - Hour (top 3), round and season (top 10): amounts, ties, deleted players, missing VIP item (U)
 - Season records (hour and round): every holder is paid, a lower value never replaces a record (U, I)
 - Club prizes: league (first four of each division), cups (three placements), league win and draw bonus (U, I)
+- Cups pay their stored prizes (U); Copa do Brasil and Copa Brazuca pay the same as before the rules were stored, with
+  and without the backfill (I)
 - Never paid twice, under concurrent calls and after a repeated run: every reward above (I)
 - The hours missed while the worker was stopped are paid late, once, oldest first; the ones without a ranking are
   skipped and logged once (U, I)
@@ -105,7 +107,11 @@ code, so their queries do not belong in the `repositories` layer.
   calendar as what is created from it (I)
 - Refused: wrong or repeated names, clubs and competitions, dates in the past or of another season, a skipped rollover
   or an irreversible action without its flag, changes after the first round (I)
-- Requests at the same time, also with the rollover worker, create one season, league and cup (I)
+- Drafts are deleted with everything in them, after a preview; refused with dates, started rounds, payouts, without a
+  confirmation or when created by the rollover; a deleted season does not stop a rollover (I)
+- Cups with any name: prizes, squad rule and clubs; wrong ones are refused (I)
+- Requests at the same time, also with the rollover worker, create one season, league and cup; a start and a deletion
+  at the same time (I)
 - 401 without a session, 403 for a player (I)
 
 ### Login

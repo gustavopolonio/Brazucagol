@@ -1,4 +1,5 @@
 import { type SeasonRecordType } from "@/db/schema";
+import { getCupRules } from "@/config/cupRules";
 import { db } from "@/lib/drizzle";
 import {
   listCompetitionsProgress,
@@ -97,6 +98,11 @@ export async function getSeasonsPageForAdmin({ page, limit }: Pagination) {
           status: getCompetitionStatus(competition),
           totalMatches: competition.totalMatches,
           finishedMatches: competition.finishedMatches,
+          // Prizes and squad rule
+          cupRules:
+            competition.type === "cup"
+              ? getCupRules({ cupName: competition.name, cupRules: competition.cupRules })
+              : null,
         }));
 
       return {
@@ -135,7 +141,11 @@ export async function getSeasonCompetitions(seasonId: string) {
         .filter((division) => division.competitionId === league.id)
         .map((division) => ({ number: division.divisionNumber, name: division.name })),
     })),
-    cups: cups.map((cup) => ({ id: cup.id, name: cup.name })),
+    cups: cups.map(({ id, name, cupRules }) => ({
+      id,
+      name,
+      usesSquads: getCupRules({ cupName: name, cupRules }).usesSquads,
+    })),
   };
 }
 

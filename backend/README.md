@@ -58,8 +58,8 @@ the `X-Forwarded-For` header, and it only believes the header when the connectio
 
 ## Seasons runbook
 
-A season has one league (4 divisions of 20 clubs), Copa do Brasil and Copa Brazuca. Every round takes one day,
-from 19:00 in São Paulo.
+A season has one league (4 divisions of 20 clubs) and any number of cups, usually Copa do Brasil and Copa Brazuca.
+Every round takes one day, from 19:00 in São Paulo.
 
 ### First run
 
@@ -67,7 +67,7 @@ from 19:00 in São Paulo.
 2. Seed, in this order: `pnpm seed:levels`, `pnpm seed:store-items` (the prizes are items of the store),
    `pnpm seed:achievements`, `pnpm seed:clubs` (the 80 clubs of the league).
 3. Log in once with the account of the admin and set `role = 'admin'` in its row of the `users` table.
-4. Create the first season with the admin endpoints below, in this order: season, league, both cups, start.
+4. Create the first season with the admin endpoints below, in this order: season, league, cups (optional), start.
 5. Start the workers (`pnpm start-workers`). They start each round at its date.
 
 The season, the league and the cups can also be created by script. The start is only an endpoint:
@@ -78,37 +78,63 @@ pnpm bootstrap-cup -- --season-id <seasonId>
 pnpm bootstrap-cup -- --season-id <seasonId> --cup-name "Copa Brazuca"
 ```
 
-The rounds of the cups are created with the first cup. `pnpm seed:cup-rounds` creates only them.
+`bootstrap-cup` only creates these two cups: the others need their prizes, so use the endpoint. The rounds of the cups
+are created with the first cup. `pnpm seed:cup-rounds` creates only them.
+
+### Upgrade of a database with cups created before `cup_rules`
+
+The prizes and the squad rule of a cup used to come from its name. Now they are stored in `competitions.cup_rules`:
+
+1. `pnpm db:push` adds the column, empty.
+2. `pnpm backfill-cup-rules` fills it in the existing cups with the rules they already had. It is safe to repeat.
+3. Restart the API and the workers with the new version.
+
+A cup that is still empty keeps the rules of its name, so no prize is lost between the steps.
 
 ### Admin endpoints
 
 All of them need the session of an admin. Expected refusals answer `{ error, message }`, where `error` is a code.
 
-| Endpoint                                     | Body                                | What it does                                                              |
-| -------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
-| `GET /admin/seasons?page&limit`              |                                     | Seasons and competitions: `draft`, `scheduled`, `in_progress`, `finished` |
-| `POST /admin/seasons`                        | `name`, `skipRollover?`             | Creates a season without dates                                            |
-| `POST /admin/seasons/:seasonId/leagues`      | `divisionClubIds?`                  | Creates the league, its divisions and matches                             |
-| `POST /admin/seasons/:seasonId/cups`         | `name`, `clubIds?`                  | Creates a cup and its knockout bracket                                    |
-| `POST /admin/seasons/:seasonId/start`        | `startsAt`, `skipRollover?`         | Gives a date to every round, from the day of `startsAt`                   |
-| `POST /admin/seasons/:seasonId/cancel-start` |                                     | Before the first round only: takes the dates away                         |
-| `POST /admin/seasons/:seasonId/rollover`     |                                     | Creates the next season now, with the same rules as the worker            |
+| Endpoint                                                 | Body                                         | What it does                                                              |
+| -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| `GET /admin/seasons?page&limit`                          |                                              | Seasons and competitions: `draft`, `scheduled`, `in_progress`, `finished` |
+| `POST /admin/seasons`                                    | `name`, `skipRollover?`                      | Creates a season without dates                                            |
+| `POST /admin/seasons/:seasonId/leagues`                  | `divisionClubIds?`                           | Creates the league, its divisions and matches                             |
+| `POST /admin/seasons/:seasonId/cups`                     | `name`, `clubIds?`, `prizes?`, `usesSquads?` | Creates a cup and its knockout bracket                                    |
+| `POST /admin/seasons/:seasonId/start`                    | `startsAt`, `skipRollover?`                  | Gives a date to every round, from the day of `startsAt`                   |
+| `POST /admin/seasons/:seasonId/cancel-start`             |                                              | Before the first round only: takes the dates away                         |
+| `POST /admin/seasons/:seasonId/rollover`                 |                                              | Creates the next season now, with the same rules as the worker            |
+| `DELETE /admin/seasons/:seasonId`                        |                                              | Deletes a draft season and everything in it                               |
+| `DELETE /admin/seasons/:seasonId/leagues/:competitionId` |                                              | Deletes the league of a draft season                                      |
+| `DELETE /admin/seasons/:seasonId/cups/:competitionId`    |                                              | Deletes a cup of a draft season                                           |
 
-- **Confirm:** every `POST`, except the one that creates a season, needs `confirm: true`.
-- **Preview:** `leagues`, `cups`, `start` and `rollover` accept `dryRun: true`, which answers what would be created
-  and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the cup of a
-  preview, send back its clubs in the same order: the `clubIds` of each division as `divisionClubIds` (Série A
+- **Confirm:** every `POST` and `DELETE`, except the one that creates a season, needs `confirm: true` in the body.
+- **Preview:** `leagues`, `cups`, `start`, `rollover` and the deletions accept `dryRun: true`, which answers what would
+  be created or deleted and saves nothing. Clubs are drawn at random when they are not sent. To save the league or the
+  cup of a preview, send back its clubs in the same order: the `clubIds` of each division as `divisionClubIds` (Série A
   first), or the `clubIds` of the cup.
 - **`skipRollover: true`** is needed to create a season when there is any other, and to start one that would stop the
   rollover of another. The rollover creates every season after the first one: a season created by hand takes a name
   that a rollover needs, now or in some years, and then nobody is promoted or relegated. In `bootstrap-league` the flag is
   `--skip-rollover`.
+- **Cups:** `clubIds` has from 2 to 128 active clubs, all of them when it is not sent. Copa do Brasil and Copa Brazuca
+  always have the same prizes and squad rule, so `prizes` and `usesSquads` are refused with these names. Any other name
+  needs `prizes`: up to 3 of `{ coins, vipQuantity }`, for the champion, the finalist and the third place (cups with
+  fewer than 4 clubs have none), with VIPs of 24 hours. `[]` is a cup without prizes. With `usesSquads: true` (`false` by
+  default) only the goals of the players picked by the club add to its score, and none does until it picks them.
+  `GET /seasons/:seasonId/competitions` tells the clients which cups have squads (`usesSquads`).
+- **Mistakes:** delete the season, league or cup and create it again. Deleting a season also frees its name, so
+  `skipRollover` is not needed because of it. Refused with 409 when the season has dates (`season_already_scheduled`:
+  send `cancel-start` first), has started (`season_rounds_already_started`) or has paid rewards (`season_has_payouts`). The
+  season and the league created by the rollover cannot be deleted either (`season_created_by_rollover`): the
+  promotions and relegations would be lost.
 - After the start, no competition can be added. Until the first round, `start` can be sent again with another date.
 
 ### Season change
 
 It is automatic. After the last round, when every reward is paid, the rollover worker creates the next season with the
-promotions and relegations, the league, both cups and the dates.
+promotions and relegations, the league, Copa do Brasil, Copa Brazuca and the dates. Other cups are not repeated: to add one,
+send `cancel-start`, create the cup and start the season again, before the first round.
 
 1. Optional, before the season ends: `PATCH /seasons/:seasonId/next-season-delay` with `nextSeasonDelayDays` adds days
    without rounds before the next season.

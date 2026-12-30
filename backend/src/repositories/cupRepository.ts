@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { type CupRules } from "@/config/cupRules";
 import {
   competitions,
   cupRounds,
@@ -63,11 +64,42 @@ export async function getCupMatches(cupId: string): Promise<CupMatchRow[]> {
   return cupMatches;
 }
 
+interface ListCupsWithoutRulesProps {
+  db: Transaction;
+}
+
+export async function listCupsWithoutRules({
+  db,
+}: ListCupsWithoutRulesProps): Promise<Pick<Competition, "id" | "name">[]> {
+  return db
+    .select({ id: competitions.id, name: competitions.name })
+    .from(competitions)
+    .where(and(eq(competitions.type, "cup"), isNull(competitions.cupRules)));
+}
+
+interface SetMissingCupRulesProps {
+  db: Transaction;
+  cupId: string;
+  cupRules: CupRules;
+}
+
+export async function setMissingCupRules({
+  db,
+  cupId,
+  cupRules,
+}: SetMissingCupRulesProps): Promise<void> {
+  await db
+    .update(competitions)
+    .set({ cupRules })
+    .where(and(eq(competitions.id, cupId), isNull(competitions.cupRules)));
+}
+
 export type FinishedCupRow = Pick<
   Match,
   "competitionId" | "clubHomeId" | "clubAwayId" | "winnerClubId"
 > & {
   cupName: Competition["name"];
+  cupRules: Competition["cupRules"];
   thirdPlaceClubId: Match["winnerClubId"]; // null when the cup has no third-place match
 };
 
@@ -88,6 +120,7 @@ export async function listFinishedCups({
     .select({
       competitionId: matches.competitionId,
       cupName: competitions.name,
+      cupRules: competitions.cupRules,
       clubHomeId: matches.clubHomeId,
       clubAwayId: matches.clubAwayId,
       winnerClubId: matches.winnerClubId,

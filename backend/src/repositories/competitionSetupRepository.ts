@@ -34,6 +34,16 @@ export async function insertCompetition({
   return createdCompetition;
 }
 
+interface CompetitionProps {
+  db: Transaction;
+  competitionId: string;
+}
+
+// Deletes its divisions, standings, clubs, matches and squads too.
+export async function deleteCompetition({ db, competitionId }: CompetitionProps): Promise<void> {
+  await db.delete(competitions).where(eq(competitions.id, competitionId));
+}
+
 interface InsertLeagueDivisionsProps {
   db: Transaction;
   divisions: NewLeagueDivision[];
@@ -59,11 +69,6 @@ export async function insertCompetitionClubs({
   clubs,
 }: InsertCompetitionClubsProps): Promise<void> {
   await db.insert(competitionClubs).values(clubs);
-}
-
-interface CompetitionProps {
-  db: Transaction;
-  competitionId: string;
 }
 
 export async function hasLeagueStandings({
@@ -144,7 +149,10 @@ export async function insertMissingCupRounds({
   await db.insert(cupRounds).values(rounds).onConflictDoNothing();
 }
 
-export type CompetitionProgressRow = Pick<Competition, "id" | "seasonId" | "type" | "name"> & {
+export type CompetitionProgressRow = Pick<
+  Competition,
+  "id" | "seasonId" | "type" | "name" | "cupRules"
+> & {
   totalMatches: number;
   scheduledMatches: number; // Matches with a date, started or not
   startedMatches: number; // In progress or finished
@@ -166,6 +174,7 @@ export async function listCompetitionsProgress({
       seasonId: competitions.seasonId,
       type: competitions.type,
       name: competitions.name,
+      cupRules: competitions.cupRules,
       totalMatches: count(matches.id),
       scheduledMatches: count(matches.date),
       startedMatches: sql<number>`(count(*) filter (where ${matches.status} <> 'pending'))::int`,

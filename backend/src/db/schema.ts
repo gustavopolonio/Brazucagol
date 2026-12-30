@@ -14,6 +14,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import { isNull, sql } from "drizzle-orm";
+import { type CupRules } from "@/config/cupRules";
 import { type StoredAvatarConfig } from "@/utils/avatarConfig";
 
 export const matchTypeEnum = pgEnum("match_type", ["league", "cup", "friendly"]);
@@ -317,6 +318,8 @@ export const competitions = pgTable("competitions", {
     .notNull(),
   type: competitionTypeEnum("type").notNull(),
   name: varchar("name", { length: 100 }).notNull(),
+  // Cup only. Null in cups created before this column, until backfill-cup-rules runs (see getCupRules)
+  cupRules: jsonb("cup_rules").$type<CupRules>(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

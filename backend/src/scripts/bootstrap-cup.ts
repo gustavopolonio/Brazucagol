@@ -1,10 +1,11 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { COPA_DO_BRASIL_NAME } from "@/config/cupRules";
 import { db } from "@/lib/drizzle";
-import { COPA_DO_BRASIL_NAME } from "@/services/cup";
 import { addCupToSeason } from "@/services/season/administration";
 import { getScriptArguments } from "@/utils/scriptArguments";
 
+// Only creates Copa do Brasil and Copa Brazuca. The others need prizes: use POST /admin/seasons/:id/cups.
 // Usage: pnpm bootstrap-cup -- --season-id <seasonId> [--cup-name "Copa Brazuca"]
 async function runBootstrapCup() {
   const { values } = parseArgs({

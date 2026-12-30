@@ -1,3 +1,4 @@
+import { type CupRules } from "@/config/cupRules";
 import { Transaction } from "@/lib/drizzle";
 import {
   hasCompetitionMatches,
@@ -6,9 +7,6 @@ import {
 } from "@/repositories/competitionSetupRepository";
 import { createCompetition } from "@/services/competition";
 import { nearestPowerOfTwoCeil, shuffle } from "@/utils";
-
-export const COPA_DO_BRASIL_NAME = "Copa do Brasil";
-export const COPA_BRAZUCA_NAME = "Copa Brazuca";
 
 type BracketMatch = {
   clubHomeId?: string; // club id (uuid)
@@ -198,6 +196,7 @@ interface BootstrapCupProps {
   db: Transaction;
   seasonId: string;
   cupName: string;
+  cupRules: CupRules;
   clubIds: string[];
 }
 
@@ -211,15 +210,23 @@ interface CreateDrawnCupProps {
   db: Transaction;
   seasonId: string;
   cupName: string;
+  cupRules: CupRules;
   drawnClubIds: string[]; // In the order of the draw, which decides the whole bracket
 }
 
-export async function createDrawnCup({ db, seasonId, cupName, drawnClubIds }: CreateDrawnCupProps) {
+export async function createDrawnCup({
+  db,
+  seasonId,
+  cupName,
+  cupRules,
+  drawnClubIds,
+}: CreateDrawnCupProps) {
   const cup = await createCompetition({
     db,
     seasonId,
     competitionName: cupName,
     competitionType: "cup",
+    cupRules,
   });
 
   const bracket = buildFixedCupBracket({ clubIds: drawnClubIds });

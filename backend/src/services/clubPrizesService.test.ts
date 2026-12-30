@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, mock, test } from "node:test";
+import type { CupRules } from "@/config/cupRules";
 import type { FinalizableMatch } from "@/repositories/matchFinalizationRepository";
 import type { Transaction } from "@/lib/drizzle";
 import { createModuleMocker } from "@/testSupport/mockModule";
@@ -190,6 +191,7 @@ test("cup: champion, finalist and third place are paid, whatever side the champi
     await clubPrizesService.processCupPrizes({
       competitionId: `cup-won-by-${winnerClubId}`,
       cupName: "Copa Brazuca",
+      cupRules: null, // An old cup, from before the rules were stored
       clubHomeId: "home",
       clubAwayId: "away",
       winnerClubId,
@@ -211,6 +213,7 @@ test("cup: a deleted club is skipped and the others are paid", async () => {
   const result = await clubPrizesService.processCupPrizes({
     competitionId: "cup",
     cupName: "Copa do Brasil",
+    cupRules: null,
     clubHomeId: DELETED_CLUB_ID,
     clubAwayId: "away",
     winnerClubId: DELETED_CLUB_ID,
@@ -219,4 +222,32 @@ test("cup: a deleted club is skipped and the others are paid", async () => {
 
   assert.equal(result.paidPrizesCount, 1);
   assert.equal(rewardByClubId.get("away").coins, 90000);
+});
+
+test("cup: the stored prizes are paid, whatever the name, and a placement without a prize is not", async () => {
+  const processCup = (competitionId: string, prizes: CupRules["prizes"]) =>
+    clubPrizesService.processCupPrizes({
+      competitionId,
+      cupName: "Copa Brazuca",
+      cupRules: { prizes, usesSquads: false },
+      clubHomeId: "home",
+      clubAwayId: "away",
+      winnerClubId: "away",
+      thirdPlaceClubId: "third",
+    });
+
+  const result = await processCup("cup", [
+    { coins: 700, vipQuantity: 0 },
+    { coins: 0, vipQuantity: 2 },
+  ]);
+  const resultWithoutPrizes = await processCup("cup-without-prizes", []);
+
+  assert.deepEqual([result.paidPrizesCount, resultWithoutPrizes.paidPrizesCount], [2, 0]);
+  assert.deepEqual(
+    [...rewardByClubId],
+    [
+      ["away", { coins: 700, vipHours: 24, vipQuantity: 0 }],
+      ["home", { coins: 0, vipHours: 24, vipQuantity: 2 }],
+    ]
+  );
 });

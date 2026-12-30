@@ -1,6 +1,4 @@
-import { COPA_BRAZUCA_NAME, COPA_DO_BRASIL_NAME } from "@/services/cup";
-
-// Every prize paid to clubs. Coins go to the club coins and VIPs to the club inventory, from where
+// The prizes paid to clubs, except the ones of the cups (cupRules.ts). Coins go to the club coins and VIPs to the club inventory, from where
 // the president and the vice-president give them to players.
 // Each VIP duration used here needs a VIP item in seed-store-items.ts.
 
@@ -45,21 +43,6 @@ export const LEAGUE_PRIZES: Record<number, ClubPrizeByPlacement> = {
     2: { vipQuantity: 4, coins: 14000 },
     3: { vipQuantity: 3, coins: 10000 },
     4: { vipQuantity: 2, coins: 7000 },
-  },
-};
-
-// Cup name -> placement (1 = champion, 2 = finalist, 3 = winner of the third-place match) -> prize.
-// Cups not listed here pay no prize.
-export const CUP_PRIZES: Record<string, ClubPrizeByPlacement> = {
-  [COPA_DO_BRASIL_NAME]: {
-    1: { vipQuantity: 35, coins: 120000 },
-    2: { vipQuantity: 25, coins: 90000 },
-    3: { vipQuantity: 20, coins: 60000 },
-  },
-  [COPA_BRAZUCA_NAME]: {
-    1: { vipQuantity: 50, coins: 150000 },
-    2: { vipQuantity: 35, coins: 90000 },
-    3: { vipQuantity: 25, coins: 60000 },
   },
 };
 
