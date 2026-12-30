@@ -97,6 +97,27 @@ test("creates the player with only the fields that the server accepts", async ()
   ]);
 });
 
+test("reads if the free transfer pass was given, also from an answer that does not say it", async () => {
+  const cases: [unknown, boolean | null][] = [
+    [{ freeTransferPass: { isGranted: true, itemId: "transfer-pass-id" } }, true],
+    [{ freeTransferPass: { isGranted: false, itemId: null } }, false],
+    [{ freeTransferPass: { isGranted: "true" } }, null],
+    [{ freeTransferPass: null }, null],
+    [{}, null],
+    [null, null],
+  ];
+
+  for (const [responseBody, isFreeTransferPassGranted] of cases) {
+    assert.equal(
+      await createTestApi([responseBody], 201).createPlayerApi.createPlayer({
+        clubId: "aurora-id",
+        playerName: "Canhotinha10",
+      }),
+      isFreeTransferPassGranted,
+    );
+  }
+});
+
 test("rejects with the refusal of the server", async () => {
   await assert.rejects(
     createTestApi([{ error: "Player name already taken." }], 409).createPlayerApi.createPlayer({

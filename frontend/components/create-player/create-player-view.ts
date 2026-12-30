@@ -3,7 +3,7 @@ import type { JoinableClub } from "@/lib/create-player-api";
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
 
-/** `created` is after the server created the player, until the session is loaded again and the game opens. */
+/** `created` is when the player exists, until the session is loaded again and the game opens. */
 export type CreatePlayerStep = "nickname" | "club" | "avatar" | "review" | "created";
 
 /** The steps that the player fills in, in order. */
@@ -34,11 +34,6 @@ const NICKNAME_MAX_LENGTH = 100;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
-export const PLAYER_CREATED_ANSWER: CreatePlayerAnswer = {
-  step: "created",
-  text: "Jogador criado! Abrindo o jogo...",
-};
-
 const NICKNAME_REFUSED_TEXT = "O servidor não aceitou este apelido. Escolha outro.";
 const CLUB_NOT_FOUND_TEXT = "Este clube não existe mais. Escolha outro.";
 
@@ -49,6 +44,29 @@ const KNOWN_REFUSALS = new Map<string, CreatePlayerAnswer>([
   // For example in another tab. The player is there, so only the session of this one is old.
   ["Player already created for this account.", { step: "created", text: "Esta conta já tem um jogador. Abrindo o jogo..." }],
 ]);
+
+/** `null` is when the server did not say if it gave the pass. */
+export function getPlayerCreatedAnswer(isFreeTransferPassGranted: boolean | null): CreatePlayerAnswer {
+  switch (isFreeTransferPassGranted) {
+  case true:
+    return {
+      step: "created",
+      text: "Jogador criado! Você ganhou 1 Passe de Transferência grátis, que já está no seu inventário.",
+    };
+
+  case false:
+    return {
+      step: "created",
+      text: "Jogador criado! O Passe de Transferência grátis não está disponível agora, então você começa sem ele.",
+    };
+
+  case null:
+    return {
+      step: "created",
+      text: "Jogador criado! Veja no inventário se você recebeu o Passe de Transferência grátis.",
+    };
+  }
+}
 
 export function toClubChoice({
   division,

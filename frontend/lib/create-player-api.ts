@@ -72,6 +72,14 @@ function isClubDetails(value: unknown): value is ClubDetails {
   return Number.isInteger(details?.membersCount) && (president === null || typeof president?.name === "string");
 }
 
+/** `null` when the server did not say it. The player exists anyway, so it is not an error. */
+function readIsFreeTransferPassGranted(value: unknown): boolean | null {
+  const response = value as Unverified<{ freeTransferPass: unknown }>;
+  const isGranted = (response?.freeTransferPass as Unverified<{ isGranted: boolean }>)?.isGranted;
+
+  return typeof isGranted === "boolean" ? isGranted : null;
+}
+
 /** What a user without a player needs to create one. */
 export function createCreatePlayerApi(client: ApiClient) {
   return {
@@ -110,9 +118,9 @@ export function createCreatePlayerApi(client: ApiClient) {
       return response;
     },
 
-    /** The server puts the player in the club and gives the free transfer pass. */
-    async createPlayer({ clubId, playerName }: NewPlayer): Promise<void> {
-      await client.post("/players", { body: { clubId, playerName } });
+    /** The server puts the player in the club. Returns if it also gave the free transfer pass, or `null` if unknown. */
+    async createPlayer({ clubId, playerName }: NewPlayer): Promise<boolean | null> {
+      return readIsFreeTransferPassGranted(await client.post<unknown>("/players", { body: { clubId, playerName } }));
     },
   };
 }

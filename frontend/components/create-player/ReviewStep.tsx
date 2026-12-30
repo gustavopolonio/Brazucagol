@@ -56,7 +56,8 @@ export function ReviewStep({
       </div>
 
       <InfoBox>
-        Você começa com 1 Passe de Transferência grátis no inventário. Ele serve para trocar de time uma vez.
+        Você pode ganhar 1 Passe de Transferência grátis, que serve para trocar de time uma vez. A confirmação aparece
+        logo depois de criar o jogador.
       </InfoBox>
 
       <StepButtons

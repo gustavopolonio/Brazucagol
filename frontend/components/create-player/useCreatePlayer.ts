@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import { mockClubChoices, mockClubDetails } from "@/components/create-player/create-player-data";
 import {
   getCreatePlayerRefusal,
-  PLAYER_CREATED_ANSWER,
+  getPlayerCreatedAnswer,
   toClubChoice,
   type ClubChoice,
   type CreatePlayerStep,
@@ -41,16 +41,19 @@ async function loadClubChoices(signal: AbortSignal): Promise<ClubChoice[]> {
 function useServerCreatePlayer(): CreatePlayer {
   const { reloadSession } = usePlayerSession();
   const { list, reload } = useServerList(loadClubChoices, "Não foi possível carregar os clubes.");
-  // The session tells if there is a player now, also when the answer did not arrive: `SessionGuard` then opens the game.
-  const { feedback, run, runningActionId } = useServerAction(async () => reloadSession());
+  // Without a refresh: only a refusal loads the session again, because the game would open over the answer.
+  const { feedback, run, runningActionId } = useServerAction(async () => {});
 
   return {
     clubList: list,
     createPlayer: (newPlayer, onAnswer) =>
       run("createPlayer", async () => {
-        const { step, text } = await createPlayerApi
-          .createPlayer(newPlayer)
-          .then(() => PLAYER_CREATED_ANSWER, getCreatePlayerRefusal);
+        // A new player reads about the free pass, and opens the game with the button of the "created" step.
+        const { step, text } = await createPlayerApi.createPlayer(newPlayer).then(getPlayerCreatedAnswer, (error) => {
+          // There may be a player anyway, for example when the answer did not arrive: `SessionGuard` then opens the game.
+          reloadSession();
+          return getCreatePlayerRefusal(error);
+        });
 
         onAnswer(step);
         return { text, tone: step === "created" ? "success" : "error" };
@@ -64,7 +67,7 @@ function useServerCreatePlayer(): CreatePlayer {
 const MOCK_CREATE_PLAYER: CreatePlayer = {
   clubList: { items: mockClubChoices, status: "ready" },
   createPlayer: (_newPlayer, onAnswer) => onAnswer("created"),
-  feedback: null,
+  feedback: { text: getPlayerCreatedAnswer(true).text, tone: "success" },
   isCreating: false,
   reloadClubs: () => {},
 };

@@ -145,7 +145,7 @@ export function CreatePlayerScreen() {
   }
 }
 
-/** The game opens by itself. The button is for when the session could not be loaded again. */
+/** Loads the session again, and `SessionGuard` opens the game. */
 function EnterGameButton() {
   const { reloadSession } = usePlayerSession();
   const className = "rounded-full px-6 py-3 text-sm font-black";
