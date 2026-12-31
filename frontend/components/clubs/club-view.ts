@@ -75,7 +75,7 @@ export function getClubHref(clubId: string): string {
 }
 
 /** Only colors like `#1a2b3c`, because in a style other texts can do more than give a color. */
-function isColor(value: string): boolean {
+export function isColor(value: string): boolean {
   return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
 }
 

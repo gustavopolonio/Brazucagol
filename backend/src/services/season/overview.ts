@@ -152,6 +152,7 @@ export async function getSeasonCompetitions(seasonId: string) {
 type SeasonRecordOverview = {
   type: SeasonRecordType;
   goals: number;
+  recordedAt: Date;
   holders: Array<
     NonNullable<SeasonRecordHolderRow["player"]> & Pick<SeasonRecordHolderRow, "club">
   >;
@@ -167,8 +168,14 @@ export async function getSeasonRecordsOverview(seasonId: string) {
   const recordHolders = await listSeasonRecordsWithHolders({ db, seasonId });
   const recordByType = new Map<SeasonRecordType, SeasonRecordOverview>();
 
-  for (const { type, recordValue, player, club } of recordHolders) {
-    const record = recordByType.get(type) ?? { type, goals: recordValue, holders: [] };
+  for (const { type, recordValue, updatedAt, player, club } of recordHolders) {
+    // The record row only changes with its value, so a player who ties the record keeps the first date.
+    const record = recordByType.get(type) ?? {
+      type,
+      goals: recordValue,
+      recordedAt: updatedAt,
+      holders: [],
+    };
 
     if (player) {
       record.holders.push({ ...player, club });

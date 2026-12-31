@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PlayerProfile } from "../../lib/player-profile-api.ts";
-import { getVipText, toHeaderSummary } from "./player-summary-view.ts";
+import { getShirtColor, getVipText, toHeaderSummary } from "./player-summary-view.ts";
 
 const PROFILE: PlayerProfile = {
   club: null,
@@ -67,6 +67,16 @@ test("a new level does not get the name of the previous one while the profile is
   });
 
   assert.deepEqual([goalsText, levelIconImageUrl, levelText], ["2.800 gols", undefined, "Nível 6"]);
+});
+
+test("the shirt has the color of the club, and nothing else that the server sends goes to the style", () => {
+  const club = { id: "club-id", logoUrl: null, name: "Aurora Paulista", role: null };
+
+  assert.equal(getShirtColor({ club: { ...club, primaryColor: "#112233" } }), "#112233");
+
+  for (const profile of [null, { club: null }, { club }, { club: { ...club, primaryColor: "url(https://tracker.test)" } }]) {
+    assert.equal(getShirtColor(profile), "currentColor");
+  }
 });
 
 test("tells when the VIP ends, in the time of Brasília", () => {

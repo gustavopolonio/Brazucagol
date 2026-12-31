@@ -62,6 +62,7 @@ const STANDING = {
 const RECORD = {
   goals: 48,
   holders: [{ club: CLUB, id: "player-id", name: "Canhotinha10" }],
+  recordedAt: "2026-12-29T23:00:05.000Z",
   type: "hour_goals",
 };
 
@@ -112,6 +113,7 @@ const listEndpoints: {
       { ...RECORD, type: "minute_goals" },
       { ...RECORD, goals: "48" },
       { ...RECORD, holders: null },
+      { ...RECORD, recordedAt: null },
       { ...RECORD, holders: [{ club: null, id: "player-id", name: null }] },
     ],
     url: "http://api.test/seasons/season-id/records",

@@ -114,6 +114,8 @@ export type SeasonRecord = {
   goals: number;
   /** Empty when every holder deleted the account. */
   holders: { club: ApiClub | null; id: string; name: string }[];
+  /** When the server saved this value: right after the hour or the round ended. A tie does not change it. */
+  recordedAt: string;
   type: (typeof SEASON_RECORD_TYPES)[number];
 };
 
@@ -146,7 +148,7 @@ function isSeason(value: unknown): value is Season {
   );
 }
 
-function isMatchStatus(value: unknown): value is ApiMatchStatus {
+export function isMatchStatus(value: unknown): value is ApiMatchStatus {
   return MATCH_STATUSES.some((matchStatus) => matchStatus === value);
 }
 
@@ -253,7 +255,11 @@ function isStanding(value: unknown): value is Standing {
 function isSeasonRecord(value: unknown): value is Omit<SeasonRecord, "holders"> {
   const record = value as Unverified<SeasonRecord>;
 
-  return SEASON_RECORD_TYPES.some((recordType) => recordType === record?.type) && Number.isInteger(record?.goals);
+  return (
+    SEASON_RECORD_TYPES.some((recordType) => recordType === record?.type) &&
+    Number.isInteger(record?.goals) &&
+    isDateText(record?.recordedAt)
+  );
 }
 
 function isRecordHolder(value: unknown): value is SeasonRecord["holders"][number] {

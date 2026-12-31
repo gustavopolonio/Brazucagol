@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { PanelCard } from "@/components/layout/PanelCard";
 import { RankingClubCrest } from "@/components/homepage/RankingClubCrest";
@@ -10,6 +12,7 @@ export function RankingCard({
   isOutdated = false,
   message,
   record,
+  recordContent,
 }: Readonly<{
   title: string;
   entries: RankingEntry[];
@@ -17,7 +20,10 @@ export function RankingCard({
   isOutdated?: boolean;
   /** Shown above the entries, or in their place when there are none. */
   message?: string | null;
+  /** Only in the mock data. */
   record?: RecordCardData;
+  /** The record of the season with the data of the server. */
+  recordContent?: ReactNode;
 }>) {
   return (
     <PanelCard title={title}>
@@ -80,6 +86,8 @@ export function RankingCard({
             </div>
           </div>
         ) : null}
+
+        {recordContent}
       </div>
     </PanelCard>
   );

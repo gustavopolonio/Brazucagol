@@ -13,6 +13,7 @@ import { levelsRoutes } from "./routes/levels";
 import { publicSeasonsRoutes } from "./routes/seasons";
 import { competitionsRoutes } from "./routes/competitions";
 import { roundsRoutes } from "./routes/rounds";
+import { gameStatusRoutes } from "./routes/gameStatus";
 import { rankingsRoutes } from "./routes/rankings";
 import { adminRoutes } from "./plugins/adminRoutes";
 import { startSocketServer } from "./sockets";
@@ -44,6 +45,7 @@ fastify.register(levelsRoutes);
 fastify.register(publicSeasonsRoutes);
 fastify.register(competitionsRoutes);
 fastify.register(roundsRoutes);
+fastify.register(gameStatusRoutes);
 fastify.register(rankingsRoutes);
 fastify.register(paymentsRoutes);
 

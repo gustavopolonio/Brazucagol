@@ -55,6 +55,17 @@ player sees "Crie seu jogador" (#181).
   (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `lib/game-status.ts`: `getGameStatusClient()` keeps `stores/gameStatusStore.ts` equal to `GET /game/status` (season, round
+  and time of the server), for the top bar (`components/layout/RoundClock.tsx`). The clock counts to the end of the round, or
+  to the start of the next one. How long is left comes only from the dates of the server, so a device with a wrong clock shows
+  the right time. No event of the socket tells that a round changed: the status is loaded again when the time of the round is
+  over, then every 10 s until the workers of the server change it, once a minute while the tab is visible, and after a
+  reconnection. After a failure the clock goes on until the time of the round is over.
+- `components/homepage/SeasonRecordBox.tsx`: the records of the current season (`GET /seasons/:seasonId/records`) below the
+  rankings of the hour and of the round, loaded again once a minute while the tab is visible. The date is when the server saved
+  the record, right after the hour or the round ended. Of the players with the same record it shows the first 3, by name.
+- The top bar and the season records need a backend with `GET /game/status` and `recordedAt` in the records (#233). Without
+  them the top bar and the records, also in `/premiacoes`, show an error.
 - `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
   header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
   edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
@@ -145,8 +156,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
   result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
   instead of the kick, and the action bar shows the real result.
-- The header hides the round and the hour goals with real data, because `GET /players/me` does not have them. The
-  season, the round and the clock of the top bar, and the color of the shirt next to the name, are still mock (#120).
+- The header hides the round and the hour goals with real data, because `GET /players/me` does not have them. The search of
+  the top bar does nothing yet (#120).
+- The top bar calls the season by its name ("Temporada 2026/2027"), because the API does not number the seasons.
+- When the clock of the device is changed with the game open, the clock of the round is wrong for up to a minute.
 - `/perfil` hides what `GET /players/me` does not have: position in the ranking, first match, round and hour goals,
   conversion ("Aproveitamento"), trophies, history of rankings and of transfers, and representative. The totals of the
   conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. Only the own profile exists.
@@ -253,7 +266,6 @@ Without PR #55 a player that the server took out of play only comes back with a 
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
   players, the home shows a label like "Jogador CF3349" and a generic icon.
-- The season records of the home are hidden, because no event has them.
 - The season leaderboard is sent only while a match is in progress, so the home cannot tell a pause between rounds
   from no season at all: both show "Disponível durante as rodadas.".
 - The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
