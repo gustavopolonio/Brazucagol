@@ -20,6 +20,7 @@ const CLUB_WITHOUT_EXTRAS = { ...CLUB, division: null, id: "estrela-id", logoUrl
 const NEW_PLAYER: NewPlayer = {
   avatar: { ...DEFAULT_AVATAR_3D_CONFIG, hairId: "hair_spiky", shirtNumber: 10 },
   clubId: "aurora-id",
+  inviteCode: null,
   playerName: "Canhotinha10",
 };
 
@@ -106,6 +107,13 @@ test("creates the player with the chosen avatar, in the version that the server 
       path: "/players",
     },
   ]);
+});
+
+test("sends the code of who invited the player", async () => {
+  const { createPlayerApi, requests } = createTestApi([{}], 201);
+
+  await createPlayerApi.createPlayer({ ...NEW_PLAYER, inviteCode: "23456789ABCD" });
+  assert.equal((requests[0].body as { inviteCode: unknown }).inviteCode, "23456789ABCD");
 });
 
 test("reads if the free transfer pass was given, also from an answer that does not say it", async () => {
