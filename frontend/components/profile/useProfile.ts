@@ -15,7 +15,7 @@ import type { ServerData, ServerList } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 
 type Profile = {
-  /** `null` when the player does not exist or was deleted. */
+  /** `null` when the player does not exist. */
   content: ServerData<PlayerProfileData | null>;
   /** The profile could not be loaded again, so it may miss the last goals. */
   isOutdated: boolean;

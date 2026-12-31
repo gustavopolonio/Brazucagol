@@ -88,6 +88,8 @@ export type PlayerProfileData = {
   clubRoleLabel?: string;
   isCaptain?: boolean;
   isClubRepresentative?: boolean;
+  /** The account was deleted, so nobody receives a message. */
+  isDeleted?: boolean;
   bio?: string;
   avatarUrl?: string;
   level: LevelData;

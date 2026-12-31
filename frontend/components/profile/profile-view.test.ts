@@ -24,6 +24,7 @@ const PROFILE: PublicPlayerProfile = {
     { competitionName: "Copa do Brasil", competitionType: "cup", titlesCount: 1 },
   ],
   id: "player-id",
+  isDeleted: false,
   level: { iconUrl: "level-5", id: 5, name: "Sub-14" },
   name: "Canhotinha10",
   rankingPlacements: { hour: [{ placement: 2, timesCount: 3 }], round: [], season: [{ placement: 1, timesCount: 1 }] },
@@ -90,6 +91,7 @@ test("maps the profile of the API to the one of the screen", () => {
       ],
     },
     isCaptain: true,
+    isDeleted: false,
     kickSummaryStats: [
       { label: "Gols", value: "2.100" },
       { label: "Temporada", value: "1.200" },
