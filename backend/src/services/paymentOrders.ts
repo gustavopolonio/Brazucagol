@@ -11,6 +11,7 @@ import {
 } from "@/repositories/paymentOrdersRepository";
 import {
   countPaymentReviews,
+  hasPaymentInReview,
   listPaymentReviews,
   paymentTransactionExists,
   resolvePaymentReview,
@@ -19,6 +20,7 @@ import { getPlayerIdByUserId } from "@/repositories/playerRepository";
 import { confirmPayment, type PaymentConfirmation } from "@/services/paymentConfirmation";
 import { PaymentError } from "@/services/paymentError";
 import { getPaginationOffset, type Pagination } from "@/utils/pagination";
+import { getCurrentPaymentOrderStatus } from "@/utils/paymentOrderStatus";
 
 interface LoggedPlayerPaymentOrderParams {
   userId: string;
@@ -44,17 +46,20 @@ async function getOwnPaymentOrder({
 
 export async function getLoggedPlayerPaymentOrder(params: LoggedPlayerPaymentOrderParams) {
   const paymentOrder = await getOwnPaymentOrder(params);
-  const items = await listPaymentOrderItemsByPaymentOrderId({
-    db,
-    paymentOrderId: paymentOrder.id,
-  });
+  const [items, isPaymentInReview] = await Promise.all([
+    listPaymentOrderItemsByPaymentOrderId({ db, paymentOrderId: paymentOrder.id }),
+    hasPaymentInReview({ db, paymentOrderId: paymentOrder.id }),
+  ]);
+  const status = getCurrentPaymentOrderStatus(paymentOrder, new Date());
 
   return {
     paymentOrderId: paymentOrder.id,
     // The player does not need to know if the checkout was already created
-    status: paymentOrder.status === "checkout_created" ? "pending" : paymentOrder.status,
+    status: status === "checkout_created" ? "pending" : status,
+    // The player paid, or says so, and an admin has to look at it: the order must not be paid again
+    isPaymentInReview,
     amountCents: paymentOrder.amountCents,
-    checkoutUrl: paymentOrder.status === "checkout_created" ? paymentOrder.checkoutUrl : null,
+    checkoutUrl: status === "checkout_created" ? paymentOrder.checkoutUrl : null,
     items: items.map(({ storeItemId, name, quantity }) => ({ storeItemId, name, quantity })),
     createdAt: paymentOrder.createdAt,
     paidAt: paymentOrder.paidAt,
@@ -163,12 +168,15 @@ interface ReconcilePaymentOrderParams extends AdminPaymentOrderParams {
   invoiceSlug: string;
 }
 
-/** For a payment whose webhook was lost. The admin only says where to look: the provider must confirm it. */
+/**
+ * For a payment whose webhook was lost, or that arrived when the order was not open anymore. The admin says where to look
+ * and accepts the price of the order, but the provider must confirm the payment.
+ */
 export async function reconcilePaymentOrder({
   adminUserId,
   ...payment
 }: ReconcilePaymentOrderParams): Promise<PaymentConfirmation> {
-  const confirmation = await confirmPayment(payment);
+  const confirmation = await confirmPayment({ ...payment, adminUserId });
   console.log(
     `[payment] reconciled paymentOrderId=${payment.paymentOrderId} outcome=${confirmation.outcome} adminUserId=${adminUserId}`
   );
@@ -185,7 +193,7 @@ export async function resolvePaymentTransactionReview({
   adminUserId,
   paymentTransactionId,
 }: ResolvePaymentReviewParams): Promise<void> {
-  if (await resolvePaymentReview({ db, paymentTransactionId })) {
+  if (await resolvePaymentReview({ db, paymentTransactionId, reviewedBy: adminUserId })) {
     console.log(
       `[payment] review resolved paymentTransactionId=${paymentTransactionId} adminUserId=${adminUserId}`
     );

@@ -114,6 +114,7 @@ function getPaymentOrder() {
     playerId: TARGET_PLAYER_ID,
     amountCents: 1000,
     status: database.paymentOrderStatus,
+    createdAt: new Date(),
   };
 }
 
@@ -301,6 +302,8 @@ before(async () => {
   mockModule("../repositories/paymentTransactionsRepository.ts", {
     ...paymentTransactionsRepository,
     getPaymentTransaction: async () => null,
+    getPaymentTransactionForUpdate: async () => null,
+    countPaymentTransactionsOfOrder: async () => 0,
     saveReceivedPaymentTransaction: async () => {},
     saveConfirmedPaymentTransaction: async () => {},
   });

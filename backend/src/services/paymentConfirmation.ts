@@ -1,4 +1,4 @@
-import { type CaptureMethod, type PaymentReviewReason } from "@/db/schema";
+import { type CaptureMethod, type PaymentReviewReason, type PaymentTransaction } from "@/db/schema";
 import { db, type Transaction } from "@/lib/drizzle";
 import { insertPlayerItemPurchaseLogWithRealMoney } from "@/repositories/itemPurchaseLogsRepository";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/repositories/paymentOrdersRepository";
 import {
   getPaymentTransaction,
+  getPaymentTransactionForUpdate,
   saveConfirmedPaymentTransaction,
 } from "@/repositories/paymentTransactionsRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
@@ -21,7 +22,7 @@ import { unlockAchievement } from "@/services/achievements";
 import { checkInfinitePayPayment, type InfinitePayPaymentCheck } from "@/services/infinitePay";
 import { createAndDeliverNotificationBestEffort } from "@/services/notification";
 import { PaymentError } from "@/services/paymentError";
-import { canChangePaymentOrderStatus } from "@/utils/paymentOrderStatus";
+import { getCurrentPaymentOrderStatus } from "@/utils/paymentOrderStatus";
 
 type ConfirmedPayment = Extract<InfinitePayPaymentCheck, { isPaid: true }>;
 
@@ -36,6 +37,8 @@ interface ConfirmPaymentParams {
   /** What the webhook said, when there is one. It can only refuse the payment, never approve it. */
   reportedAmountCents?: number;
   receiptUrl?: string;
+  /** The user of the admin who asks for it. Only an admin can credit an order that is not open anymore. */
+  adminUserId?: string;
 }
 
 // The payment that credited an order stays the same after it is refunded.
@@ -47,22 +50,33 @@ function isCreditedBy(paymentOrder: PaymentOrderRow, transactionNsu: string): bo
 }
 
 /** What was already decided about this payment, which no other message of the provider can change. */
-async function getPreviousConfirmation(
-  paymentOrder: PaymentOrderRow,
-  transactionNsu: string
-): Promise<PaymentConfirmation | null> {
+function findPreviousConfirmation({
+  paymentOrder,
+  paymentTransaction,
+  transactionNsu,
+  adminUserId,
+}: Pick<ConfirmPaymentParams, "transactionNsu" | "adminUserId"> & {
+  paymentOrder: PaymentOrderRow;
+  paymentTransaction: PaymentTransaction | null;
+}): PaymentConfirmation | null {
   if (isCreditedBy(paymentOrder, transactionNsu)) {
     return { outcome: "credited", isRepeated: true };
   }
 
-  const paymentTransaction = await getPaymentTransaction({
-    db,
-    paymentOrderId: paymentOrder.id,
-    transactionNsu,
-  });
-
   // One that was not confirmed can still be: the provider may only have been late
   if (!paymentTransaction?.reviewReason || paymentTransaction.reviewReason === "not_confirmed") {
+    return null;
+  }
+
+  if (adminUserId && paymentTransaction.reviewReason === "order_not_open") {
+    // It may already have been refunded
+    if (paymentTransaction.status === "resolved") {
+      throw new PaymentError(
+        "payment_transaction_not_in_review",
+        "The payment is not waiting for a review."
+      );
+    }
+
     return null;
   }
 
@@ -79,11 +93,13 @@ async function findReviewReason({
   payment,
   transactionNsu,
   invoiceSlug,
+  confirmedAt,
   reportedAmountCents = payment.amountCents,
 }: Pick<ConfirmPaymentParams, "transactionNsu" | "invoiceSlug" | "reportedAmountCents"> & {
   transaction: Transaction;
   paymentOrder: PaymentOrderRow;
   payment: ConfirmedPayment;
+  confirmedAt: Date;
 }): Promise<PaymentReviewReason | null> {
   // Anyone can create a link of our account, with the number of an order and any price
   if (
@@ -98,7 +114,7 @@ async function findReviewReason({
     return "paid_below_order_amount";
   }
 
-  if (!canChangePaymentOrderStatus(paymentOrder.status, "paid")) {
+  if (paymentOrder.status === "paid" || paymentOrder.status === "refunded") {
     return "duplicate_payment";
   }
 
@@ -109,7 +125,16 @@ async function findReviewReason({
     invoiceSlug,
   });
 
-  return isUsedByAnotherOrder ? "used_by_another_order" : null;
+  if (isUsedByAnotherOrder) {
+    return "used_by_another_order";
+  }
+
+  // The last one, because an admin can credit it: nothing else is wrong with the payment
+  const currentStatus = getCurrentPaymentOrderStatus(paymentOrder, confirmedAt);
+
+  return currentStatus === "pending" || currentStatus === "checkout_created"
+    ? null
+    : "order_not_open";
 }
 
 // Who receives, what and how much comes only from the order.
@@ -181,7 +206,7 @@ async function notifyCreditedItems(
 /**
  * The only way to credit an order. It asks the provider if the payment is real, and saves the credit and the
  * status of the order together. It can be called any number of times, also at the same time, for the webhook, the
- * return of the player to the store, the worker and the admin.
+ * return of the player to the store, the worker and the admin. Only the admin can credit an order that is not open anymore.
  */
 export async function confirmPayment({
   paymentOrderId,
@@ -189,6 +214,7 @@ export async function confirmPayment({
   invoiceSlug,
   reportedAmountCents,
   receiptUrl,
+  adminUserId,
 }: ConfirmPaymentParams): Promise<PaymentConfirmation> {
   const currentPaymentOrder = await getPaymentOrderById({ db, paymentOrderId });
 
@@ -196,7 +222,12 @@ export async function confirmPayment({
     throw new PaymentError("payment_order_not_found", "Payment order not found.");
   }
 
-  const previousConfirmation = await getPreviousConfirmation(currentPaymentOrder, transactionNsu);
+  const previousConfirmation = findPreviousConfirmation({
+    paymentOrder: currentPaymentOrder,
+    paymentTransaction: await getPaymentTransaction({ db, paymentOrderId, transactionNsu }),
+    transactionNsu,
+    adminUserId,
+  });
 
   if (previousConfirmation) {
     return previousConfirmation;
@@ -224,11 +255,22 @@ export async function confirmPayment({
         throw new PaymentError("payment_order_not_found", "Payment order not found.");
       }
 
-      if (isCreditedBy(paymentOrder, transactionNsu)) {
-        return { confirmation: { outcome: "credited", isRepeated: true }, creditedItems: [] };
+      const concurrentConfirmation = findPreviousConfirmation({
+        paymentOrder,
+        paymentTransaction: await getPaymentTransactionForUpdate({
+          db: transaction,
+          paymentOrderId,
+          transactionNsu,
+        }),
+        transactionNsu,
+        adminUserId,
+      });
+
+      if (concurrentConfirmation) {
+        return { confirmation: concurrentConfirmation, creditedItems: [] };
       }
 
-      const paymentTransaction = {
+      const confirmedTransaction = {
         db: transaction,
         confirmedAt,
         paymentOrderId,
@@ -245,13 +287,15 @@ export async function confirmPayment({
         transactionNsu,
         invoiceSlug,
         reportedAmountCents,
+        confirmedAt,
       });
 
-      if (reviewReason) {
+      if (reviewReason && !(reviewReason === "order_not_open" && adminUserId)) {
         await saveConfirmedPaymentTransaction({
-          ...paymentTransaction,
+          ...confirmedTransaction,
           status: "needs_review",
           reviewReason,
+          reviewedBy: null,
         });
 
         return {
@@ -269,6 +313,7 @@ export async function confirmPayment({
         paidAmountCents: payment.paidAmountCents,
         receiptUrl: receiptUrl ?? null,
         paidAt: confirmedAt,
+        isApprovedByAdmin: adminUserId !== undefined,
       });
 
       if (!paidPaymentOrder) {
@@ -276,9 +321,10 @@ export async function confirmPayment({
       }
 
       await saveConfirmedPaymentTransaction({
-        ...paymentTransaction,
+        ...confirmedTransaction,
         status: "credited",
-        reviewReason: null,
+        reviewReason,
+        reviewedBy: adminUserId ?? null,
       });
 
       return {
@@ -288,7 +334,7 @@ export async function confirmPayment({
     }
   );
 
-  if (confirmation.outcome === "needs_review") {
+  if (confirmation.outcome === "needs_review" && !confirmation.isRepeated) {
     console.error(
       `[payment] needs review reason=${confirmation.reviewReason} paymentOrderId=${paymentOrderId} transactionNsu=${transactionNsu}`
     );

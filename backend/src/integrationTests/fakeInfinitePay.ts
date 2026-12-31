@@ -28,6 +28,8 @@ export class FakeInfinitePay {
   apiKeys: Array<string | null> = [];
   checksCount = 0;
   failure: FakeFailure | null = null;
+  /** What happens while the provider checks the next payment. */
+  duringNextCheck: (() => Promise<unknown>) | null = null;
   private readonly payments = new Map<string, FakePayment>();
 
   constructor() {
@@ -62,6 +64,9 @@ export class FakeInfinitePay {
       this.linkRequests.push(body);
     } else if (path === "/payment_check") {
       this.checksCount += 1;
+      const duringCheck = this.duringNextCheck;
+      this.duringNextCheck = null;
+      await duringCheck?.();
     } else {
       throw new Error(`Unexpected request: ${path}`);
     }

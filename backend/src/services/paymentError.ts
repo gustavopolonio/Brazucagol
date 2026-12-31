@@ -11,6 +11,7 @@ export type PaymentErrorCode =
   | "payment_order_not_open"
   | "payment_order_not_paid"
   | "payment_transaction_not_in_review"
+  | "too_many_payments"
   | "payment_not_confirmed"
   | "payment_refused"
   | "checkout_unavailable"
@@ -29,6 +30,7 @@ const HTTP_STATUS_BY_CODE: Record<PaymentErrorCode, number> = {
   payment_order_not_open: 409,
   payment_order_not_paid: 409,
   payment_transaction_not_in_review: 409,
+  too_many_payments: 429,
   // The provider recommends 400 for the errors of a webhook, and sends it again
   payment_not_confirmed: 400,
   payment_refused: 400,

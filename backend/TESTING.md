@@ -83,9 +83,12 @@ The provider is a fake that follows its public documentation. No test calls the 
 - Credited once: 20 equal webhooks at the same time, together with the return of the player and the worker; the database
   refuses a second credit (I)
 - Not credited: another amount, paid less, not confirmed, second payment of an order, payment of another order (I)
+- Paid after the order failed, expired or was cancelled, also with the item withdrawn and repriced: only an admin credits it, once, and
+  not after it was resolved; an order older than a day is expired before the worker saves it (U, I)
+- The webhooks of one order save at most 10 payments; the first one and the return of the player do not block each other (I)
 - Order and items are saved together or not at all; a failed notification changes nothing (U, I)
 - The worker credits what the provider could not confirm before, gives up after a day and expires the orders (I)
-- Status changes: only the ones that exist (U); paid before the link is saved, after the order was cancelled or expired (I)
+- Status changes: only the ones that exist, and the ones of an admin (U); paid before the link is saved (I)
 - Refund, reviews and reconciliation of the admin; an order is only seen by its player (I)
 - No token, secret, email or body of the provider in logs and answers (I)
 - Purchased items never expire (I)

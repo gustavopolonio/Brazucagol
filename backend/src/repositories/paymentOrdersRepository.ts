@@ -40,8 +40,8 @@ const paymentOrderColumns = {
 };
 
 // Every update of the status goes through here, so none of them can make a change that does not exist.
-function canBecome(status: PaymentOrderStatus) {
-  return inArray(paymentOrders.status, getPreviousPaymentOrderStatuses(status));
+function canBecome(status: PaymentOrderStatus, options?: { isApprovedByAdmin: boolean }) {
+  return inArray(paymentOrders.status, getPreviousPaymentOrderStatuses(status, options));
 }
 
 interface CreatePaymentOrderProps {
@@ -289,17 +289,19 @@ interface MarkPaymentOrderAsPaidProps {
   paidAmountCents: number;
   receiptUrl: string | null;
   paidAt: Date;
+  isApprovedByAdmin: boolean;
 }
 
 export async function markPaymentOrderAsPaid({
   db,
   paymentOrderId,
+  isApprovedByAdmin,
   ...payment
 }: MarkPaymentOrderAsPaidProps): Promise<PaymentOrderRow | null> {
   const rows = await db
     .update(paymentOrders)
     .set({ ...payment, status: "paid" })
-    .where(and(eq(paymentOrders.id, paymentOrderId), canBecome("paid")))
+    .where(and(eq(paymentOrders.id, paymentOrderId), canBecome("paid", { isApprovedByAdmin })))
     .returning(paymentOrderColumns);
 
   return rows[0] ?? null;

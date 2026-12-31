@@ -67,6 +67,7 @@ export const paymentReviewReasonEnum = pgEnum("payment_review_reason", [
   "paid_below_order_amount",
   "duplicate_payment",
   "used_by_another_order",
+  "order_not_open",
   "not_confirmed",
 ]);
 export const captureMethodEnum = pgEnum("capture_method", ["credit_card", "pix"]);
@@ -657,6 +658,8 @@ export const paymentTransactions = pgTable(
     captureMethod: captureMethodEnum("capture_method"),
     checksCount: integer("checks_count").default(0).notNull(),
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull(),
+    // The user of the admin who credited or resolved it: admins have no player.
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()

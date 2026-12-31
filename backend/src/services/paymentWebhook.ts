@@ -1,7 +1,15 @@
-import { FIRST_PAYMENT_CHECK_DELAY_MS } from "@/config/payments";
+import { FIRST_PAYMENT_CHECK_DELAY_MS, MAX_PAYMENTS_PER_ORDER } from "@/config/payments";
+import { type PaymentReviewReason } from "@/db/schema";
 import { db } from "@/lib/drizzle";
-import { getPaymentOrderByOrderNsu } from "@/repositories/paymentOrdersRepository";
-import { saveReceivedPaymentTransaction } from "@/repositories/paymentTransactionsRepository";
+import {
+  getPaymentOrderByIdForUpdate,
+  getPaymentOrderByOrderNsu,
+} from "@/repositories/paymentOrdersRepository";
+import {
+  countPaymentTransactionsOfOrder,
+  getPaymentTransaction,
+  saveReceivedPaymentTransaction,
+} from "@/repositories/paymentTransactionsRepository";
 import { confirmPayment } from "@/services/paymentConfirmation";
 import { PaymentError } from "@/services/paymentError";
 import { isPaymentWebhookTokenValid } from "@/services/paymentWebhookToken";
@@ -25,6 +33,45 @@ interface ConfirmInfinitePayWebhookResult {
   alreadyProcessed: boolean;
 }
 
+// They wait for an admin, but nothing is wrong with the message: to send it again changes nothing
+const ACCEPTED_REVIEW_REASONS: readonly PaymentReviewReason[] = [
+  "duplicate_payment",
+  "order_not_open",
+];
+
+/**
+ * Saves the payment before it is confirmed, so the worker checks it again if this request does not finish. The provider
+ * cannot be asked about an order without its two codes.
+ */
+async function saveReceivedPayment(
+  paymentOrderId: string,
+  { transaction_nsu: transactionNsu, invoice_slug: invoiceSlug }: InfinitePayWebhookPayload
+): Promise<void> {
+  await db.transaction(async (transaction) => {
+    // Without it, webhooks at the same time could go above the limit
+    await getPaymentOrderByIdForUpdate({ db: transaction, paymentOrderId });
+
+    if (await getPaymentTransaction({ db: transaction, paymentOrderId, transactionNsu })) {
+      return;
+    }
+
+    if (
+      (await countPaymentTransactionsOfOrder({ db: transaction, paymentOrderId })) >=
+      MAX_PAYMENTS_PER_ORDER
+    ) {
+      throw new PaymentError("too_many_payments", "The order has too many payments.");
+    }
+
+    await saveReceivedPaymentTransaction({
+      db: transaction,
+      paymentOrderId,
+      transactionNsu,
+      invoiceSlug,
+      nextCheckAt: new Date(Date.now() + FIRST_PAYMENT_CHECK_DELAY_MS),
+    });
+  });
+}
+
 /**
  * Throws when the provider has to send the webhook again, or when the payment is refused. A webhook that was
  * already processed never throws, so the provider stops sending it.
@@ -43,15 +90,7 @@ export async function confirmInfinitePayWebhookPayment({
     throw new PaymentError("payment_order_not_found", "Payment order not found.");
   }
 
-  // Saved before anything can fail: the worker checks it again if this request does not finish. The provider
-  // cannot be asked about an order without these two codes.
-  await saveReceivedPaymentTransaction({
-    db,
-    paymentOrderId: paymentOrder.id,
-    transactionNsu: payload.transaction_nsu,
-    invoiceSlug: payload.invoice_slug,
-    nextCheckAt: new Date(Date.now() + FIRST_PAYMENT_CHECK_DELAY_MS),
-  });
+  await saveReceivedPayment(paymentOrder.id, payload);
 
   const confirmation = await confirmPayment({
     paymentOrderId: paymentOrder.id,
@@ -61,10 +100,9 @@ export async function confirmInfinitePayWebhookPayment({
     receiptUrl: payload.receipt_url,
   });
 
-  // A second payment of a paid order was processed: it waits for an admin, and nothing is wrong with the message
   if (
     confirmation.outcome === "needs_review" &&
-    confirmation.reviewReason !== "duplicate_payment" &&
+    !ACCEPTED_REVIEW_REASONS.includes(confirmation.reviewReason) &&
     !confirmation.isRepeated
   ) {
     throw new PaymentError("payment_refused", "The payment does not match the order.");

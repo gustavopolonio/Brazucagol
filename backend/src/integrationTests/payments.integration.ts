@@ -154,13 +154,29 @@ async function readTransactions(paymentOrderId: string) {
 
 const readPasses = () => readPlayerItemQuantity(playerId, passItemId);
 
-async function createAdminCookie(): Promise<string> {
+async function createAdmin() {
   const [{ adminUserId }] = await db
     .insert(users)
     .values({ name: "Admin", email: "admin@throwaway.test", role: "admin" })
     .returning({ adminUserId: users.id });
-  return createSessionCookie(adminUserId);
+  return { adminUserId, adminCookie: await createSessionCookie(adminUserId) };
 }
+
+function reconcile(paymentOrderId: string, payment: WebhookBody, adminCookie: string) {
+  return send(
+    "POST",
+    `/admin/payments/orders/${paymentOrderId}/reconcile`,
+    {
+      confirm: true,
+      transactionNsu: payment.transaction_nsu,
+      invoiceSlug: payment.invoice_slug,
+    },
+    adminCookie
+  );
+}
+
+const cancel = (paymentOrderId: string) =>
+  send("POST", `/payments/orders/${paymentOrderId}/cancel`);
 
 const PROCESSED = { success: true, message: null, alreadyProcessed: false };
 const ALREADY_PROCESSED = { ...PROCESSED, alreadyProcessed: true };
@@ -511,19 +527,9 @@ test("a payment that is never confirmed ends in the list of the admin, who can c
 
   assert.ok(provider.checksCount - checksBefore <= 11);
   assert.deepEqual(await readTransactions(paymentOrderId), [["needs_review", "not_confirmed"]]);
-  const adminCookie = await createAdminCookie();
-  const reconcile = () =>
-    send(
-      "POST",
-      `/admin/payments/orders/${paymentOrderId}/reconcile`,
-      {
-        confirm: true,
-        transactionNsu: payment.transaction_nsu,
-        invoiceSlug: payment.invoice_slug,
-      },
-      adminCookie
-    );
-  assert.equal((await reconcile()).status, 400); // The admin cannot credit what was not paid
+  const { adminCookie } = await createAdmin();
+  const askToReconcile = () => reconcile(paymentOrderId, payment, adminCookie);
+  assert.equal((await askToReconcile()).status, 400); // The admin cannot credit what was not paid
   assert.equal(await readPasses(), 0);
 
   provider.pay({
@@ -532,8 +538,8 @@ test("a payment that is never confirmed ends in the list of the admin, who can c
     invoiceSlug: payment.invoice_slug,
     amountCents: PASS_PRICE_CENTS,
   });
-  assert.deepEqual((await reconcile()).body, { outcome: "credited", isRepeated: false });
-  assert.deepEqual((await reconcile()).body, { outcome: "credited", isRepeated: true });
+  assert.deepEqual((await askToReconcile()).body, { outcome: "credited", isRepeated: false });
+  assert.deepEqual((await askToReconcile()).body, { outcome: "credited", isRepeated: true });
   assert.equal(await readPasses(), 1);
 });
 
@@ -651,29 +657,274 @@ test("an item sold only for coins or below the minimum payment is refused", asyn
   assert.deepEqual(await db.select().from(paymentOrders), []);
 });
 
-test("the messages out of order: paid before the checkout is saved, or after the order was closed", async () => {
+test("the messages out of order: an order paid before its checkout is saved is credited", async () => {
   // Paid while the answer with the link was still on its way
   const paidFirstOrderId = await createOrder();
   await db.update(paymentOrders).set({ status: "pending", checkoutUrl: null });
   assert.equal((await sendWebhook(pay(paidFirstOrderId))).status, 200);
   assert.equal(await readOrderStatus(paidFirstOrderId), "paid");
-
-  const cancelledOrderId = await createOrder();
-  const cancel = (paymentOrderId: string) =>
-    send("POST", `/payments/orders/${paymentOrderId}/cancel`);
-  assert.equal((await cancel(cancelledOrderId)).status, 204);
-  assert.equal((await cancel(cancelledOrderId)).status, 204);
-  assert.equal(await readOrderStatus(cancelledOrderId), "cancelled");
-  // The link still works for the provider: who pays receives
-  const payment = pay(cancelledOrderId);
-  assert.equal((await sendWebhook(payment)).status, 200);
-  assert.equal(await readOrderStatus(cancelledOrderId), "paid");
-  assert.equal((await cancel(cancelledOrderId)).body.error, "payment_order_not_open");
-  assert.equal(await readOrderStatus(cancelledOrderId), "paid");
-  assert.equal(await readPasses(), 2);
+  assert.equal((await cancel(paidFirstOrderId)).body.error, "payment_order_not_open");
+  assert.equal(await readOrderStatus(paidFirstOrderId), "paid");
+  assert.equal(await readPasses(), 1);
 });
 
-test("an order expires after one day, and is still credited if it is paid later", async () => {
+test("an order that failed, was cancelled or expired is never credited without an admin", async () => {
+  const { adminCookie, adminUserId } = await createAdmin();
+  const cancelledOrderId = await createOrder();
+  assert.equal((await cancel(cancelledOrderId)).status, 204);
+  assert.equal((await cancel(cancelledOrderId)).status, 204);
+  const failedOrderId = await createOrder();
+  await db
+    .update(paymentOrders)
+    .set({ status: "failed" })
+    .where(eq(paymentOrders.id, failedOrderId));
+  const expiredOrderId = await createOrder();
+  await db
+    .update(paymentOrders)
+    .set({ status: "expired" })
+    .where(eq(paymentOrders.id, expiredOrderId));
+
+  for (const [paymentOrderId, status, credit] of [
+    [cancelledOrderId, "cancelled", 1],
+    [failedOrderId, "failed", 2],
+    [expiredOrderId, "expired", 3],
+  ] as const) {
+    const payment = pay(paymentOrderId);
+
+    // The link still works for the provider, and nothing is wrong with its message
+    assert.deepEqual(await sendWebhook(payment), { status: 200, body: PROCESSED });
+    const answers = await Promise.all([
+      sendWebhook(payment),
+      sendWebhook(payment),
+      confirmReturn(paymentOrderId, payment),
+      runPaymentReconciliationOnce(),
+    ]);
+    assert.deepEqual(answers[0], { status: 200, body: ALREADY_PROCESSED });
+    assert.deepEqual(
+      [answers[2].body.status, answers[2].body.isPaymentInReview, answers[2].body.checkoutUrl],
+      [status, true, null]
+    );
+    assert.equal(await readOrderStatus(paymentOrderId), status);
+    assert.deepEqual(await readTransactions(paymentOrderId), [["needs_review", "order_not_open"]]);
+    assert.equal(await readPasses(), credit - 1);
+
+    const reconciliations = await Promise.all(
+      Array.from({ length: 3 }, () => reconcile(paymentOrderId, payment, adminCookie))
+    );
+    assert.deepEqual(reconciliations.map(({ body }) => [body.outcome, body.isRepeated]).sort(), [
+      ["credited", false],
+      ["credited", true],
+      ["credited", true],
+    ]);
+    assert.equal(await readOrderStatus(paymentOrderId), "paid");
+    assert.equal(await readPasses(), credit);
+    assert.equal(
+      (await send("GET", `/payments/orders/${paymentOrderId}`)).body.isPaymentInReview,
+      false
+    );
+    // Who accepted it, and why it was needed
+    const [transaction] = await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.paymentOrderId, paymentOrderId));
+    assert.deepEqual(
+      [transaction.status, transaction.reviewReason, transaction.reviewedBy],
+      ["credited", "order_not_open", adminUserId]
+    );
+  }
+});
+
+test("an old link of an item withdrawn and with another price is not credited at the old price", async () => {
+  const paymentOrderId = await createOrder([{ storeItemId: passItemId, quantity: 20 }]);
+  mock.timers.tick(2 * DAY_IN_MS);
+  await runPaymentReconciliationOnce();
+  assert.equal(await readOrderStatus(paymentOrderId), "expired");
+
+  mock.timers.tick(58 * DAY_IN_MS);
+  await db
+    .update(storeItems)
+    .set({ isAvailableInStore: false, realMoneyPriceCents: 9_999 })
+    .where(eq(storeItems.id, passItemId));
+  const payment = pay(paymentOrderId, { amountCents: 20 * PASS_PRICE_CENTS });
+  assert.equal((await sendWebhook(payment)).status, 200);
+  mock.timers.tick(5 * MINUTE_IN_MS);
+  await runPaymentReconciliationOnce();
+
+  assert.equal(await readPasses(), 0);
+  assert.deepEqual(await db.select().from(itemPurchaseLogs), []);
+  assert.equal(await readOrderStatus(paymentOrderId), "expired");
+  const { adminCookie, adminUserId } = await createAdmin();
+  const { reviews } = (await send("GET", "/admin/payments/reviews", undefined, adminCookie)).body;
+  assert.deepEqual(
+    reviews.map(({ id, reviewReason, order }: Record<string, unknown>) => [
+      typeof id,
+      reviewReason,
+      order,
+    ]),
+    [["string", "order_not_open", { status: "expired", amountCents: 20 * PASS_PRICE_CENTS }]]
+  );
+
+  // Refunded in the account of the provider: after that, it cannot be credited by mistake
+  const resolution = await send(
+    "POST",
+    `/admin/payments/reviews/${reviews[0].id}/resolve`,
+    { confirm: true },
+    adminCookie
+  );
+  assert.equal(resolution.status, 204);
+  assert.deepEqual((await reconcile(paymentOrderId, payment, adminCookie)).body, {
+    error: "payment_transaction_not_in_review",
+    message: "The payment is not waiting for a review.",
+  });
+  assert.deepEqual(await sendWebhook(payment), { status: 200, body: ALREADY_PROCESSED });
+  assert.deepEqual(await readTransactions(paymentOrderId), [["resolved", "order_not_open"]]);
+  const [{ reviewedBy }] = await db.select().from(paymentTransactions);
+  assert.equal(reviewedBy, adminUserId);
+  assert.equal(await readPasses(), 0);
+});
+
+test("a payment decided while the provider is asked about it is not decided again", async () => {
+  const { adminCookie } = await createAdmin();
+  const createLatePayment = async () => {
+    const paymentOrderId = await createOrder();
+    await cancel(paymentOrderId);
+    const payment = pay(paymentOrderId);
+    await sendWebhook(payment);
+    const [{ id }] = await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.paymentOrderId, paymentOrderId));
+    const resolve = () =>
+      send("POST", `/admin/payments/reviews/${id}/resolve`, { confirm: true }, adminCookie);
+
+    return { paymentOrderId, payment, resolve };
+  };
+
+  // Another admin refunded it in the meantime
+  const refunded = await createLatePayment();
+  provider.duringNextCheck = refunded.resolve;
+  const refusal = await reconcile(refunded.paymentOrderId, refunded.payment, adminCookie);
+  assert.deepEqual(
+    [refusal.status, refusal.body.error],
+    [409, "payment_transaction_not_in_review"]
+  );
+  assert.equal(await readOrderStatus(refunded.paymentOrderId), "cancelled");
+  assert.deepEqual(await readTransactions(refunded.paymentOrderId), [
+    ["resolved", "order_not_open"],
+  ]);
+  assert.equal(await readPasses(), 0);
+
+  // The order was cancelled in the meantime
+  const cancelledOrderId = await createOrder();
+  provider.duringNextCheck = () => cancel(cancelledOrderId);
+  assert.equal((await sendWebhook(pay(cancelledOrderId))).status, 200);
+  assert.equal(await readOrderStatus(cancelledOrderId), "cancelled");
+  assert.deepEqual(await readTransactions(cancelledOrderId), [["needs_review", "order_not_open"]]);
+  assert.equal(await readPasses(), 0);
+
+  // At the same time, only one of them wins
+  const { paymentOrderId, payment, resolve } = await createLatePayment();
+  const [reconciliation, resolution] = await Promise.all([
+    reconcile(paymentOrderId, payment, adminCookie),
+    resolve(),
+  ]);
+  const isCredited = reconciliation.status === 200;
+  assert.equal(resolution.status, isCredited ? 409 : 204);
+  assert.equal(await readPasses(), isCredited ? 1 : 0);
+});
+
+test("an order past its day is expired even if the worker did not save it yet", async () => {
+  const lastMomentOrderId = await createOrder();
+  mock.timers.tick(1);
+  const lateOrderId = await createOrder([{ storeItemId: passItemId, quantity: 2 }]);
+  await db
+    .update(paymentOrders)
+    .set({ createdAt: new Date(NOW.getTime() - 1) })
+    .where(eq(paymentOrders.id, lateOrderId));
+  mock.timers.tick(DAY_IN_MS - 1);
+  playerCookie = await createSessionCookie(userId);
+
+  // Exactly one day old: the last moment
+  assert.equal((await sendWebhook(pay(lastMomentOrderId))).status, 200);
+  assert.equal(await readOrderStatus(lastMomentOrderId), "paid");
+  assert.equal(await readPasses(), 1);
+
+  // The app does not offer the link anymore
+  const { body } = await send("GET", `/payments/orders/${lateOrderId}`);
+  assert.deepEqual([body.status, body.checkoutUrl], ["expired", null]);
+  const latePayment = pay(lateOrderId, { amountCents: 2 * PASS_PRICE_CENTS });
+  assert.equal((await sendWebhook(latePayment)).status, 200);
+  assert.equal(await readOrderStatus(lateOrderId), "checkout_created");
+  assert.deepEqual(await readTransactions(lateOrderId), [["needs_review", "order_not_open"]]);
+  assert.equal(await readPasses(), 1);
+});
+
+test("a late payment confirmed only by the worker or by the return of the player is not credited", async () => {
+  const workerOrderId = await createOrder();
+  const returnOrderId = await createOrder([{ storeItemId: passItemId, quantity: 2 }]);
+  mock.timers.tick(DAY_IN_MS + 1);
+  playerCookie = await createSessionCookie(userId);
+  provider.failure = "network";
+  assert.equal((await sendWebhook(pay(workerOrderId))).status, 503);
+  provider.failure = null;
+  mock.timers.tick(3 * MINUTE_IN_MS);
+
+  await runPaymentReconciliationOnce();
+  const returned = await confirmReturn(
+    returnOrderId,
+    pay(returnOrderId, { amountCents: 2 * PASS_PRICE_CENTS })
+  );
+
+  assert.deepEqual([returned.status, returned.body.isPaymentInReview], [200, true]);
+  for (const paymentOrderId of [workerOrderId, returnOrderId]) {
+    assert.equal(await readOrderStatus(paymentOrderId), "expired");
+    assert.deepEqual(await readTransactions(paymentOrderId), [["needs_review", "order_not_open"]]);
+  }
+  assert.equal(await readPasses(), 0);
+});
+
+test("the webhooks of one order can only save a few payments, and the real one is still credited", async () => {
+  const paymentOrderId = await createOrder();
+  const sendFalseWebhook = async () => {
+    const falsePayment = { ...pay(crypto.randomUUID()), order_nsu: paymentOrderId };
+    return (await sendWebhook(falsePayment)).status;
+  };
+  for (let sentCount = 0; sentCount < 9; sentCount += 1) {
+    assert.equal(await sendFalseWebhook(), 400);
+  }
+  const statuses = await Promise.all(Array.from({ length: 8 }, sendFalseWebhook));
+
+  assert.deepEqual(statuses.sort(), [400, ...Array(7).fill(429)]);
+  assert.equal((await readTransactions(paymentOrderId)).length, 10);
+  assert.equal(provider.checksCount, 10);
+
+  const payment = pay(paymentOrderId);
+  assert.equal((await sendWebhook(payment)).body.error, "too_many_payments");
+  assert.equal((await confirmReturn(paymentOrderId, payment)).body.status, "paid");
+  assert.equal(await readPasses(), 1);
+});
+
+test("the first webhook and the return of the player at the same time do not block each other", async () => {
+  for (let quantity = 1; quantity <= 8; quantity += 1) {
+    const paymentOrderId = await createOrder([{ storeItemId: passItemId, quantity }]);
+    const payment = pay(paymentOrderId, { amountCents: quantity * PASS_PRICE_CENTS });
+    const answers = await Promise.all([
+      confirmReturn(paymentOrderId, payment),
+      sendWebhook(payment),
+      confirmReturn(paymentOrderId, payment),
+      sendWebhook(payment),
+    ]);
+
+    assert.deepEqual(
+      answers.map(({ status }) => status),
+      [200, 200, 200, 200]
+    );
+  }
+
+  assert.equal(await readPasses(), 36);
+});
+
+test("an order expires after one day, and the next purchase does not use its link", async () => {
   const paymentOrderId = await createOrder();
   const otherOrderId = await createOrder([{ storeItemId: vipItemId, quantity: 1 }]);
   mock.timers.tick(DAY_IN_MS - 1);
@@ -685,17 +936,14 @@ test("an order expires after one day, and is still credited if it is paid later"
   // The purchase does not wait for the worker to stop using the old link
   assert.notEqual(await createOrder(), paymentOrderId);
   await runPaymentReconciliationOnce();
+  assert.equal(await readOrderStatus(paymentOrderId), "expired");
   assert.equal(await readOrderStatus(otherOrderId), "expired");
-
-  assert.equal((await sendWebhook(pay(paymentOrderId))).status, 200);
-  assert.equal(await readOrderStatus(paymentOrderId), "paid");
-  assert.equal(await readPasses(), 1);
 });
 
 test("a refund is recorded by an admin, keeps the items and cannot be undone by a webhook", async () => {
   const paymentOrderId = await createOrder();
   const payment = pay(paymentOrderId);
-  const adminCookie = await createAdminCookie();
+  const { adminCookie } = await createAdmin();
   const refund = (body: object = { confirm: true }) =>
     send("POST", `/admin/payments/orders/${paymentOrderId}/refund`, body, adminCookie);
 

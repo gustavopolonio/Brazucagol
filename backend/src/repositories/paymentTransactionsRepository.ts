@@ -33,8 +33,58 @@ export async function getPaymentTransaction({
   return rows[0] ?? null;
 }
 
+/** The review of this payment waits until the transaction ends. */
+export async function getPaymentTransactionForUpdate({
+  db,
+  ...key
+}: PaymentTransactionKey & { db: Transaction }): Promise<PaymentTransaction | null> {
+  const rows = await db
+    .select()
+    .from(paymentTransactions)
+    .where(matchesKey(key))
+    .limit(1)
+    .for("update");
+
+  return rows[0] ?? null;
+}
+
+interface PaymentTransactionsOfOrderProps {
+  db: Transaction | DbClient;
+  paymentOrderId: string;
+}
+
+export async function countPaymentTransactionsOfOrder({
+  db,
+  paymentOrderId,
+}: PaymentTransactionsOfOrderProps): Promise<number> {
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.paymentOrderId, paymentOrderId));
+
+  return total;
+}
+
+export async function hasPaymentInReview({
+  db,
+  paymentOrderId,
+}: PaymentTransactionsOfOrderProps): Promise<boolean> {
+  const rows = await db
+    .select({ id: paymentTransactions.id })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.paymentOrderId, paymentOrderId),
+        eq(paymentTransactions.status, "needs_review")
+      )
+    )
+    .limit(1);
+
+  return rows.length > 0;
+}
+
 interface SaveReceivedPaymentTransactionProps extends PaymentTransactionKey {
-  db: DbClient;
+  db: Transaction;
   invoiceSlug: string;
   nextCheckAt: Date;
 }
@@ -50,9 +100,12 @@ export async function saveReceivedPaymentTransaction({
 }
 
 type ConfirmedPaymentTransaction = PaymentTransactionKey &
-  Pick<PaymentTransaction, "invoiceSlug" | "amountCents" | "paidAmountCents" | "captureMethod"> &
-  (
-    | { status: "credited"; reviewReason: null }
+  Pick<
+    PaymentTransaction,
+    "invoiceSlug" | "amountCents" | "paidAmountCents" | "captureMethod" | "reviewedBy"
+  > &
+  // With the reason why an admin was needed
+  (| { status: "credited"; reviewReason: PaymentTransaction["reviewReason"] }
     | { status: "needs_review"; reviewReason: NonNullable<PaymentTransaction["reviewReason"]> }
   );
 
@@ -193,10 +246,11 @@ interface PaymentTransactionByIdProps {
 export async function resolvePaymentReview({
   db,
   paymentTransactionId,
-}: PaymentTransactionByIdProps): Promise<boolean> {
+  reviewedBy,
+}: PaymentTransactionByIdProps & { reviewedBy: string }): Promise<boolean> {
   const rows = await db
     .update(paymentTransactions)
-    .set({ status: "resolved" })
+    .set({ status: "resolved", reviewedBy })
     .where(
       and(
         eq(paymentTransactions.id, paymentTransactionId),
