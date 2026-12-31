@@ -67,6 +67,7 @@ let clubEconomy: typeof import("@/services/clubEconomy");
 let clubTransfer: typeof import("@/services/clubTransfer");
 let playerTransfer: typeof import("@/services/playerTransfer");
 let paymentWebhook: typeof import("@/services/paymentWebhook");
+let createPaymentWebhookToken: typeof import("@/services/paymentWebhookToken").createPaymentWebhookToken;
 let transferProposalExpiration: typeof import("@/workers/transferProposalExpiration");
 
 // Undoes every change when the callback fails, like a real transaction
@@ -106,6 +107,16 @@ function findProposal(proposalId: string): FakeProposal | null {
   return database.proposals.find((proposal) => proposal.id === proposalId) ?? null;
 }
 
+function getPaymentOrder() {
+  return {
+    id: "payment-order",
+    orderNsu: ORDER_NSU,
+    playerId: TARGET_PLAYER_ID,
+    amountCents: 1000,
+    status: database.paymentOrderStatus,
+  };
+}
+
 function buildProposal(
   id: string,
   proposerClubId: string,
@@ -130,7 +141,10 @@ function mockModule(relativePath: string, namedExports: Record<string, unknown>)
 before(async () => {
   // Mocking env also keeps the .env file from being loaded
   mockModule("../env/index.ts", {
-    env: { TRANSFER_PROPOSAL_EXPIRATION_WORKER_INTERVAL_MS: 60_000 },
+    env: {
+      TRANSFER_PROPOSAL_EXPIRATION_WORKER_INTERVAL_MS: 60_000,
+      INFINITEPAY_WEBHOOK_SECRET: "unit-tests-webhook-secret-unit-tests",
+    },
   });
   mockModule("../lib/drizzle.ts", { db: fakeDb });
   mockModule("../lib/redis.ts", { redisClient: {} });
@@ -139,12 +153,10 @@ before(async () => {
   mockModule("../services/achievements.ts", { unlockAchievement: async () => {} });
   mockModule("../services/infinitePay.ts", {
     checkInfinitePayPayment: async () => ({
-      success: true,
-      paid: true,
-      amount: 1000,
-      paid_amount: 1000,
-      installments: 1,
-      capture_method: "pix",
+      isPaid: true,
+      amountCents: 1000,
+      paidAmountCents: 1000,
+      captureMethod: "pix",
     }),
   });
 
@@ -274,17 +286,23 @@ before(async () => {
   const paymentOrdersRepository = await import("@/repositories/paymentOrdersRepository");
   mockModule("../repositories/paymentOrdersRepository.ts", {
     ...paymentOrdersRepository,
-    getPaymentOrderByOrderNsuForUpdate: async () => ({
-      id: "payment-order",
-      orderNsu: ORDER_NSU,
-      playerId: TARGET_PLAYER_ID,
-      amountCents: 1000,
-      status: database.paymentOrderStatus,
-    }),
+    getPaymentOrderByOrderNsu: async () => getPaymentOrder(),
+    getPaymentOrderById: async () => getPaymentOrder(),
+    getPaymentOrderByIdForUpdate: async () => getPaymentOrder(),
+    isPaymentUsedByAnotherOrder: async () => false,
     markPaymentOrderAsPaid: async () => {
       database.paymentOrderStatus = "paid";
       return { id: "payment-order" };
     },
+  });
+
+  const paymentTransactionsRepository =
+    await import("@/repositories/paymentTransactionsRepository");
+  mockModule("../repositories/paymentTransactionsRepository.ts", {
+    ...paymentTransactionsRepository,
+    getPaymentTransaction: async () => null,
+    saveReceivedPaymentTransaction: async () => {},
+    saveConfirmedPaymentTransaction: async () => {},
   });
 
   const paymentOrderItemsRepository = await import("@/repositories/paymentOrderItemsRepository");
@@ -363,6 +381,7 @@ before(async () => {
   clubTransfer = await import("@/services/clubTransfer");
   playerTransfer = await import("@/services/playerTransfer");
   paymentWebhook = await import("@/services/paymentWebhook");
+  ({ createPaymentWebhookToken } = await import("@/services/paymentWebhookToken"));
 
   // The worker starts its interval on import, which would keep the test process open
   mock.timers.enable({ apis: ["setInterval"] });
@@ -553,13 +572,13 @@ test("useTransferPassToJoinClub succeeds and keeps the transfer when every notif
 
 test("confirmInfinitePayWebhookPayment succeeds and delivers the order when every notification fails", async () => {
   const result = await paymentWebhook.confirmInfinitePayWebhookPayment({
-    invoice_slug: "invoice-slug",
-    amount: 1000,
-    paid_amount: 1000,
-    installments: 1,
-    capture_method: "pix",
-    transaction_nsu: "transaction-nsu",
-    order_nsu: ORDER_NSU,
+    token: createPaymentWebhookToken(ORDER_NSU),
+    payload: {
+      invoice_slug: "invoice-slug",
+      amount: 1000,
+      transaction_nsu: "transaction-nsu",
+      order_nsu: ORDER_NSU,
+    },
   });
 
   assert.deepEqual(result, { success: true, message: null, alreadyProcessed: false });

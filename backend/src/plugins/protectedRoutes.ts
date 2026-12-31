@@ -1,4 +1,5 @@
 import { protectedAchievementsRoutes } from "@/routes/achievements";
+import { protectedPaymentsRoutes } from "@/routes/payments";
 import { protectedPlayersRoutes } from "@/routes/players";
 import { protectedPlayerAvatarsRoutes } from "@/routes/playerAvatars";
 import { protectedStoreRoutes } from "@/routes/store";
@@ -31,6 +32,7 @@ export async function protectedRoutes(fastify: FastifyInstance) {
       gameplayScope.register(protectedChatRoutes);
       gameplayScope.register(protectedAchievementsRoutes);
       gameplayScope.register(protectedStoreRoutes);
+      gameplayScope.register(protectedPaymentsRoutes);
       gameplayScope.register(protectedTransferMarketRoutes);
     });
 

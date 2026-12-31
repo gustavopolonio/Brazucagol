@@ -1,8 +1,12 @@
-import { env } from "@/env";
+import { z } from "zod";
 import { type CaptureMethod } from "@/db/schema";
+import { env } from "@/env";
+import { PaymentError } from "@/services/paymentError";
+import { buildPaymentWebhookUrl } from "@/services/paymentWebhookToken";
 
-const CHECKOUT_LINKS_PATH = "/invoices/public/checkout/links";
-const PAYMENT_CHECK_PATH = "/invoices/public/checkout/payment_check";
+// Documentation: https://www.infinitepay.io/checkout-documentacao
+const CHECKOUT_LINKS_PATH = "/links";
+const PAYMENT_CHECK_PATH = "/payment_check";
 const REQUEST_TIMEOUT_MS = 10000;
 
 interface InfinitePayCheckoutItemInput {
@@ -16,10 +20,7 @@ interface CreateInfinitePayCheckoutInput {
   customerName: string;
   customerEmail: string;
   items: InfinitePayCheckoutItemInput[];
-}
-
-interface CreateInfinitePayCheckoutResponse {
-  url: string;
+  validUntil: Date;
 }
 
 interface CheckInfinitePayPaymentInput {
@@ -28,69 +29,142 @@ interface CheckInfinitePayPaymentInput {
   invoiceSlug: string;
 }
 
-export interface InfinitePayPaymentCheckResponse {
-  success: boolean;
-  paid: boolean;
-  amount: number;
-  paid_amount: number;
-  installments: number;
-  capture_method: CaptureMethod;
+export type InfinitePayPaymentCheck =
+  | { isPaid: false }
+  | {
+      isPaid: true;
+      amountCents: number;
+      paidAmountCents: number;
+      captureMethod: CaptureMethod | null;
+    };
+
+const checkoutResponseSchema = z.object({ url: z.url({ protocol: /^https$/ }) });
+
+// The documentation says that `paid: true` only comes when the order, the transaction and the slug match.
+const paymentCheckResponseSchema = z.union([
+  z.object({
+    success: z.literal(true),
+    paid: z.literal(true),
+    amount: z.int().positive(),
+    paid_amount: z.int().positive(),
+    // A new method of the provider must not keep a paid order from being delivered
+    capture_method: z.enum(["credit_card", "pix"]).nullable().catch(null),
+  }),
+  z.object({ success: z.boolean(), paid: z.literal(false) }),
+  z.object({ success: z.literal(false) }),
+]);
+
+/** Only its short code, such as `external_checkout_not_enabled`: the rest of the answer can have personal data. */
+function readProviderErrorCode(responseText: string): string {
+  try {
+    const { error } = JSON.parse(responseText) as { error?: unknown };
+
+    return typeof error === "string" && /^[a-z_]{1,64}$/.test(error) ? error : "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
-async function postJson<TResponse>(
-  path: string,
-  payload: Record<string, unknown>
-): Promise<TResponse> {
-  const response = await fetch(`${env.INFINITEPAY_API_BASE_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+function createUnavailableError(reason: string): PaymentError {
+  return new PaymentError(
+    "payment_provider_unavailable",
+    "The payment provider is not available.",
+    { cause: new Error(`InfinitePay ${reason}`) }
+  );
+}
 
-  const responseText = await response.text();
-  const parsedBody =
-    responseText.length > 0 ? (JSON.parse(responseText) as Record<string, unknown>) : {};
+// Never throws the error of `fetch`, of the JSON or of the schema: they can have what was sent or received.
+async function postJson<Response>(
+  path: string,
+  payload: Record<string, unknown>,
+  responseSchema: z.ZodType<Response>
+): Promise<Response> {
+  let response: globalThis.Response;
+  let responseText: string;
+
+  try {
+    response = await fetch(new URL(path, env.INFINITEPAY_API_BASE_URL), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INFINITEPAY_API_KEY ? { "X-Api-Key": env.INFINITEPAY_API_KEY } : {}),
+      },
+      body: JSON.stringify(payload),
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    responseText = await response.text();
+  } catch (error) {
+    const reason = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
+    throw createUnavailableError(`did not answer: ${reason}`);
+  }
 
   if (!response.ok) {
-    throw new Error(
-      `InfinitePay request failed with status ${response.status}: ${JSON.stringify(parsedBody)}`
+    throw createUnavailableError(
+      `answered with status ${response.status}: ${readProviderErrorCode(responseText)}`
     );
   }
 
-  return parsedBody as TResponse;
+  try {
+    return responseSchema.parse(JSON.parse(responseText));
+  } catch {
+    throw createUnavailableError("answered something that cannot be read");
+  }
 }
 
+// The same input always makes the same request, for which the provider can return the same link.
 export async function createInfinitePayCheckoutLink({
   orderNsu,
   customerName,
   customerEmail,
   items,
-}: CreateInfinitePayCheckoutInput): Promise<CreateInfinitePayCheckoutResponse> {
-  return postJson<CreateInfinitePayCheckoutResponse>(CHECKOUT_LINKS_PATH, {
-    handle: env.INFINITEPAY_HANDLE,
-    order_nsu: orderNsu,
-    redirect_url: env.INFINITEPAY_CHECKOUT_REDIRECT_URL,
-    webhook_url: env.INFINITEPAY_CHECKOUT_WEBHOOK_URL,
-    customer: {
-      name: customerName,
-      email: customerEmail,
+  validUntil,
+}: CreateInfinitePayCheckoutInput): Promise<{ url: string }> {
+  return postJson(
+    CHECKOUT_LINKS_PATH,
+    {
+      handle: env.INFINITEPAY_HANDLE,
+      order_nsu: orderNsu,
+      redirect_url: env.INFINITEPAY_CHECKOUT_REDIRECT_URL,
+      webhook_url: buildPaymentWebhookUrl(orderNsu),
+      customer: {
+        name: customerName,
+        email: customerEmail,
+      },
+      items,
+      // The provider only accepts options with the API key
+      ...(env.INFINITEPAY_API_KEY
+        ? { options: { single_payment: true, valid_until: validUntil.toISOString() } }
+        : {}),
     },
-    items,
-  });
+    checkoutResponseSchema
+  );
 }
 
 export async function checkInfinitePayPayment({
   orderNsu,
   transactionNsu,
   invoiceSlug,
-}: CheckInfinitePayPaymentInput): Promise<InfinitePayPaymentCheckResponse> {
-  return postJson<InfinitePayPaymentCheckResponse>(PAYMENT_CHECK_PATH, {
-    handle: env.INFINITEPAY_HANDLE,
-    order_nsu: orderNsu,
-    transaction_nsu: transactionNsu,
-    slug: invoiceSlug,
-  });
+}: CheckInfinitePayPaymentInput): Promise<InfinitePayPaymentCheck> {
+  const response = await postJson(
+    PAYMENT_CHECK_PATH,
+    {
+      handle: env.INFINITEPAY_HANDLE,
+      order_nsu: orderNsu,
+      transaction_nsu: transactionNsu,
+      slug: invoiceSlug,
+    },
+    paymentCheckResponseSchema
+  );
+
+  if (!("amount" in response)) {
+    return { isPaid: false };
+  }
+
+  return {
+    isPaid: true,
+    amountCents: response.amount,
+    paidAmountCents: response.paid_amount,
+    captureMethod: response.capture_method,
+  };
 }
