@@ -291,6 +291,8 @@ export function createGameplayClient({ api, socketClient }: CreateGameplayClient
 
   return {
     attemptGoal,
+    /** For when something else changed the coins, such as a purchase. */
+    refreshCoins: coinsRefresher.refresh,
     /** For when something else changed which match the player is in, such as a transfer to another club. */
     refreshCurrentMatch: matchRefresher.refresh,
     showOutcome,
