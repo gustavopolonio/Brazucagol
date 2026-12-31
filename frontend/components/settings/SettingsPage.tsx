@@ -4,18 +4,14 @@ import { useState } from "react";
 import { Settings, Trash2, Volume2, VolumeX } from "lucide-react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
+import { DeleteAccountModal } from "@/components/settings/DeleteAccountModal";
 import { Button } from "@/components/ui/Button";
-import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { Switch } from "@/components/ui/Switch";
 
 export function SettingsPage() {
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
   const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
   const SoundIcon = isSoundEnabled ? Volume2 : VolumeX;
-
-  function handleDeleteAccount() {
-    setIsDeleteAccountModalOpen(false);
-  }
 
   return (
     <>
@@ -68,7 +64,7 @@ export function SettingsPage() {
                       Excluir conta
                     </p>
                     <p className="mt-1 text-sm font-semibold text-[var(--homepage-panel-text-muted)]">
-                      Remover jogador e histórico da conta.
+                      Apagar os seus dados pessoais e tirar o seu jogador do jogo.
                     </p>
                   </div>
                 </div>
@@ -87,14 +83,7 @@ export function SettingsPage() {
         </main>
       </PanelCard>
 
-      <ConfirmationModal
-        cancelLabel="Cancelar"
-        confirmLabel="Excluir"
-        message="Tem certeza que deseja excluir sua conta? Esta ação não poderá ser desfeita."
-        onCancel={() => setIsDeleteAccountModalOpen(false)}
-        onConfirm={handleDeleteAccount}
-        open={isDeleteAccountModalOpen}
-      />
+      {isDeleteAccountModalOpen ? <DeleteAccountModal onClose={() => setIsDeleteAccountModalOpen(false)} /> : null}
     </>
   );
 }

@@ -60,6 +60,10 @@ player sees "Crie seu jogador" (#181).
   `stores/playerProfileStore.ts` and loads again after each goal. `PlayerLink.tsx` is the link to it, in `/ranking`, in
   the members of a club and in the header of a private chat. "Mensagem privada" sends with the chat client, with the same
   draft of that chat. With mock data there is only one profile, so no name is a link.
+- `components/settings/DeleteAccountModal.tsx`: "Excluir conta" in `/configuracoes`. The nickname has to be typed as it is. It
+  calls `DELETE /users`, logs out and opens `/entrar` as a new page, so that nothing of the player stays in memory. A failure
+  keeps the window open with "Tentar novamente". With mock data it only closes the window. What the API deletes and keeps is
+  in "Account deletion" of the README of the backend.
 - `lib/game-status.ts`: `getGameStatusClient()` keeps `stores/gameStatusStore.ts` equal to `GET /game/status` (season, round
   and time of the server), for the top bar (`components/layout/RoundClock.tsx`). The clock counts to the end of the round, or
   to the start of the next one. How long is left comes only from the dates of the server, so a device with a wrong clock shows
@@ -191,7 +195,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The profile does not show the representative of the club nor the bio, which the backend does not have. The position is
   the one of `/ranking`, which counts only finished matches, and the goals include the match in progress. The profile of
   another player does not change by itself while it is open.
-- A deleted player has no profile: the screen says that the player was not found. The ranking of the home has no links.
+- The profile of a deleted player is "Jogador aposentado", with the history, the default avatar and no private message. The
+  ranking of the home has no links.
+- An account without a player cannot be deleted in the app, because `/configuracoes` asks for a player. An admin cannot either:
+  the API refuses it.
 - The options of the avatar that cost coins are not charged yet, and the API accepts them from everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
