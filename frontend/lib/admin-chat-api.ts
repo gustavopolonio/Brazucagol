@@ -1,11 +1,9 @@
+import { getFirstEntries, MAX_ENTRIES_PER_REQUEST } from "./admin-list-api.ts";
 import { apiClient, type createApiClient } from "./api-client.ts";
 import { isDateText, readList, type Unverified } from "./game-data-api.ts";
 import type { ListStart } from "./growing-list.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "delete" | "get" | "patch">;
-
-/** The most entries that each list of the administration returns at once. */
-const MAX_ENTRIES_PER_REQUEST = 100;
 
 /** The same limits as `backend/src/routes/adminChat.ts` and `adminPlayers.ts`. */
 export const MAX_ADMIN_SEARCH_LENGTH = 100;
@@ -59,10 +57,6 @@ export type NewChatMute = {
   until: Date;
 };
 
-type PagedResponse = {
-  total: number;
-};
-
 function isNamed(value: unknown): value is { name: string } {
   return typeof (value as Unverified<{ name: string }>)?.name === "string";
 }
@@ -103,36 +97,6 @@ function isFoundPlayer(value: unknown): value is FoundPlayer {
 
 /** Only for an admin: the API answers 403 to anyone else. */
 export function createAdminChatApi(client: ApiClient) {
-  /** The first `count` entries of an endpoint that is asked by the number of the page. */
-  async function getFirstEntries<Entry>(
-    path: `/${string}`,
-    listName: "mutes" | "players",
-    isEntry: (value: unknown) => value is Entry,
-    count: number,
-    { search, signal }: { search?: string; signal?: AbortSignal },
-  ): Promise<ListStart<Entry>> {
-    // The same in every request, because the server finds the start of a page with it.
-    const limit = Math.min(count, MAX_ENTRIES_PER_REQUEST);
-    const entries: Entry[] = [];
-    let total = 0;
-
-    for (let page = 1; (page - 1) * limit < count; page += 1) {
-      const response = await client.get<Unverified<PagedResponse & Record<typeof listName, unknown[]>>>(path, {
-        query: { limit, page, search },
-        signal,
-      });
-
-      entries.push(...readList(response?.[listName], isEntry));
-      total = typeof response?.total === "number" ? response.total : 0;
-
-      if (page * limit >= total) {
-        break;
-      }
-    }
-
-    return { hasMore: total > count, items: entries.slice(0, count) };
-  }
-
   return {
     /** The `count` latest messages, from the newest one to the oldest one. */
     async getLatestMessages(
@@ -175,12 +139,12 @@ export function createAdminChatApi(client: ApiClient) {
 
     /** The `count` mutes that end first. */
     getActiveMutes(count: number, signal?: AbortSignal): Promise<ListStart<ActiveChatMute>> {
-      return getFirstEntries("/admin/chat/mutes", "mutes", isActiveChatMute, count, { signal });
+      return getFirstEntries(client, "/admin/chat/mutes", "mutes", isActiveChatMute, count, { signal });
     },
 
     /** The players that have `search`, which cannot be empty, in the name. The shortest names come first. */
     findPlayers(search: string, count: number, signal?: AbortSignal): Promise<ListStart<FoundPlayer>> {
-      return getFirstEntries("/admin/players", "players", isFoundPlayer, count, { search, signal });
+      return getFirstEntries(client, "/admin/players", "players", isFoundPlayer, count, { search, signal });
     },
 
     /**

@@ -82,6 +82,13 @@ player sees "Crie seu jogador" (#181).
   post. So the preview always follows that page, and shows the markdown the same way (#175). The dates are in Brasília time, and an edit sends only the fields that changed.
 - `components/admin/useAdminList.ts`: a list of the chat moderation in `/admin`. "Ver mais" and every action load it again
   from the first item, so it has no repeated or missing items when the chat moves meanwhile.
+- `components/admin/seasons`: the seasons, the league and the cups in `/admin`, with the `/admin/seasons` endpoints of
+  `backend/README.md`. `SeasonPreviewModal.tsx` sends the action with `dryRun: true`, shows what it would do, and only then
+  lets the admin send `confirm: true`. The league and the cup are confirmed with the clubs of the preview, in the same order,
+  so what is saved is what was shown. Creating a season and cancelling a start have no preview in the API. When the server
+  answers `season_would_block_rollover`, the screen explains it and sends `skipRollover: true` only if the admin insists.
+  `lib/admin-season-messages.ts` has the text of each refusal, and a test reads the codes of the backend: a new 409 without
+  a text fails it. The limits of the prizes and the names of the standard cups are copies in `admin-seasons-view.ts`.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -145,6 +152,12 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The reason of a mute is required, and only the admins see it. A mute from before that may not have one, and shows "Sem
   motivo registrado". `GET /admin/players` does not say if the player is already muted, so the search always offers to
   mute and to end the mute.
+- "Temporadas" in `/admin` does not change by itself: it is loaded again after each action. The API does not say if the prizes
+  of a cup were paid, so "Editar regras" is offered until the next season exists, and the server refuses it after the payment.
+- A cup is created without `repeatInNextSeason`, because the API only takes it in an edit. When the choice is not the
+  default one, the screen sends an edit right after the creation, and says so if only the edit fails.
+- "Temporadas" cannot choose the clubs of each division (they are drawn), nor change the pauses and the days before the next
+  season (`/seasons/:seasonId/next-season-delay`).
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,

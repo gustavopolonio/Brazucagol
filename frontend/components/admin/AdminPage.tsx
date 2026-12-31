@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { ChatModeration } from "@/components/admin/chat/ChatModeration";
 import { AdminNews } from "@/components/admin/news/AdminNews";
+import { AdminSeasons } from "@/components/admin/seasons/AdminSeasons";
 import { BackgroundPitch } from "@/components/layout/BackgroundPitch";
 import { OldScoreboardLogo } from "@/components/layout/OldScoreboardLogo";
 import { PanelCard } from "@/components/layout/PanelCard";
@@ -40,7 +41,10 @@ export function AdminPage() {
         >
           {/* One next to the other instead of tabs, so that a post that is being written is never lost. */}
           <div className="grid gap-5 rounded-b-[18px] border border-border bg-[linear-gradient(180deg,var(--card)_0%,var(--homepage-panel-surface-soft)_100%)] px-3 pt-10 pb-4 md:px-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
-            <AdminNews />
+            <div className="grid min-w-0 gap-5">
+              <AdminNews />
+              <AdminSeasons />
+            </div>
             <ChatModeration />
           </div>
         </PanelCard>

@@ -4,7 +4,23 @@ import { test } from "node:test";
 import { getAdminErrorFeedback, type AdminAction } from "./admin-messages.ts";
 import { ApiError, NO_RESPONSE_STATUS } from "./api-client.ts";
 
-const ACTIONS: AdminAction[] = ["deleteMessage", "deleteNews", "mute", "saveNews", "unmute"];
+const ACTIONS: AdminAction[] = [
+  "cancelSeasonStart",
+  "createCup",
+  "createLeague",
+  "createSeason",
+  "deleteCup",
+  "deleteLeague",
+  "deleteMessage",
+  "deleteNews",
+  "deleteSeason",
+  "editCup",
+  "mute",
+  "rolloverSeason",
+  "saveNews",
+  "startSeason",
+  "unmute",
+];
 
 function getText(action: AdminAction, status: number): string {
   return getAdminErrorFeedback(action, new ApiError({ serverMessage: "Internal detail", status })).text;

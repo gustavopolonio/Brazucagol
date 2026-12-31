@@ -1,22 +1,56 @@
 import { ApiError } from "./api-client.ts";
 import type { ActionFeedback } from "./transfer-messages.ts";
 
-export type AdminAction = "deleteMessage" | "deleteNews" | "mute" | "saveNews" | "unmute";
+export type SeasonAction =
+  | "cancelSeasonStart"
+  | "createCup"
+  | "createLeague"
+  | "createSeason"
+  | "deleteCup"
+  | "deleteLeague"
+  | "deleteSeason"
+  | "editCup"
+  | "rolloverSeason"
+  | "startSeason";
+
+export type AdminAction = SeasonAction | "deleteMessage" | "deleteNews" | "mute" | "saveNews" | "unmute";
+
+const SEASON_NOT_FOUND_TEXT = "Esta temporada não existe mais.";
 
 const NOT_FOUND_TEXTS: Record<AdminAction, string> = {
+  cancelSeasonStart: SEASON_NOT_FOUND_TEXT,
+  createCup: SEASON_NOT_FOUND_TEXT,
+  createLeague: SEASON_NOT_FOUND_TEXT,
+  createSeason: SEASON_NOT_FOUND_TEXT,
+  deleteCup: "Esta copa já tinha sido apagada.",
+  deleteLeague: "Esta liga já tinha sido apagada.",
   deleteMessage: "Esta mensagem não existe neste chat ou já foi apagada.",
   deleteNews: "Esta notícia já tinha sido apagada.",
+  deleteSeason: "Esta temporada já tinha sido apagada.",
+  editCup: "Esta copa foi apagada, então não pode ser alterada.",
   mute: "Este jogador não existe mais.",
+  rolloverSeason: SEASON_NOT_FOUND_TEXT,
   saveNews: "Esta notícia foi apagada, então não pode ser alterada.",
+  startSeason: SEASON_NOT_FOUND_TEXT,
   unmute: "Este jogador não existe mais.",
 };
 
 /** Without a clear answer the action may have been done, so the admin must not just try again. */
 const UNKNOWN_RESULT_TEXTS: Record<AdminAction, string> = {
+  cancelSeasonStart: "Não foi possível confirmar se o início foi cancelado. Confira a lista antes de tentar de novo.",
+  createCup: "Não foi possível confirmar se a copa foi criada. Confira a lista antes de tentar de novo.",
+  createLeague: "Não foi possível confirmar se a liga foi criada. Confira a lista antes de tentar de novo.",
+  createSeason: "Não foi possível confirmar se a temporada foi criada. Confira a lista antes de tentar de novo.",
+  deleteCup: "Não foi possível confirmar se a copa foi apagada. Confira a lista antes de tentar de novo.",
+  deleteLeague: "Não foi possível confirmar se a liga foi apagada. Confira a lista antes de tentar de novo.",
   deleteMessage: "Não foi possível confirmar se a mensagem foi apagada. Tente novamente.",
   deleteNews: "Não foi possível confirmar se a notícia foi apagada. Confira a lista antes de tentar de novo.",
+  deleteSeason: "Não foi possível confirmar se a temporada foi apagada. Confira a lista antes de tentar de novo.",
+  editCup: "Não foi possível confirmar se as regras foram salvas. Confira a lista antes de tentar de novo.",
   mute: "Não foi possível confirmar se o jogador foi silenciado. Tente novamente.",
+  rolloverSeason: "Não foi possível confirmar se a próxima temporada foi criada. Confira a lista antes de tentar de novo.",
   saveNews: "Não foi possível confirmar se a notícia foi salva. Confira a lista antes de tentar de novo.",
+  startSeason: "Não foi possível confirmar se o início foi marcado. Confira a lista antes de tentar de novo.",
   unmute: "Não foi possível confirmar se o jogador pode escrever de novo. Tente novamente.",
 };
 
