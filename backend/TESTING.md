@@ -66,6 +66,11 @@ code, so their queries do not belong in the `repositories` layer.
 - Use of one, several or all items; the time starts now or is added to the active VIP (U, I)
 - Refused: not enough items, wrong item, invalid quantity (U, I); concurrent use never spends more items than
   the player has (I)
+- Expiry: 30 days for the prizes of the players, end of the next season for the ones of the clubs, also after they are given
+  to a player and when the season changes its dates; never for a purchase; inventories and notifications (U, I)
+- The lots that expire first are used and given first, and the expired ones never; concurrent gifts never give more than
+  the club has (U, I)
+- Limit of 21 active days: refused whole, with how much still fits (U, I); never exceeded by concurrent activations (I)
 - Activation caps the running cooldowns and the next auto goal at 5 minutes, without creating them (I)
 
 ### Transfers and proposals
@@ -134,8 +139,8 @@ code, so their queries do not belong in the `repositories` layer.
 - HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
   time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
   login and the return from Google; session and roles in the other routes
-- Payments: checkout and webhook
-- Store purchases with coins, club inventory and giving items to players
+- Payments: checkout, and the refusals of the webhook
+- Store purchases with coins
 - Club presidency, roles and the squad picking of the Copa Brazuca
 - Season pauses, which clubs are promoted and relegated by the rollover, third-place match
 - Chat, news, notifications list, transfer market search

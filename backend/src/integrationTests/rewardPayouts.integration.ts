@@ -15,10 +15,12 @@ import {
   readAchievementCodes,
   readClubCoins,
   readClubItemQuantity,
+  readClubLotExpiries,
   readNotifications,
   readPayouts,
   readPlayer,
   readPlayerItemQuantity,
+  readPlayerLotExpiries,
 } from "@/integrationTests/fixtures";
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
@@ -34,6 +36,7 @@ import { processSeasonRecordRewards } from "@/services/seasonRecordRewardsServic
 const NOW = new Date("2026-03-10T15:30:00.000Z");
 const HOUR_KEY = "2026031011";
 const CONCURRENT_RUNS = 5;
+const PLAYER_VIP_EXPIRES_AT = new Date("2026-04-09T15:30:00.000Z"); // 30 days after NOW
 
 let firstPlayerId: string;
 let secondPlayerId: string;
@@ -65,6 +68,10 @@ async function countPaidRuns<Result>(
 }
 
 async function readRewards(playerId: string, vipHours: number) {
+  assert.deepEqual(await readPlayerLotExpiries(playerId), [
+    { expiresAt: PLAYER_VIP_EXPIRES_AT, expiresAfterSeasonId: null },
+  ]);
+
   return {
     coins: (await readPlayer(playerId)).coins,
     vips: await readPlayerItemQuantity(playerId, await getVipItemId(vipHours * HOUR_IN_SECONDS)),
@@ -188,6 +195,9 @@ test("the league and cup prizes are paid once per club under concurrent calls", 
   assert.equal(await readClubCoins(runnerUpClubId), 90000 + 120000);
   assert.equal(await readClubItemQuantity(championClubId, vipItemId), 35 + 25);
   assert.equal(await readClubItemQuantity(runnerUpClubId, vipItemId), 25 + 35);
+  assert.deepEqual(await readClubLotExpiries(championClubId), [
+    { expiresAt: null, expiresAfterSeasonId: seasonId },
+  ]);
   assert.equal((await readPayouts()).length, 4);
 });
 

@@ -1,10 +1,11 @@
 import { db } from "@/lib/drizzle";
 import { getLevelWithNextRequirement } from "@/repositories/levelsRepository";
-import { listPlayerInventoryItemsByPlayerId } from "@/repositories/playerItemsRepository";
+import { listPlayerInventoryLotsByPlayerId } from "@/repositories/playerItemsRepository";
 import { getPlayerUnreadNotificationCount } from "@/repositories/playerNotificationsRepository";
 import { getPlayerProfileByUserId } from "@/repositories/playerRepository";
 import { getPlayerGoals } from "@/repositories/playerTotalStatsRepository";
 import { getLatestStartedSeason } from "@/repositories/seasonRepository";
+import { buildInventory } from "@/services/itemLots";
 import { isVipActive } from "@/utils/gameplay";
 
 interface GetLoggedPlayerProfileParams {
@@ -22,10 +23,10 @@ export async function getLoggedPlayerProfile({ userId }: GetLoggedPlayerProfileP
     throw new Error("Player not found.");
   }
 
-  const [level, goals, items, unreadNotificationsCount] = await Promise.all([
+  const [level, goals, lots, unreadNotificationsCount] = await Promise.all([
     getLevelWithNextRequirement({ db, levelId: player.level }),
     getPlayerGoals({ db, playerId: player.id, seasonId: season?.id ?? null }),
-    listPlayerInventoryItemsByPlayerId({ db, playerId: player.id }),
+    listPlayerInventoryLotsByPlayerId({ db, playerId: player.id }),
     getPlayerUnreadNotificationCount({ db, playerId: player.id }),
   ]);
 
@@ -52,7 +53,7 @@ export async function getLoggedPlayerProfile({ userId }: GetLoggedPlayerProfileP
     club: player.club ? { ...player.club, role: player.clubRole } : null,
     // Club of a scheduled transfer, joined when the current round ends.
     nextClub: player.nextClub,
-    items,
+    items: buildInventory(lots, currentDate).items,
     unreadNotificationsCount,
   };
 }

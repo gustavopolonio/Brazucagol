@@ -2,7 +2,7 @@
 // never uses them.
 import "@/integrationTests/setup";
 import crypto from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sum } from "drizzle-orm";
 import { type StoredCupRules } from "@/config/cupRules";
 import {
   clubItems,
@@ -227,6 +227,8 @@ interface GivePlayerItemProps {
   playerId: string;
   itemId: string;
   quantity: number;
+  expiresAt?: Date;
+  expiresAfterSeasonId?: string;
 }
 
 export async function givePlayerItem(playerItem: GivePlayerItemProps): Promise<void> {
@@ -237,6 +239,8 @@ interface GiveClubItemProps {
   clubId: string;
   itemId: string;
   quantity: number;
+  expiresAt?: Date;
+  expiresAfterSeasonId?: string;
 }
 
 export async function giveClubItem(clubItem: GiveClubItemProps): Promise<void> {
@@ -270,20 +274,43 @@ export async function readPlayerTotalStats(playerId: string) {
   return totalStats;
 }
 
+// Every lot, also the expired ones
 export async function readPlayerItemQuantity(playerId: string, itemId: string): Promise<number> {
-  const [playerItem] = await db
-    .select({ quantity: playerItems.quantity })
+  const [{ quantity }] = await db
+    .select({ quantity: sum(playerItems.quantity) })
     .from(playerItems)
     .where(and(eq(playerItems.playerId, playerId), eq(playerItems.itemId, itemId)));
-  return playerItem?.quantity ?? 0;
+  return Number(quantity);
 }
 
+// Every lot, also the expired ones
 export async function readClubItemQuantity(clubId: string, itemId: string): Promise<number> {
-  const [clubItem] = await db
-    .select({ quantity: clubItems.quantity })
+  const [{ quantity }] = await db
+    .select({ quantity: sum(clubItems.quantity) })
     .from(clubItems)
     .where(and(eq(clubItems.clubId, clubId), eq(clubItems.itemId, itemId)));
-  return clubItem?.quantity ?? 0;
+  return Number(quantity);
+}
+
+// How the lots of an owner expire, without the repeated ones
+export async function readPlayerLotExpiries(playerId: string) {
+  return db
+    .selectDistinct({
+      expiresAt: playerItems.expiresAt,
+      expiresAfterSeasonId: playerItems.expiresAfterSeasonId,
+    })
+    .from(playerItems)
+    .where(eq(playerItems.playerId, playerId));
+}
+
+export async function readClubLotExpiries(clubId: string) {
+  return db
+    .selectDistinct({
+      expiresAt: clubItems.expiresAt,
+      expiresAfterSeasonId: clubItems.expiresAfterSeasonId,
+    })
+    .from(clubItems)
+    .where(eq(clubItems.clubId, clubId));
 }
 
 export async function readStandings(clubId: string) {

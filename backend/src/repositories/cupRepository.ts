@@ -158,6 +158,7 @@ export type FinishedCupRow = Pick<
 > & {
   cupName: Competition["name"];
   cupRules: Competition["cupRules"];
+  seasonId: Competition["seasonId"];
   thirdPlaceClubId: Match["winnerClubId"]; // null when the cup has no third-place match
 };
 
@@ -179,6 +180,7 @@ export async function listFinishedCups({
       competitionId: matches.competitionId,
       cupName: competitions.name,
       cupRules: competitions.cupRules,
+      seasonId: competitions.seasonId,
       clubHomeId: matches.clubHomeId,
       clubAwayId: matches.clubAwayId,
       winnerClubId: matches.winnerClubId,

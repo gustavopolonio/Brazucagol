@@ -6,6 +6,7 @@ import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { buildSeasonLeaderboardKey } from "@/redis/keys/leaderboard";
 import { evaluateRankAchievements } from "@/services/achievements";
+import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonLeaderboardReward = {
@@ -162,6 +163,7 @@ export async function processSeasonLeaderboardRewards(
     };
   }
 
+  const vipExpiry = getPlayerPrizeVipExpiry(new Date());
   const rewardedPlayers = await db.transaction(async (transaction) => {
     const isPayoutCreated = await tryCreateRewardPayout({
       db: transaction,
@@ -220,6 +222,7 @@ export async function processSeasonLeaderboardRewards(
         playerId: winner.playerId,
         itemId: vipItemId,
         quantityToIncrease: reward.vipQuantity,
+        expiry: vipExpiry,
       });
 
       paidWinners.push(winner);
@@ -247,6 +250,7 @@ export async function processSeasonLeaderboardRewards(
         payload: {
           itemId: rewardedPlayer.vipItemId,
           quantity: rewardedPlayer.vipQuantity,
+          lots: [toItemLot({ ...vipExpiry, quantity: rewardedPlayer.vipQuantity })],
           reason: SEASON_LEADERBOARD_REWARD_REASON,
           seasonId,
           placement: rewardedPlayer.placement,

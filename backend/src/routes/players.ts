@@ -28,6 +28,7 @@ import {
   getLoggedPlayerTransferProposalsPage,
 } from "@/services/playerTransferProposals";
 import { consumeLoggedPlayerVip } from "@/services/playerVipConsumption";
+import { ActiveVipLimitError } from "@/services/vipError";
 import { canCreatePlayer } from "@/lib/authorization";
 import { getViolatedUniqueIndex } from "@/lib/databaseErrors";
 import { avatarConfigSchema, readStoredAvatarConfig } from "@/utils/avatarConfig";
@@ -437,6 +438,10 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       return reply.status(200).send(result);
     } catch (error) {
       request.log.error(error, "Failed to consume VIP item");
+
+      if (error instanceof ActiveVipLimitError) {
+        return reply.status(error.statusCode).send(error.payload);
+      }
 
       if (error instanceof Error) {
         if (error.message === "Player not found." || error.message === "Store item not found.") {

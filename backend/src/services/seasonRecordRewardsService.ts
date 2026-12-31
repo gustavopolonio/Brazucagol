@@ -10,6 +10,7 @@ import { getSeasonRecord } from "@/repositories/seasonRecordsRepository";
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { unlockAchievementForPlayers } from "@/services/achievements";
+import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type SeasonRecordReward = {
@@ -85,6 +86,7 @@ export async function processSeasonRecordRewards({
   const reward = SEASON_RECORD_REWARD_BY_TYPE[type];
   const rewardReason = SEASON_RECORD_REWARD_REASON[type];
 
+  const vipExpiry = getPlayerPrizeVipExpiry(new Date());
   const rewardedPlayers = await db.transaction(async (transaction) => {
     const isPayoutCreated = await tryCreateRewardPayout({
       db: transaction,
@@ -129,6 +131,7 @@ export async function processSeasonRecordRewards({
         playerId: recordHolder.playerId,
         itemId: vipItem.id,
         quantityToIncrease: reward.vipQuantity,
+        expiry: vipExpiry,
       });
 
       paidRecordHolders.push(recordHolder);
@@ -148,6 +151,7 @@ export async function processSeasonRecordRewards({
         payload: {
           itemId: rewardedPlayer.vipItemId,
           quantity: reward.vipQuantity,
+          lots: [toItemLot({ ...vipExpiry, quantity: reward.vipQuantity })],
           reason: rewardReason,
           seasonId,
           recordType: type,

@@ -1,13 +1,16 @@
+import { MAX_ACTIVE_VIP_SECONDS } from "@/config/vip";
 import { db } from "@/lib/drizzle";
 import { insertPlayerItemUsageLog } from "@/repositories/itemUsageLogsRepository";
 import {
-  decrementPlayerItemQuantity,
-  getPlayerItemQuantityForUpdate,
+  decrementPlayerItemLot,
+  listPlayerItemLotsForUpdate,
 } from "@/repositories/playerItemsRepository";
 import { getPlayerVipForUpdate, updatePlayerVipExpiresAt } from "@/repositories/playerRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
 import { unlockAchievement } from "@/services/achievements";
 import { capCooldownsForActiveVip } from "@/services/gameplayPresenceStore";
+import { isLotExpired, sumLotQuantities, takeFromLots } from "@/services/itemLots";
+import { ActiveVipLimitError } from "@/services/vipError";
 import { isVipActive } from "@/utils/gameplay";
 import { assertPositiveInteger } from "@/utils/validation";
 
@@ -63,43 +66,53 @@ async function consumeVipItemQuantity({
       throw new Error("VIP item has invalid durationSeconds.");
     }
 
-    const playerVipItemQuantity = await getPlayerItemQuantityForUpdate({
+    const playerVipLots = await listPlayerItemLotsForUpdate({
       db: transaction,
       playerId,
       itemId,
     });
+    // After the locks: a lot can expire, and the active VIP end, while waiting for them.
+    const currentDate = new Date();
+    const usableVipLots = playerVipLots.filter((lot) => !isLotExpired(lot, currentDate));
+    const usableQuantity = sumLotQuantities(usableVipLots);
+    const quantityToConsume = quantity === "all" ? usableQuantity : quantity;
+    const consumedLots = takeFromLots({ lots: usableVipLots, quantity: quantityToConsume });
 
-    if (!playerVipItemQuantity || playerVipItemQuantity.quantity < 1) {
+    if (quantityToConsume < 1 || !consumedLots) {
       throw new Error("Player does not have enough VIP item quantity.");
-    }
-
-    const quantityToConsume = quantity === "all" ? playerVipItemQuantity.quantity : quantity;
-
-    if (playerVipItemQuantity.quantity < quantityToConsume) {
-      throw new Error("Player does not have enough VIP item quantity.");
-    }
-
-    const consumedVipItem = await decrementPlayerItemQuantity({
-      db: transaction,
-      playerId,
-      itemId,
-      quantityToDecrease: quantityToConsume,
-    });
-
-    if (!consumedVipItem) {
-      throw new Error("Unable to consume VIP item.");
     }
 
     const totalDurationSeconds = storeItem.durationSeconds * quantityToConsume;
     assertPositiveInteger(totalDurationSeconds, "totalDurationSeconds");
 
-    const currentDate = new Date();
     const vipDurationStartAt = isVipActive(player.vipExpiresAt, currentDate)
       ? player.vipExpiresAt
       : currentDate;
     const newVipExpiresAt = new Date(
       vipDurationStartAt.getTime() + totalDurationSeconds * SECONDS_TO_MILLISECONDS
     );
+
+    const maxVipExpiresAt =
+      currentDate.getTime() + MAX_ACTIVE_VIP_SECONDS * SECONDS_TO_MILLISECONDS;
+
+    if (newVipExpiresAt.getTime() > maxVipExpiresAt) {
+      const availableMilliseconds = maxVipExpiresAt - vipDurationStartAt.getTime();
+      throw new ActiveVipLimitError(
+        Math.max(0, Math.floor(availableMilliseconds / SECONDS_TO_MILLISECONDS))
+      );
+    }
+
+    for (const { lot, quantity: quantityToDecrease } of consumedLots) {
+      const consumedLot = await decrementPlayerItemLot({
+        db: transaction,
+        lotId: lot.id,
+        quantityToDecrease,
+      });
+
+      if (!consumedLot) {
+        throw new Error("Unable to consume VIP item.");
+      }
+    }
 
     const updatedPlayerVip = await updatePlayerVipExpiresAt({
       db: transaction,
@@ -127,7 +140,7 @@ async function consumeVipItemQuantity({
       playerId,
       itemId,
       quantityConsumed: quantityToConsume,
-      remainingQuantity: consumedVipItem.quantity,
+      remainingQuantity: usableQuantity - quantityToConsume,
       newVipExpiresAt,
     };
   });

@@ -1,5 +1,6 @@
-import { listClubInventoryItemsByClubId } from "@/repositories/clubItemsRepository";
+import { listClubInventoryLotsByClubId } from "@/repositories/clubItemsRepository";
 import { assertClubManagementAccess } from "@/services/clubAccess";
+import { buildInventory } from "@/services/itemLots";
 import { db } from "@/lib/drizzle";
 
 export interface GetClubInventoryParams {
@@ -13,12 +14,10 @@ export async function getClubInventory({ userId, clubId }: GetClubInventoryParam
     clubId,
   });
 
-  const items = await listClubInventoryItemsByClubId({
+  const lots = await listClubInventoryLotsByClubId({
     db,
     clubId,
   });
 
-  return {
-    items,
-  };
+  return buildInventory(lots, new Date());
 }

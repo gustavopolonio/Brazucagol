@@ -236,6 +236,8 @@ interface GetPlayerVipForUpdateProps {
   playerId: string;
 }
 
+// "no key": who is adding a new lot of items to the player does not wait for this lock. That could be a
+// deadlock, because the activation of a VIP waits for the lots after it.
 export async function getPlayerVipForUpdate({
   db,
   playerId,
@@ -248,7 +250,7 @@ export async function getPlayerVipForUpdate({
     where ${players.id} = ${playerId}
       and ${players.deletedAt} is null
     limit 1
-    for update
+    for no key update
   `);
 
   // Raw SQL skips the column mapping, so timestamps arrive as strings.
