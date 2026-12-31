@@ -11,9 +11,6 @@ export type StoreItem = {
   realMoneyPriceCents: number;
 };
 
-export const simulatedCheckoutUrl =
-  "https://checkout.infinitepay.io/brazucagol?lenc=G5EBIIzURjcLL7JVUIf3v9bekZLW-SaNSijUVZk90QaERqgikuKtO5BiSPW33mqrLwjC7PMSCv2kUUKB5txksI6zQqYSPRFV31WZz67A6PW4nbbAXdhiX-E1Zf4vBsKQjR8VAdTjBxoF2CeDfjrfHnrvs0RaB7FlCSgfCfDMMFBMSWdUrvKY3ZinPsSTaDNPogLba-b94vzO3zK6ZrmPHuk8PZ4c24VdvptW0WSz4wj77HXj6Y096b1i1FhwPnuaCCfBfNJ-702oIPzR5odkjN0us7hEbE4v55N2Gzxa9UIsmQPhmAKuEnA2TcFzKyHSSQSRyQUkNjKQG89IX0ywgesXRzQMdGnNtOrzqq9mWd9Cl1lcIjY.v1.eafc8cf398cfaf2e";
-
 export const storeItems: StoreItem[] = [
   {
     id: "8ee2a2c0-a01b-4f8a-8639-7fbbff7f8516",

@@ -7,11 +7,7 @@ import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { StoreCart } from "@/components/store/StoreCart";
 import { StoreItemCard } from "@/components/store/StoreItemCard";
 import { StoreTypeSection } from "@/components/store/StoreTypeSection";
-import {
-  simulatedCheckoutUrl,
-  storeItems,
-  type StoreItemType,
-} from "@/components/store/store-data";
+import { storeItems, type StoreItemType } from "@/components/store/store-data";
 import {
   getCartItems,
   getCartTotalCents,
@@ -28,9 +24,10 @@ const storeTypeDescriptions: Record<StoreItemType, string> = {
   transfer_pass: "Disponível para compra com dinheiro real ou moedas do jogo. Selecione abaixo o modo de compra que preferir.",
 };
 
-/** Only the mock data has a cart: the purchase with real money, which needs it, is not in the app yet (#153). */
+/** Only the mock data has a cart. Its purchase is only a message: it never opens a real checkout. */
 export function MockStore() {
   const [cartQuantities, setCartQuantities] = useState<CartQuantities>({});
+  const [isPurchaseSimulated, setIsPurchaseSimulated] = useState(false);
 
   const itemsByType = useMemo(() => groupStoreItemsByType(storeItems), []);
   const cartItems = getCartItems(storeItems, cartQuantities);
@@ -55,6 +52,7 @@ export function MockStore() {
   }));
 
   function handleCartQuantityChange(storeItemId: string, nextQuantity: number) {
+    setIsPurchaseSimulated(false);
     setCartQuantities((currentCartQuantities) => {
       const safeQuantity = Math.max(nextQuantity, 0);
 
@@ -71,8 +69,9 @@ export function MockStore() {
     });
   }
 
-  function handleRealMoneyCheckout() {
-    window.location.href = simulatedCheckoutUrl;
+  function handleCheckout() {
+    setCartQuantities({});
+    setIsPurchaseSimulated(true);
   }
 
   return (
@@ -84,9 +83,14 @@ export function MockStore() {
           cartItems={cartItems}
           cartTotalCents={cartTotalCents}
           cartTotalCoins={cartTotalCoins}
-          onCheckout={handleRealMoneyCheckout}
+          onCheckout={handleCheckout}
           totalCartQuantity={totalCartQuantity}
         />
+        {isPurchaseSimulated ? (
+          <div role="status">
+            <InfoBox>Compra de demonstração: nenhum pagamento foi feito.</InfoBox>
+          </div>
+        ) : null}
         <InfoBox>
           Após a compra, os itens podem levar alguns minutos para ficarem disponíveis no seu inventário.
         </InfoBox>
