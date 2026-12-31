@@ -9,9 +9,19 @@ import { isInstagramHandle, toInstagramHandle } from "../../lib/instagram.ts";
 
 export const STORY_FILE_NAME = "brazucagol-story.png";
 
-type ShareImage = {
+export const STORY_VIDEO_FILE_NAME = "brazucagol-story.mp4";
+
+export type StoryMedia = "image" | "video";
+
+const DOWNLOADED_TEXTS: Record<StoryMedia, string> = {
+  image: "Imagem baixada! Agora abra o Instagram no celular e poste ela no Story.",
+  video: "Vídeo baixado! Agora abra o Instagram no celular e poste ele no Story.",
+};
+
+type ShareFile = {
   canShareFiles: boolean;
   download: () => void;
+  media: StoryMedia;
   share: () => Promise<void>;
 };
 
@@ -51,10 +61,10 @@ export function getStoryPlayer({ avatar, invite, playerProfile }: StorySources):
 }
 
 /**
- * On a phone, opens the share sheet with the image, where the player chooses Instagram. Without it, downloads the image.
+ * On a phone, opens the share sheet with the file, where the player chooses Instagram. Without it, downloads the file.
  * `null` when there is nothing to say: the browser shows what happened, also when the player gives up.
  */
-export async function shareStory({ canShareFiles, download, share }: ShareImage): Promise<ActionFeedback | null> {
+export async function shareStory({ canShareFiles, download, media, share }: ShareFile): Promise<ActionFeedback | null> {
   if (canShareFiles) {
     try {
       await share();
@@ -70,7 +80,7 @@ export async function shareStory({ canShareFiles, download, share }: ShareImage)
 
   download();
 
-  return { text: "Imagem baixada! Agora abra o Instagram no celular e poste ela no Story.", tone: "success" };
+  return { text: DOWNLOADED_TEXTS[media], tone: "success" };
 }
 
 /** What is wrong with the "@" that was typed, or `undefined`. */

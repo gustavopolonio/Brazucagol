@@ -3,7 +3,13 @@ import { test } from "node:test";
 
 import type { ShareClaim } from "../../lib/share-claims-api.ts";
 import { DEFAULT_AVATAR_3D_CONFIG } from "../avatar3d/avatar3dConfig.ts";
-import { getInstagramHandleError, getShareClaimView, getStoryPlayer, shareStory } from "./share-view.ts";
+import {
+  getInstagramHandleError,
+  getShareClaimView,
+  getStoryPlayer,
+  shareStory,
+  type StoryMedia,
+} from "./share-view.ts";
 
 const CLAIM: ShareClaim = {
   createdAt: "2026-12-30T18:00:00.000Z",
@@ -53,11 +59,12 @@ test("a failure is shown only while what failed is missing", () => {
   assert.equal(getStoryPlayer({ ...READY_SOURCES, playerProfile: { failure: FAILURE, profile: PROFILE } }).status, "ready");
 });
 
-async function runShare(canShareFiles: boolean, error?: Error) {
+async function runShare(canShareFiles: boolean, error?: Error, media: StoryMedia = "image") {
   const calls: string[] = [];
   const feedback = await shareStory({
     canShareFiles,
     download: () => calls.push("download"),
+    media,
     share: async () => {
       calls.push("share");
 
@@ -76,6 +83,9 @@ test("shares the image when the device can, or else downloads it", async () => {
   const { calls, feedback } = await runShare(false);
   assert.deepEqual(calls, ["download"]);
   assert.match(feedback?.text ?? "", /Imagem baixada/);
+
+  const { feedback: videoFeedback } = await runShare(false, undefined, "video");
+  assert.match(videoFeedback?.text ?? "", /Vídeo baixado/);
 });
 
 test("a player who gives up of sharing gets no download, but a browser that refuses does", async () => {
