@@ -20,6 +20,8 @@ export type StoreCatalogItem = {
 
 export type CoinStoreItem = StoreCatalogItem & { coinPrice: number };
 
+export type RealMoneyStoreItem = StoreCatalogItem & { realMoneyPriceCents: number };
+
 /** One purchase of `GET /players/purchases`. It has the same fields as the ones of a club. */
 export type PlayerPurchase = ClubPurchase;
 
@@ -45,6 +47,10 @@ function isStoreItemResponse(value: unknown): value is StoreItemResponse {
 
 export function isSoldForCoins(item: StoreCatalogItem): item is CoinStoreItem {
   return item.coinPrice !== null;
+}
+
+export function isSoldForRealMoney(item: StoreCatalogItem): item is RealMoneyStoreItem {
+  return item.realMoneyPriceCents !== null;
 }
 
 /** The store of the logged in player. The server decides every purchase: here it is only asked for. */

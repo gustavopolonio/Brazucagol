@@ -4,18 +4,26 @@ import { StoreItemFrame } from "@/components/store/StoreItemFrame";
 import { realMoneyFormatter } from "@/components/store/store-utils";
 import { formatCoinsText, getMissingCoinsText } from "@/components/store/store-view";
 import { Button } from "@/components/ui/Button";
-import { isSoldForCoins, type CoinStoreItem, type StoreCatalogItem } from "@/lib/store-api";
+import {
+  isSoldForCoins,
+  isSoldForRealMoney,
+  type CoinStoreItem,
+  type RealMoneyStoreItem,
+  type StoreCatalogItem,
+} from "@/lib/store-api";
 
-/** One item of the API, with each way to pay for it. The one with real money is not in the app yet (#153). */
+/** One item of the API, with each way to pay for it. */
 export function ServerStoreItemCard({
   buyingItemId,
   coins,
   onBuy,
+  onBuyWithRealMoney,
   storeItem,
 }: Readonly<{
   buyingItemId: string | null;
   coins: number;
   onBuy: (storeItem: CoinStoreItem) => void;
+  onBuyWithRealMoney: (storeItem: RealMoneyStoreItem) => void;
   storeItem: StoreCatalogItem;
 }>) {
   return (
@@ -25,19 +33,20 @@ export function ServerStoreItemCard({
           <CoinPrice buyingItemId={buyingItemId} coins={coins} onBuy={onBuy} storeItem={storeItem} />
         ) : null}
 
-        {storeItem.realMoneyPriceCents !== null ? (
+        {isSoldForRealMoney(storeItem) ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 font-black text-[var(--homepage-highlight-label)]">
               <CreditCard className="h-4 w-4" />
               {realMoneyFormatter.format(storeItem.realMoneyPriceCents / 100)}
             </span>
             <Button
-              aria-label={`Comprar ${storeItem.name} em reais: em breve`}
+              aria-label={`Comprar ${storeItem.name} em reais`}
               className="rounded-full px-5 py-2 text-sm font-black"
-              disabled
-              variant="secondary"
+              disabled={buyingItemId !== null}
+              onClick={() => onBuyWithRealMoney(storeItem)}
+              variant="primary"
             >
-              Em breve
+              Comprar
             </Button>
           </div>
         ) : null}

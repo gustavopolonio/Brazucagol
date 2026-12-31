@@ -4,12 +4,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { registerComponentLoader } from "../../lib/component-test-loader.ts";
+import type { PaymentOrderState } from "../../lib/payment-order.ts";
+import type { PaymentOrder } from "../../lib/payments-api.ts";
 import type { StoreCatalogItem } from "../../lib/store-api.ts";
 import type { StoreData } from "./useServerStore.ts";
 
 type TestGlobal = {
   testBuyingItemId?: string | null;
   testIsOutdated?: boolean;
+  testPaymentOrder?: { hasReturned: boolean; state: PaymentOrderState | null };
   testStore?: StoreData;
 };
 
@@ -21,15 +24,23 @@ registerComponentLoader({
     export const useServerStore = () => ({
       buyingItemId: globalThis.testBuyingItemId,
       buyItem: () => {},
+      buyItemWithRealMoney: () => {},
       content: {
         data: { data: globalThis.testStore, isOutdated: globalThis.testIsOutdated },
         status: "ready",
       },
       feedback: null,
+      paymentOrder: {
+        ...globalThis.testPaymentOrder,
+        onCancel: () => {},
+        onCheck: () => {},
+        onClose: () => {},
+      },
       refresh: () => {},
       reload: () => {},
     });
   `,
+  "next/link": "export default ({ children, href }) => `${children} (${href})`;",
   "@/components/ui/Tabs": "export const Tabs = ({ tabs }) => tabs.map(({ content }) => content);",
 });
 const { ServerStore } = await import("./ServerStore.tsx");
@@ -54,8 +65,13 @@ const VIP: StoreCatalogItem = {
 
 function renderStore(
   store: Partial<StoreData>,
-  { buyingItemId = null, isOutdated = false }: { buyingItemId?: string | null; isOutdated?: boolean } = {},
+  {
+    buyingItemId = null,
+    isOutdated = false,
+    paymentOrder = { hasReturned: false, state: null },
+  }: { buyingItemId?: string | null; isOutdated?: boolean; paymentOrder?: TestGlobal["testPaymentOrder"] } = {},
 ): string {
+  testGlobal.testPaymentOrder = paymentOrder;
   testGlobal.testBuyingItemId = buyingItemId;
   testGlobal.testIsOutdated = isOutdated;
   testGlobal.testStore = { coins: 42_800, items: [VIP, TRANSFER_PASS], purchases: [], ...store };
@@ -72,15 +88,18 @@ function isDisabled(button: string | undefined): boolean {
   return / disabled=""/.test(button);
 }
 
-test("sells for coins only what has a price in coins, and nothing in real money yet", () => {
+test("sells each item only by the prices that it has", () => {
   const html = renderStore({});
 
   assert.match(html, /35\.000 moedas/);
   assert.match(html, /R\$\s12,99/);
   assert.equal(isDisabled(getButton(html, "Comprar Passe com moedas")), false);
   assert.equal(getButton(html, "Comprar VIP com moedas"), undefined);
-  assert.equal(isDisabled(getButton(html, "Comprar VIP em reais: em breve")), true);
-  assert.equal(isDisabled(getButton(html, "Comprar Passe em reais: em breve")), true);
+  assert.equal(isDisabled(getButton(html, "Comprar VIP em reais")), false);
+  assert.equal(isDisabled(getButton(html, "Comprar Passe em reais")), false);
+
+  const coinsOnlyHtml = renderStore({ items: [{ ...TRANSFER_PASS, realMoneyPriceCents: null }] });
+  assert.equal(getButton(coinsOnlyHtml, "Comprar Passe em reais"), undefined);
 });
 
 test("blocks a purchase without enough coins, and another one while the first is not finished", () => {
@@ -90,7 +109,56 @@ test("blocks a purchase without enough coins, and another one while the first is
 
   const buyingHtml = renderStore({}, { buyingItemId: "pass-id" });
   assert.equal(isDisabled(getButton(buyingHtml, "Comprar Passe com moedas")), true);
+  assert.equal(isDisabled(getButton(buyingHtml, "Comprar VIP em reais")), true);
   assert.match(buyingHtml, /Comprando\.\.\./);
+});
+
+test("shows where the purchase with real money is, and only what can be done with it", () => {
+  const order: PaymentOrder = {
+    amountCents: 998,
+    checkoutUrl: "https://checkout.test/1",
+    id: "order-id",
+    items: [{ name: "Passe", quantity: 2 }],
+    status: "pending",
+  };
+  const renderOrder = (changes: Partial<PaymentOrder>, { hasReturned = false, isChecking = false } = {}) =>
+    renderStore({}, {
+      paymentOrder: { hasReturned, state: { isChecking, order: { ...order, ...changes }, status: "ready" } },
+    });
+
+  assert.doesNotMatch(renderStore({}), /Compra em reais/);
+
+  const pendingHtml = renderOrder({});
+  assert.match(pendingHtml, /Compra aguardando o pagamento/);
+  assert.match(pendingHtml, /Passe x2 - R\$\s9,98/);
+  assert.match(pendingHtml, /href="https:\/\/checkout\.test\/1"/);
+  assert.match(pendingHtml, /Cancelar compra/);
+
+  // The player may already have paid: nothing invites to pay again
+  const checkingHtml = renderOrder({}, { hasReturned: true, isChecking: true });
+  assert.match(checkingHtml, /Confirmando o seu pagamento/);
+  const unconfirmedHtml = renderOrder({}, { hasReturned: true });
+  assert.match(unconfirmedHtml, /não pague de novo/);
+  for (const html of [checkingHtml, unconfirmedHtml]) {
+    assert.doesNotMatch(html, /Continuar pagamento|Cancelar compra/);
+  }
+
+  const paidHtml = renderOrder({ checkoutUrl: null, status: "paid" });
+  assert.match(paidHtml, /Pagamento confirmado!/);
+  assert.match(paidHtml, /Ver inventário \(\/inventario\)/);
+  for (const [status, text] of [
+    ["failed", /Nada foi cobrado/],
+    ["cancelled", /Compra cancelada/],
+    ["expired", /Compra expirada/],
+    ["refunded", /Compra reembolsada/],
+  ] as const) {
+    assert.match(renderOrder({ checkoutUrl: null, status }), text);
+  }
+
+  const failedHtml = renderStore({}, {
+    paymentOrder: { hasReturned: true, state: { isSessionRefused: false, status: "failed" } },
+  });
+  assert.match(failedHtml, /Não foi possível conferir a sua compra/);
 });
 
 test("tells an empty store and an empty history from what could not be loaded", () => {
