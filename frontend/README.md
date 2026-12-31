@@ -120,7 +120,14 @@ player sees "Crie seu jogador" (#181).
 - `components/store/ServerStore.tsx`: `/loja` with the items and the prices of `GET /store/items`, the coins and the
   purchases of the player. The names with `coinPriceCents` are whole coins, not cents. `buy-store-item.ts` buys with coins,
   here and in "Comprar passe" of `/trocar-time`, and then updates the header and the profile. A type of item that the app
-  does not know is shown in "Outros". The cart is only in the mock data (`MockStore.tsx`), for the purchase in real money.
+  does not know is shown in "Outros". The cart is only in the mock data (`MockStore.tsx`), where "Finalizar compra" only
+  shows a message.
+- `components/store/usePaymentOrder.ts`: the purchase in real money. It asks the API for an order, only with the item and the
+  quantity, and leaves the app to the page of InfinitePay. The player comes back to `/loja` with the codes of the payment
+  in the address: they are taken out of it and sent to the API, which asks the provider if the payment is real. The notice
+  (`PaymentOrderNotice.tsx`) checks the order for about two minutes, and then the player can check it with a button. The last
+  purchase stays in `localStorage` until it ends, so it also shows up after a reload or a return without paying. When it is
+  paid, the store and the profile are loaded again. See "Payments" in `backend/README.md`.
 - `components/rules/useGameRules.ts`: the rules and the prizes of `GET /game-rules`, for `/regras` and `/premiacoes`. No value is
   copied here: `game-rules-data.ts` is only the mock data. The server lets the browser keep the answer for one minute.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
@@ -254,8 +261,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   know which ones were already answered.
 - The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
   tells that it happened: the header shows the previous club until the profile is loaded again.
-- Nothing can be bought in real money yet: `/loja` shows the prices in R$ with "Em breve" (#153). So the VIPs, which have
-  no price in coins, cannot be bought, and "Comprar passe" in `/trocar-time` only uses coins.
+- "Comprar passe" in `/trocar-time` only uses coins. With real money it is bought in `/loja`, one kind of item at a time: the
+  API accepts more in one order, but there is no cart with the real data.
+- Only the last purchase in real money has a notice in `/loja`, and only in the browser where it was made.
 - The rename item (#33) and the avatar items show up in `/loja` when `GET /store/items` has them, but nothing uses them yet.
 - `POST /store/purchases` does not take the price that the player saw. If it changes while the store is open, the server
   charges the new one.
@@ -328,6 +336,8 @@ here: do not run the `pnpm` scripts of the backend, which load `.env`, and keep 
        DATABASE_URL=postgresql://postgres@localhost:55416/throwaway_brazucagol \
        REDIS_URL=redis://localhost:56416 BETTER_AUTH_SECRET=throwaway-secret-only-for-local-checks \
        GOOGLE_CLIENT_ID=fake GOOGLE_CLIENT_SECRET=fake INFINITEPAY_HANDLE=fake \
+       INFINITEPAY_WEBHOOK_SECRET=throwaway-secret-only-for-local-checks \
+       INFINITEPAY_API_BASE_URL=http://localhost:1 \
        INFINITEPAY_CHECKOUT_WEBHOOK_URL=http://localhost:3311/fake \
        INFINITEPAY_CHECKOUT_REDIRECT_URL=http://localhost:3310/ GOAL_PROBABILITY_AUTO=1 \
        GOAL_PROBABILITY_PENALTY=1 GOAL_PROBABILITY_FREE_KICK=1 GOAL_PROBABILITY_TRAIL=1 "$@"

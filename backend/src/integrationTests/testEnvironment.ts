@@ -56,10 +56,14 @@ const TEST_ENVIRONMENT = {
   BETTER_AUTH_URL: "http://localhost:3333",
   GOOGLE_CLIENT_ID: "unused",
   GOOGLE_CLIENT_SECRET: "unused",
-  INFINITEPAY_HANDLE: "unused",
-  INFINITEPAY_CHECKOUT_WEBHOOK_URL: "http://localhost:3333/unused",
-  INFINITEPAY_CHECKOUT_REDIRECT_URL: "http://localhost:3000/unused",
-  INFINITEPAY_API_BASE_URL: "http://localhost:1",
+  INFINITEPAY_HANDLE: "throwaway-handle",
+  // https because some tests start the API in production mode. Nothing calls them: the `.test` domain
+  // does not exist, and the tests of the payments replace `fetch`.
+  INFINITEPAY_CHECKOUT_WEBHOOK_URL: "https://api.throwaway.test/payments/infinitepay/webhook",
+  INFINITEPAY_CHECKOUT_REDIRECT_URL: "https://app.throwaway.test/loja",
+  INFINITEPAY_API_BASE_URL: "https://infinitepay.throwaway.test",
+  INFINITEPAY_WEBHOOK_SECRET: "integration-tests-webhook-secret-integration-tests",
+  INFINITEPAY_API_KEY: "",
   COOLDOWN_STANDARD_SECONDS: "600",
   COOLDOWN_VIP_SECONDS: "300",
   AUTO_GOAL_RETRY_DELAY_MS: "10000",

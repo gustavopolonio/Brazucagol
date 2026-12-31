@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { seasonsRoutes } from "@/routes/seasons";
 import { adminNewsRoutes } from "@/routes/adminNews";
 import { adminChatRoutes } from "@/routes/adminChat";
+import { adminPaymentsRoutes } from "@/routes/adminPayments";
 import { adminPlayersRoutes } from "@/routes/adminPlayers";
 import { adminSeasonsRoutes } from "@/routes/adminSeasons";
 import { authPlugin } from "@/plugins/authPlugin";
@@ -19,6 +20,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       adminScope.register(adminChatRoutes);
       adminScope.register(adminPlayersRoutes);
       adminScope.register(adminSeasonsRoutes);
+      adminScope.register(adminPaymentsRoutes);
     });
   });
 }

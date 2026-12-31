@@ -82,6 +82,26 @@ code, so their queries do not belong in the `repositories` layer.
 - Limit of 21 active days: refused whole, with how much still fits (U, I); never exceeded by concurrent activations (I)
 - Activation caps the running cooldowns and the next auto goal at 5 minutes, without creating them (I)
 
+### Payments
+
+The provider is a fake that follows its public documentation. No test calls the real one.
+
+- Purchase: prices, quantities and items only from the store, limits; a repeated request, also at the same time, uses the
+  same order; a failure of the provider leaves a failed order; an interrupted one is resumed (I)
+- Webhook: the token of each order (U, I); forged, unknown order, invalid or too big body, rate limit (I)
+- Credited once: 20 equal webhooks at the same time, together with the return of the player and the worker; the database
+  refuses a second credit (I)
+- Not credited: another amount, paid less, not confirmed, second payment of an order, payment of another order (I)
+- Paid after the order failed, expired or was cancelled, also with the item withdrawn and repriced: only an admin credits it, once, and
+  not after it was resolved; an order older than a day is expired before the worker saves it (U, I)
+- The webhooks of one order save at most 10 payments; the first one and the return of the player do not block each other (I)
+- Order and items are saved together or not at all; a failed notification changes nothing (U, I)
+- The worker credits what the provider could not confirm before, gives up after a day and expires the orders (I)
+- Status changes: only the ones that exist, and the ones of an admin (U); paid before the link is saved (I)
+- Refund, reviews and reconciliation of the admin; an order is only seen by its player (I)
+- No token, secret, email or body of the provider in logs and answers (I)
+- Purchased items never expire (I)
+
 ### Transfers and proposals
 
 - Proposal: only club leaders, reserves one transfer pass, one pending proposal per club and player (I)
@@ -149,6 +169,7 @@ code, so their queries do not belong in the `repositories` layer.
 
 - `TRUSTED_PROXIES`: IPs, ranges and names; a number of proxies or a short IP is refused; required in production,
   also when `NODE_ENV` is not set (U)
+- Payments: https in production, webhook secret required and long (U)
 - `HOST`: localhost by default, or an IP; refused when empty, a number or a name (U)
 
 ## Not tested
@@ -157,7 +178,7 @@ code, so their queries do not belong in the `repositories` layer.
 - HTTP routes, except `GET /game/status`, `GET /seasons/:seasonId/records`, `GET /players/me`,
   `GET /players/me/cooldowns`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
   login and the return from Google; session and roles in the other routes
-- Payments: checkout, and the refusals of the webhook
+- Payments: the real provider, which has no test environment; the `setInterval` of the worker
 - Store purchases with coins
 - Club presidency, roles and the squad picking of the Copa Brazuca
 - Season pauses, which clubs are promoted and relegated by the rollover, third-place match

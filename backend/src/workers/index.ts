@@ -8,6 +8,7 @@ import "@/workers/seasonLeaderboardRewardsWorker";
 import "@/workers/seasonRolloverWorker";
 import "@/workers/transferProposalExpiration";
 import "@/workers/newsPublicationWorker";
+import "@/workers/paymentReconciliationWorker";
 import { syncAchievementsBestEffort } from "@/services/achievements";
 
 void syncAchievementsBestEffort();

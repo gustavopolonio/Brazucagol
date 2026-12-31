@@ -1,29 +1,30 @@
-import { type CaptureMethod } from "@/db/schema";
+import { FIRST_PAYMENT_CHECK_DELAY_MS, MAX_PAYMENTS_PER_ORDER } from "@/config/payments";
+import { type PaymentReviewReason } from "@/db/schema";
 import { db } from "@/lib/drizzle";
-import { insertPlayerItemPurchaseLogWithRealMoney } from "@/repositories/itemPurchaseLogsRepository";
 import {
-  listPaymentOrderItemsByPaymentOrderId,
-  type PaymentOrderItemRow,
-} from "@/repositories/paymentOrderItemsRepository";
-import {
-  getPaymentOrderByOrderNsuForUpdate,
-  markPaymentOrderAsPaid,
+  getPaymentOrderByIdForUpdate,
+  getPaymentOrderByOrderNsu,
 } from "@/repositories/paymentOrdersRepository";
-import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
-import { unlockAchievement } from "@/services/achievements";
-import { createAndDeliverNotificationBestEffort } from "@/services/notification";
-import { checkInfinitePayPayment } from "@/services/infinitePay";
+import {
+  countPaymentTransactionsOfOrder,
+  getPaymentTransaction,
+  saveReceivedPaymentTransaction,
+} from "@/repositories/paymentTransactionsRepository";
+import { confirmPayment } from "@/services/paymentConfirmation";
+import { PaymentError } from "@/services/paymentError";
+import { isPaymentWebhookTokenValid } from "@/services/paymentWebhookToken";
 
 export interface InfinitePayWebhookPayload {
   invoice_slug: string;
   amount: number;
-  paid_amount: number;
-  installments: number;
-  capture_method: CaptureMethod;
   transaction_nsu: string;
   order_nsu: string;
   receipt_url?: string;
-  items?: unknown[];
+}
+
+interface ConfirmInfinitePayWebhookPaymentParams {
+  token: string;
+  payload: InfinitePayWebhookPayload;
 }
 
 interface ConfirmInfinitePayWebhookResult {
@@ -32,170 +33,80 @@ interface ConfirmInfinitePayWebhookResult {
   alreadyProcessed: boolean;
 }
 
-async function notifyFulfilledPaymentOrderItems({
-  playerId,
-  items,
-  captureMethod,
-}: {
-  playerId: string;
-  items: PaymentOrderItemRow[];
-  captureMethod: CaptureMethod;
-}): Promise<void> {
-  for (const item of items) {
-    if (item.type === "vip") {
-      await createAndDeliverNotificationBestEffort({
-        playerId,
-        type: "vip_received",
-        payload: {
-          itemId: item.storeItemId,
-          quantity: item.quantity,
-          reason: "store_purchase_real_money",
-          captureMethod,
-        },
-      });
-      continue;
+// They wait for an admin, but nothing is wrong with the message: to send it again changes nothing
+const ACCEPTED_REVIEW_REASONS: readonly PaymentReviewReason[] = [
+  "duplicate_payment",
+  "order_not_open",
+];
+
+/**
+ * Saves the payment before it is confirmed, so the worker checks it again if this request does not finish. The provider
+ * cannot be asked about an order without its two codes.
+ */
+async function saveReceivedPayment(
+  paymentOrderId: string,
+  { transaction_nsu: transactionNsu, invoice_slug: invoiceSlug }: InfinitePayWebhookPayload
+): Promise<void> {
+  await db.transaction(async (transaction) => {
+    // Without it, webhooks at the same time could go above the limit
+    await getPaymentOrderByIdForUpdate({ db: transaction, paymentOrderId });
+
+    if (await getPaymentTransaction({ db: transaction, paymentOrderId, transactionNsu })) {
+      return;
     }
 
-    if (item.type === "transfer_pass") {
-      await createAndDeliverNotificationBestEffort({
-        playerId,
-        type: "transfer_pass_received",
-        payload: {
-          itemId: item.storeItemId,
-          quantity: item.quantity,
-          reason: "store_purchase_real_money",
-          captureMethod,
-        },
-      });
-      continue;
+    if (
+      (await countPaymentTransactionsOfOrder({ db: transaction, paymentOrderId })) >=
+      MAX_PAYMENTS_PER_ORDER
+    ) {
+      throw new PaymentError("too_many_payments", "The order has too many payments.");
     }
 
-    await createAndDeliverNotificationBestEffort({
-      playerId,
-      type: "system",
-      payload: {
-        message: "Item received in inventory.",
-        itemId: item.storeItemId,
-        quantity: item.quantity,
-        reason: "store_purchase_real_money",
-        captureMethod,
-      },
+    await saveReceivedPaymentTransaction({
+      db: transaction,
+      paymentOrderId,
+      transactionNsu,
+      invoiceSlug,
+      nextCheckAt: new Date(Date.now() + FIRST_PAYMENT_CHECK_DELAY_MS),
     });
-  }
+  });
 }
 
-export async function confirmInfinitePayWebhookPayment(
-  payload: InfinitePayWebhookPayload
-): Promise<ConfirmInfinitePayWebhookResult> {
-  const paymentVerification = await checkInfinitePayPayment({
-    orderNsu: payload.order_nsu,
+/**
+ * Throws when the provider has to send the webhook again, or when the payment is refused. A webhook that was
+ * already processed never throws, so the provider stops sending it.
+ */
+export async function confirmInfinitePayWebhookPayment({
+  token,
+  payload,
+}: ConfirmInfinitePayWebhookPaymentParams): Promise<ConfirmInfinitePayWebhookResult> {
+  if (!isPaymentWebhookTokenValid(payload.order_nsu, token)) {
+    throw new PaymentError("invalid_webhook_token", "Unauthorized");
+  }
+
+  const paymentOrder = await getPaymentOrderByOrderNsu({ db, orderNsu: payload.order_nsu });
+
+  if (!paymentOrder) {
+    throw new PaymentError("payment_order_not_found", "Payment order not found.");
+  }
+
+  await saveReceivedPayment(paymentOrder.id, payload);
+
+  const confirmation = await confirmPayment({
+    paymentOrderId: paymentOrder.id,
     transactionNsu: payload.transaction_nsu,
     invoiceSlug: payload.invoice_slug,
+    reportedAmountCents: payload.amount,
+    receiptUrl: payload.receipt_url,
   });
 
-  if (!paymentVerification.success || !paymentVerification.paid) {
-    throw new Error("InfinitePay payment could not be verified as paid.");
+  if (
+    confirmation.outcome === "needs_review" &&
+    !ACCEPTED_REVIEW_REASONS.includes(confirmation.reviewReason) &&
+    !confirmation.isRepeated
+  ) {
+    throw new PaymentError("payment_refused", "The payment does not match the order.");
   }
 
-  if (paymentVerification.capture_method !== payload.capture_method) {
-    throw new Error("InfinitePay capture method mismatch.");
-  }
-
-  const transactionResult = await db.transaction(async (transaction) => {
-    const paymentOrder = await getPaymentOrderByOrderNsuForUpdate({
-      db: transaction,
-      orderNsu: payload.order_nsu,
-    });
-
-    if (!paymentOrder) {
-      throw new Error("Payment order not found.");
-    }
-
-    if (paymentOrder.status === "paid") {
-      return {
-        playerId: paymentOrder.playerId,
-        items: [] as PaymentOrderItemRow[],
-        captureMethod: null,
-        alreadyProcessed: true,
-      };
-    }
-
-    if (paymentOrder.amountCents !== payload.amount) {
-      throw new Error("InfinitePay webhook amount does not match payment order.");
-    }
-
-    if (paymentOrder.amountCents !== paymentVerification.amount) {
-      throw new Error("InfinitePay amount does not match payment order.");
-    }
-
-    const paymentOrderItems = await listPaymentOrderItemsByPaymentOrderId({
-      db: transaction,
-      paymentOrderId: paymentOrder.id,
-    });
-
-    if (paymentOrderItems.length === 0) {
-      throw new Error("Payment order items not found.");
-    }
-
-    for (const paymentOrderItem of paymentOrderItems) {
-      await upsertPlayerItemQuantityIncrease({
-        db: transaction,
-        playerId: paymentOrder.playerId,
-        itemId: paymentOrderItem.storeItemId,
-        quantityToIncrease: paymentOrderItem.quantity,
-      });
-
-      await insertPlayerItemPurchaseLogWithRealMoney({
-        db: transaction,
-        playerId: paymentOrder.playerId,
-        itemId: paymentOrderItem.storeItemId,
-        unitPrice: paymentOrderItem.unitPriceCents,
-        quantity: paymentOrderItem.quantity,
-      });
-    }
-
-    const paidPaymentOrder = await markPaymentOrderAsPaid({
-      db: transaction,
-      orderNsu: paymentOrder.orderNsu,
-      invoiceSlug: payload.invoice_slug,
-      transactionNsu: payload.transaction_nsu,
-      captureMethod: paymentVerification.capture_method,
-      paidAmountCents: paymentVerification.paid_amount,
-      receiptUrl: payload.receipt_url ?? null,
-      providerPayload: {
-        webhook: payload,
-        verification: paymentVerification,
-      },
-      paidAt: new Date(),
-    });
-
-    if (!paidPaymentOrder) {
-      throw new Error("Unable to mark payment order as paid.");
-    }
-
-    return {
-      playerId: paymentOrder.playerId,
-      items: paymentOrderItems,
-      captureMethod: paymentVerification.capture_method,
-      alreadyProcessed: false,
-    };
-  });
-
-  if (!transactionResult.alreadyProcessed) {
-    await unlockAchievement(transactionResult.playerId, "first_purchase");
-  }
-
-  if (transactionResult.captureMethod !== null && transactionResult.items.length > 0) {
-    await notifyFulfilledPaymentOrderItems({
-      playerId: transactionResult.playerId,
-      items: transactionResult.items,
-      captureMethod: transactionResult.captureMethod,
-    });
-  }
-
-  return {
-    success: true,
-    message: null,
-    alreadyProcessed: transactionResult.alreadyProcessed,
-  };
+  return { success: true, message: null, alreadyProcessed: confirmation.isRepeated };
 }

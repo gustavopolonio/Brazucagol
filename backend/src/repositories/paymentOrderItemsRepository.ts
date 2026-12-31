@@ -51,21 +51,24 @@ export async function listPaymentOrderItemsByPaymentOrderId({
   db,
   paymentOrderId,
 }: ListPaymentOrderItemsByPaymentOrderIdProps): Promise<PaymentOrderItemRow[]> {
-  return db
-    .select({
-      id: paymentOrderItems.id,
-      paymentOrderId: paymentOrderItems.paymentOrderId,
-      storeItemId: paymentOrderItems.storeItemId,
-      quantity: paymentOrderItems.quantity,
-      unitPriceCents: paymentOrderItems.unitPriceCents,
-      amountCents: paymentOrderItems.amountCents,
-      createdAt: paymentOrderItems.createdAt,
-      name: storeItems.name,
-      type: storeItems.type,
-      durationSeconds: storeItems.durationSeconds,
-    })
-    .from(paymentOrderItems)
-    .innerJoin(storeItems, eq(paymentOrderItems.storeItemId, storeItems.id))
-    .where(eq(paymentOrderItems.paymentOrderId, paymentOrderId))
-    .orderBy(asc(paymentOrderItems.createdAt), asc(paymentOrderItems.id));
+  return (
+    db
+      .select({
+        id: paymentOrderItems.id,
+        paymentOrderId: paymentOrderItems.paymentOrderId,
+        storeItemId: paymentOrderItems.storeItemId,
+        quantity: paymentOrderItems.quantity,
+        unitPriceCents: paymentOrderItems.unitPriceCents,
+        amountCents: paymentOrderItems.amountCents,
+        createdAt: paymentOrderItems.createdAt,
+        name: storeItems.name,
+        type: storeItems.type,
+        durationSeconds: storeItems.durationSeconds,
+      })
+      .from(paymentOrderItems)
+      .innerJoin(storeItems, eq(paymentOrderItems.storeItemId, storeItems.id))
+      .where(eq(paymentOrderItems.paymentOrderId, paymentOrderId))
+      // By item, so two orders of one player credited at the same time lock the same items in the same order
+      .orderBy(asc(paymentOrderItems.storeItemId))
+  );
 }

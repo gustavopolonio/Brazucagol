@@ -52,6 +52,23 @@ export const paymentOrderStatusEnum = pgEnum("payment_order_status", [
   "checkout_created",
   "paid",
   "failed",
+  "cancelled",
+  "expired",
+  "refunded",
+]);
+export const paymentTransactionStatusEnum = pgEnum("payment_transaction_status", [
+  "received",
+  "credited",
+  "needs_review",
+  "resolved",
+]);
+export const paymentReviewReasonEnum = pgEnum("payment_review_reason", [
+  "amount_mismatch",
+  "paid_below_order_amount",
+  "duplicate_payment",
+  "used_by_another_order",
+  "order_not_open",
+  "not_confirmed",
 ]);
 export const captureMethodEnum = pgEnum("capture_method", ["credit_card", "pix"]);
 export const clubTransferProposalStatusEnum = pgEnum("club_transfer_proposal_status", [
@@ -522,12 +539,21 @@ export const itemPurchaseLogs = pgTable(
       .references(() => storeItems.id, { onDelete: "cascade" }),
     playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
     clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+    // Only for real money. Unique, so the database refuses to credit an item of an order twice.
+    paymentOrderItemId: uuid("payment_order_item_id"),
     paymentMethod: paymentMethodEnum("payment_method").notNull(),
     unitPrice: integer("unit_price").notNull(),
     quantity: integer("quantity").default(1).notNull(),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    uniqueIndex("item_purchase_logs_payment_order_item_unique").on(table.paymentOrderItemId),
+    // Named here because Postgres cuts the default name, and then every push creates it again
+    foreignKey({
+      name: "item_purchase_logs_payment_order_item_fk",
+      columns: [table.paymentOrderItemId],
+      foreignColumns: [paymentOrderItems.id],
+    }).onDelete("set null"),
     check(
       "item_purchase_logs_owner_check",
       sql`(
@@ -550,6 +576,8 @@ export const paymentOrders = pgTable(
     buyerEmail: varchar("buyer_email", { length: 255 }).notNull(),
     amountCents: integer("amount_cents").notNull(),
     orderNsu: varchar("order_nsu", { length: 255 }).notNull(),
+    // Hash of the items, quantities and prices. Empty in the orders from before it existed.
+    cartKey: varchar("cart_key", { length: 64 }),
     checkoutUrl: text("checkout_url"),
     redirectUrl: text("redirect_url"),
     webhookUrl: text("webhook_url"),
@@ -563,6 +591,7 @@ export const paymentOrders = pgTable(
       .defaultNow()
       .notNull(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    refundedAt: timestamp("refunded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -570,6 +599,10 @@ export const paymentOrders = pgTable(
       .notNull(),
   },
   (table) => [
+    // A repeated purchase request finds the open order instead of creating another one.
+    uniqueIndex("payment_orders_open_cart_unique")
+      .on(table.playerId, table.cartKey)
+      .where(sql`${table.status} in ('pending', 'checkout_created')`),
     uniqueIndex("payment_orders_order_nsu_unique").on(table.orderNsu),
     uniqueIndex("payment_orders_invoice_slug_unique").on(table.invoiceSlug),
     uniqueIndex("payment_orders_transaction_nsu_unique").on(table.transactionNsu),
@@ -603,6 +636,45 @@ export const paymentOrderItems = pgTable(
     check("payment_order_items_quantity_positive_check", sql`${table.quantity} > 0`),
     check("payment_order_items_unit_price_positive_check", sql`${table.unitPriceCents} > 0`),
     check("payment_order_items_amount_positive_check", sql`${table.amountCents} > 0`),
+  ]
+);
+
+// The payments that the provider told about. An order is credited by at most one of them. The others are
+// kept to be checked again (`received`) or to be solved by an admin (`needs_review`).
+export const paymentTransactions = pgTable(
+  "payment_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    paymentOrderId: uuid("payment_order_id")
+      .notNull()
+      .references(() => paymentOrders.id, { onDelete: "cascade" }),
+    transactionNsu: varchar("transaction_nsu", { length: 255 }).notNull(),
+    invoiceSlug: varchar("invoice_slug", { length: 255 }).notNull(),
+    status: paymentTransactionStatusEnum("status").default("received").notNull(),
+    reviewReason: paymentReviewReasonEnum("review_reason"),
+    // What the provider confirmed. Empty until then.
+    amountCents: integer("amount_cents"),
+    paidAmountCents: integer("paid_amount_cents"),
+    captureMethod: captureMethodEnum("capture_method"),
+    checksCount: integer("checks_count").default(0).notNull(),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull(),
+    // The user of the admin who credited or resolved it: admins have no player.
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("payment_transactions_order_transaction_unique").on(
+      table.paymentOrderId,
+      table.transactionNsu
+    ),
+    uniqueIndex("payment_transactions_credited_order_unique")
+      .on(table.paymentOrderId)
+      .where(sql`${table.status} = 'credited'`),
+    index("payment_transactions_status_next_check_idx").on(table.status, table.nextCheckAt),
   ]
 );
 
@@ -1076,6 +1148,8 @@ export type ItemPricingType = (typeof itemPricingTypeEnum.enumValues)[number];
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
 export type PaymentProvider = (typeof paymentProviderEnum.enumValues)[number];
 export type PaymentOrderStatus = (typeof paymentOrderStatusEnum.enumValues)[number];
+export type PaymentTransactionStatus = (typeof paymentTransactionStatusEnum.enumValues)[number];
+export type PaymentReviewReason = (typeof paymentReviewReasonEnum.enumValues)[number];
 export type CaptureMethod = (typeof captureMethodEnum.enumValues)[number];
 export type ClubTransferProposalStatus = (typeof clubTransferProposalStatusEnum.enumValues)[number];
 export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
@@ -1105,6 +1179,7 @@ export type PaymentOrder = typeof paymentOrders.$inferSelect;
 export type NewPaymentOrder = typeof paymentOrders.$inferInsert;
 export type PaymentOrderItem = typeof paymentOrderItems.$inferSelect;
 export type NewPaymentOrderItem = typeof paymentOrderItems.$inferInsert;
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
 export type ItemUsageLog = typeof itemUsageLogs.$inferSelect;
 export type NewItemUsageLog = typeof itemUsageLogs.$inferInsert;
 export type ItemTransferLog = typeof itemTransferLogs.$inferSelect;
@@ -1160,6 +1235,7 @@ export const schema = {
   itemPurchaseLogs,
   paymentOrders,
   paymentOrderItems,
+  paymentTransactions,
   itemUsageLogs,
   itemTransferLogs,
   clubTransferProposals,

@@ -203,6 +203,110 @@ Each row of `player_items` and `club_items` is a lot: items of one kind that exp
    indexes. No row is changed or deleted: the VIPs that already exist never expire.
 3. Start the API and the workers with the new version.
 
+## Payments
+
+The players buy items with real money in the checkout of InfinitePay
+([documentation](https://www.infinitepay.io/checkout-documentacao)). Every amount is an integer in cents of BRL, the only
+currency of the provider.
+
+### Flow
+
+1. `POST /players/items/purchase/real-money` with `{ items: [{ storeItemId, quantity }] }`, up to 10 items and 20 of each. The
+   API takes the prices from the store, saves the order with them and asks the provider for a link. It answers
+   `{ paymentOrderId, orderNsu, checkoutUrl }`. The same cart again answers the same open order, so a double click never
+   creates two. While the first request is still running, the others get a 409 `checkout_in_progress`.
+2. The player pays in `checkoutUrl`. The provider calls `POST /payments/infinitepay/webhook` and sends the player back to
+   `INFINITEPAY_CHECKOUT_REDIRECT_URL` with `order_nsu`, `slug` and `transaction_nsu`.
+3. The app sends these codes to `POST /payments/orders/:paymentOrderId/confirm` (`{ transactionNsu, invoiceSlug }`) and reads
+   the order in `GET /payments/orders/:paymentOrderId`. `POST /payments/orders/:paymentOrderId/cancel` gives up of an open order.
+4. The webhook, the return of the player, the worker and the admin all end in `confirmPayment`
+   (`src/services/paymentConfirmation.ts`), which asks `/payment_check` of the provider and, in one transaction, saves the
+   payment, marks the order as paid and gives the items. Purchased items never expire.
+
+The webhook answers 200 when the payment is credited or was already processed, and anything else makes the provider send
+it again: 400 (refused or not confirmed), 401 (wrong token), 404 (unknown order), 429 (too many requests, or more than 10
+payments of one order) or 503 (the provider did not answer). A payment that only waits for an admin because the order is not
+open, or was already paid, is a 200: nothing is wrong with the message.
+
+### Status of an order
+
+| Status                        | Meaning                                                        | Becomes by itself or by the player                           | Only by an admin     |
+| ----------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ | -------------------- |
+| `pending`, `checkout_created` | Open, without and with the link. Both are `pending` in the app | `paid`, `cancelled`, `expired`; without a link also `failed` |                      |
+| `failed`                      | The link could not be created                                  | Nothing                                                      | `paid` (`reconcile`) |
+| `cancelled`                   | The player gave up                                             | Nothing                                                      | `paid` (`reconcile`) |
+| `expired`                     | Not paid in 24 hours                                           | Nothing                                                      | `paid` (`reconcile`) |
+| `paid`                        | The items were given                                           | Nothing                                                      | `refunded`           |
+| `refunded`                    | An admin recorded a refund                                     | Nothing                                                      | Nothing              |
+
+The provider cannot close a link, so an order that is not open anymore can still be paid, when its items may have another price
+or not be on sale. **That payment is not credited**: it waits for an admin (`order_not_open`), who credits it at the price of the order or refunds
+it. What counts is the moment when the payment is confirmed, and an order older than 24 hours is expired even if the worker did not save it
+yet. So a payment made at the last moment, or confirmed late because the provider was down, can also need an admin. The player sees
+"Pagamento em análise". With `INFINITEPAY_API_KEY` the link closes with the order and accepts only one payment.
+
+### Security
+
+- **The provider does not sign its webhooks** and has no event id or date in them. So each order has its own webhook URL, with an
+  HMAC token made with `INFINITEPAY_WEBHOOK_SECRET`, and no payment is accepted without the confirmation of `/payment_check`. The body
+  of the webhook is never enough to credit something.
+- A webhook sent again finds the payment already processed. The database also refuses it: each item of an order has at most
+  one row in `item_purchase_logs`, saved with the credit.
+- The webhook has a limit of 300 requests per minute for each IP and of 32 KB. The purchases have one of 10 in 10 minutes
+  for each player. They are counted in the Redis keys `rate_limit:v1:{limitName}:{subject}`, a counter with a TTL, where `limitName` is
+  `payment_webhook` (the subject is the IP), `payment_order_creation` or `payment_order_confirmation` (the user). Without Redis there is no
+  limit, so that no payment is lost.
+- The webhooks of one order save at most 10 payments. The provider is not asked about the others, which can still be credited by the
+  return of the player or with `reconcile`.
+- The token is in the query of the webhook URL. The API does not log it. **Do not log the query of this path in the proxy either.**
+  With a token somebody can only ask us to check the payments of that order.
+- Do not turn on discounts for Pix in the account of InfinitePay: a payment below the amount of the order is not credited.
+
+### Runbook
+
+The endpoints need the session of an admin. The logs have the prefix `[payment]`.
+
+- **The player paid and did not receive.** Find the order in `GET /admin/payments/orders?playerId=<playerId>` (also
+  `status`, `page` and `limit`).
+  1. `paid`: the items were given. See `GET /players/purchases` of the player.
+  2. Not paid: if the webhook arrived, the worker checks it again after 2, 4, 8... minutes, for about a day. The worker must
+     be running (`pnpm start-payment-reconciliation-worker`, or all with `pnpm start-workers`).
+  3. If it never arrived, find the sale in the InfinitePay account ("Suas vendas", filter "Checkout integrado") or in the receipt of the player, with
+     its `transaction_nsu` and `slug`. Send
+     `POST /admin/payments/orders/:paymentOrderId/reconcile` with `{ confirm: true, transactionNsu, invoiceSlug }`. It only credits what the
+     provider confirms, and it is safe to repeat. It also credits an order that is not open anymore, at its old price: look at its status first.
+- **Payments that need a person**: `GET /admin/payments/reviews`. Each one appears in the logs as `needs review`, and nothing was credited for it.
+  After solving it, send `POST /admin/payments/reviews/:id/resolve` with `{ confirm: true }`. Do not send it after a `reconcile` that
+  credited the payment, which already leaves the list. An `order_not_open` that was resolved cannot be credited anymore.
+  `payment_transactions.reviewed_by` keeps the admin who credited or resolved each one, and the logs too.
+
+  | `reviewReason`            | What happened                                               | What to do                                     |
+  | ------------------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+  | `duplicate_payment`       | A second payment of an order already paid                   | Refund it in the account of the provider       |
+  | `amount_mismatch`         | Another amount, as of a link that was not created by us     | Refund it                                      |
+  | `paid_below_order_amount` | Paid less than the order, as with a discount of the account | Refund it, and turn off the discount           |
+  | `used_by_another_order`   | The payment already credited another order                  | Look at both orders. It should never happen    |
+  | `order_not_open`          | Paid after the order failed, expired or was cancelled       | Compare with the store of today. `reconcile` credits it at the price of the order; or refund it |
+  | `not_confirmed`           | The provider did not confirm it for about a day             | Look for the sale. If it exists, reconcile     |
+
+- **Refund, cancellation or chargeback of a paid order.** The provider has no API to make one. It can tell us about refunds and
+  cancellations: besides `webhook_url`, a link accepts a `webhook` object with `url` and `events` (`created`, `paid`, `settled`, `canceled`, `refunded` and
+  `payment_failed`). We do not use it: its documentation only has the body of the message of `paid`, and does not mention chargebacks. So this is manual. Do it in the
+  account of the provider, and then send `POST /admin/payments/orders/:paymentOrderId/refund` with `{ confirm: true }`. It only
+  records it: **the player keeps the items**, which may have been used.
+- **New `INFINITEPAY_WEBHOOK_SECRET`.** The webhooks of the open orders are refused from then on: they are credited when the player comes back to the
+  store, or with `reconcile`. Change it at a quiet time.
+
+### Upgrade of a database from before the reconciliation
+
+1. Set `INFINITEPAY_WEBHOOK_SECRET` (the API and the workers do not start without it) and change `INFINITEPAY_API_BASE_URL` to
+   `https://api.checkout.infinitepay.io`: the paths of the old address are not used anymore.
+2. `pnpm db:push` adds the table `payment_transactions`, three values to `payment_order_status` and the empty columns
+   `payment_orders.cart_key`, `payment_orders.refunded_at` and `item_purchase_logs.payment_order_item_id`, with their indexes. No row is changed
+   or deleted, and the previous version keeps working. An enum value cannot be removed later.
+3. Start the API and the workers with the new version. The open orders older than one day expire. The webhook URLs of the old links have no
+   token, so a late payment of one of them needs `reconcile`.
+
 ## Public player profile
 
 `GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,

@@ -122,14 +122,17 @@ export async function insertPlayerItemPurchaseLogWithCoins({
 interface InsertPlayerItemPurchaseLogWithRealMoneyProps {
   db: Transaction;
   playerId: string;
+  paymentOrderItemId: string;
   itemId: string;
   unitPrice: number;
   quantity: number;
 }
 
+/** The database refuses a second log of the same item of an order, and so the credit in its transaction. */
 export async function insertPlayerItemPurchaseLogWithRealMoney({
   db,
   playerId,
+  paymentOrderItemId,
   itemId,
   unitPrice,
   quantity,
@@ -138,6 +141,7 @@ export async function insertPlayerItemPurchaseLogWithRealMoney({
     itemId,
     clubId: null,
     playerId,
+    paymentOrderItemId,
     paymentMethod: "real_money",
     unitPrice,
     quantity,

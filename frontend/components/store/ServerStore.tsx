@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Coins } from "lucide-react";
 
 import { CoinPurchaseModal } from "@/components/store/CoinPurchaseModal";
+import { PaymentOrderNotice } from "@/components/store/PaymentOrderNotice";
 import { PurchaseHistory } from "@/components/store/PurchaseHistory";
+import { RealMoneyPurchaseModal } from "@/components/store/RealMoneyPurchaseModal";
 import { ServerStoreItemCard } from "@/components/store/ServerStoreItemCard";
 import { StoreTypeSection } from "@/components/store/StoreTypeSection";
 import { formatGameCoins } from "@/components/store/store-utils";
@@ -14,7 +16,7 @@ import { ActionFeedbackBox } from "@/components/ui/ActionFeedbackBox";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerDataContent, ServerFailure } from "@/components/ui/ServerDataContent";
 import { Tabs } from "@/components/ui/Tabs";
-import type { CoinStoreItem } from "@/lib/store-api";
+import type { CoinStoreItem, RealMoneyStoreItem } from "@/lib/store-api";
 
 const storeGroupTexts: Record<StoreItemGroup, { description: string; tabLabel: string }> = {
   avatar_item: { description: "Itens para o visual do seu jogador.", tabLabel: "Avatar" },
@@ -25,17 +27,28 @@ const storeGroupTexts: Record<StoreItemGroup, { description: string; tabLabel: s
 
 /** The store with the items, the coins and the purchases of the API. */
 export function ServerStore() {
-  const { buyingItemId, buyItem, content, feedback, refresh, reload } = useServerStore();
+  const { buyingItemId, buyItem, buyItemWithRealMoney, content, feedback, paymentOrder, refresh, reload } =
+    useServerStore();
+  const { state: paymentOrderState, ...paymentOrderActions } = paymentOrder;
 
   return (
     <div className="space-y-5 px-3 py-3 md:px-5 md:py-5">
       {feedback ? <ActionFeedbackBox feedback={feedback} /> : null}
+      {paymentOrderState ? (
+        <PaymentOrderNotice {...paymentOrderActions} isDisabled={buyingItemId !== null} state={paymentOrderState} />
+      ) : null}
 
       <ServerDataContent content={content} onReload={reload}>
         {({ data, isOutdated }) => (
           <>
             {isOutdated ? <ServerFailure message="Não foi possível atualizar a loja." onReload={refresh} /> : null}
-            <StoreContent {...data} buyingItemId={buyingItemId} onBuy={buyItem} onReload={reload} />
+            <StoreContent
+              {...data}
+              buyingItemId={buyingItemId}
+              onBuy={buyItem}
+              onBuyWithRealMoney={buyItemWithRealMoney}
+              onReload={reload}
+            />
           </>
         )}
       </ServerDataContent>
@@ -48,16 +61,19 @@ function StoreContent({
   coins,
   items,
   onBuy,
+  onBuyWithRealMoney,
   onReload,
   purchases,
 }: Readonly<
   StoreData & {
     buyingItemId: string | null;
     onBuy: (item: CoinStoreItem, quantity: number) => void;
+    onBuyWithRealMoney: (item: RealMoneyStoreItem, quantity: number) => void;
     onReload: () => void;
   }
 >) {
   const [itemToBuy, setItemToBuy] = useState<CoinStoreItem | null>(null);
+  const [itemToPay, setItemToPay] = useState<RealMoneyStoreItem | null>(null);
   const storeGroups = groupStoreItems(items);
 
   function handleConfirm(quantity: number) {
@@ -65,6 +81,14 @@ function StoreContent({
 
     if (itemToBuy) {
       onBuy(itemToBuy, quantity);
+    }
+  }
+
+  function handleRealMoneyConfirm(quantity: number) {
+    setItemToPay(null);
+
+    if (itemToPay) {
+      onBuyWithRealMoney(itemToPay, quantity);
     }
   }
 
@@ -82,6 +106,7 @@ function StoreContent({
                     coins={coins}
                     key={storeItem.id}
                     onBuy={setItemToBuy}
+                    onBuyWithRealMoney={setItemToPay}
                     storeItem={storeItem}
                   />
                 ))}
@@ -106,7 +131,8 @@ function StoreContent({
           <p className="mt-1 text-2xl font-black leading-none">{formatGameCoins(coins)}</p>
         </div>
         <InfoBox>
-          O que você compra com moedas vai para o seu inventário na hora. As compras em reais chegam em breve.
+          O que você compra com moedas vai para o seu inventário na hora. As compras em reais chegam assim que o
+          pagamento é confirmado.
         </InfoBox>
         <PurchaseHistory onReload={onReload} purchases={purchases} />
       </div>
@@ -117,6 +143,14 @@ function StoreContent({
           item={itemToBuy}
           onCancel={() => setItemToBuy(null)}
           onConfirm={handleConfirm}
+        />
+      ) : null}
+
+      {itemToPay ? (
+        <RealMoneyPurchaseModal
+          item={itemToPay}
+          onCancel={() => setItemToPay(null)}
+          onConfirm={handleRealMoneyConfirm}
         />
       ) : null}
     </div>

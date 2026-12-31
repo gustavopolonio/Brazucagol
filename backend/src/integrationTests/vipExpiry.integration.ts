@@ -31,6 +31,7 @@ import { processLeaguePrizes } from "@/services/clubPrizesService";
 import { getClubDetails } from "@/services/clubDirectory";
 import { processHourLeaderboardRewards } from "@/services/hourLeaderboardRewardsService";
 import { confirmInfinitePayWebhookPayment } from "@/services/paymentWebhook";
+import { createPaymentWebhookToken } from "@/services/paymentWebhookToken";
 import { consumeVipItem } from "@/services/vip";
 
 const NOW = new Date("2026-03-10T15:30:00.000Z");
@@ -122,21 +123,25 @@ async function buyWithRealMoney(quantity: number): Promise<void> {
     unitPriceCents: 499,
     amountCents,
   });
-  const payment = {
-    amount: amountCents,
-    paid_amount: amountCents,
-    installments: 1,
-    capture_method: "pix" as const,
-  };
   mock.method(globalThis, "fetch", async () =>
-    Response.json({ ...payment, success: true, paid: true })
+    Response.json({
+      success: true,
+      paid: true,
+      amount: amountCents,
+      paid_amount: amountCents,
+      installments: 1,
+      capture_method: "pix",
+    })
   );
 
   await confirmInfinitePayWebhookPayment({
-    ...payment,
-    order_nsu: orderNsu,
-    invoice_slug: orderNsu,
-    transaction_nsu: orderNsu,
+    token: createPaymentWebhookToken(orderNsu),
+    payload: {
+      amount: amountCents,
+      order_nsu: orderNsu,
+      invoice_slug: orderNsu,
+      transaction_nsu: orderNsu,
+    },
   });
 }
 
