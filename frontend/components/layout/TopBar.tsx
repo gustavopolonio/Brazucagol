@@ -3,8 +3,10 @@
 import { NotificationsBell } from "@/components/layout/NotificationsBell";
 import { PlayerAvatar } from "@/components/layout/PlayerAvatar";
 import { PlayerJerseyNameplate } from "@/components/layout/PlayerJerseyNameplate";
+import { RoundClock } from "@/components/layout/RoundClock";
 import { ScoreboardTimer } from "@/components/layout/ScoreboardTimer";
 import type { TopBarData } from "@/components/layout/layoutTypes";
+import { getShirtColor } from "@/components/layout/player-summary-view";
 import { LogoutButton } from "@/components/session/LogoutButton";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/cn";
@@ -26,7 +28,7 @@ const topBarData: TopBarData = {
 
 export function TopBar() {
   const serverPlayerName = usePlayerProfileStore((state) => state.profile?.name);
-  // The other values are still mock data (#120).
+  const serverShirtColor = usePlayerProfileStore((state) => getShirtColor(state.profile));
   const playerName = SERVER_URL ? serverPlayerName ?? "–" : topBarData.playerName;
 
   return (
@@ -49,18 +51,22 @@ export function TopBar() {
         </div>
       </label>
 
-      <div className="grid gap-2 text-center sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-        <p className="text-[12px] font-black uppercase tracking-[0.12em]">{topBarData.currentSeasonLabel}ª temporada</p>
-        <ScoreboardTimer countdown={topBarData.countdown} />
-        <p className="text-[12px] font-black uppercase tracking-[0.12em]">{topBarData.currentRoundLabel}ª rodada</p>
-      </div>
+      {SERVER_URL ? (
+        <RoundClock />
+      ) : (
+        <div className="grid gap-2 text-center sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+          <p className="text-[12px] font-black uppercase tracking-[0.12em]">{topBarData.currentSeasonLabel}ª temporada</p>
+          <ScoreboardTimer countdown={topBarData.countdown} />
+          <p className="text-[12px] font-black uppercase tracking-[0.12em]">{topBarData.currentRoundLabel}ª rodada</p>
+        </div>
+      )}
 
       <div className={cn("flex items-center justify-end", SERVER_URL ? "gap-3" : "gap-6")}>
         <div className="flex min-w-0 items-center gap-2">
           <PlayerAvatar playerName={playerName} />
           <PlayerJerseyNameplate
             playerName={playerName}
-            primaryColor={topBarData.clubPrimaryColor}
+            primaryColor={SERVER_URL ? serverShirtColor : topBarData.clubPrimaryColor}
           />
         </div>
         <NotificationsBell />
