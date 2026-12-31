@@ -3,13 +3,16 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Cup } from "../../lib/competitions-api.ts";
 import { registerComponentLoader } from "../../lib/component-test-loader.ts";
+import type { ServerList } from "../../lib/server-list.ts";
 import type { ClubSummary } from "./club-view.ts";
 
 type TestGlobal = {
   testClub?: ClubSummary;
   testLoadedData?: string[];
   testSelectedTab?: string;
+  testSquadCups?: ServerList<Cup>;
   testTabLabels?: string[];
   testViewerRole?: string | null;
 };
@@ -31,7 +34,14 @@ registerComponentLoader({
       list: { items: [globalThis.testViewerRole], status: "ready" },
       reload: () => {},
     });
-    export const useClubCupSquad = createHook("squad", [{ maxPlayers: 11, players: [{ id: "player-id", name: "Craque" }] }]);
+    export const useSquadCups = () => ({ list: globalThis.testSquadCups, reload: () => {} });
+    export const useClubCupSquad = (clubId, cupId) => {
+      globalThis.testLoadedData.push(\`squad of \${cupId}\`);
+      return {
+        content: { data: { maxPlayers: 11, players: [{ id: "player-id", name: "Craque" }] }, status: "ready" },
+        reload: () => {},
+      };
+    };
     export const useClubItems = createHook("items", [{ id: "item-id", name: "VIP 7 dias", quantity: 3 }]);
     export const useClubMembers = createHook("members", []);
     export const useClubSeason = createHook("season", []);
@@ -60,12 +70,20 @@ const CLUB: ClubSummary = {
 const VISITOR_TAB_LABELS = ["Elenco", "Temporada", "Copa Brazuca", "Cofre"];
 const MEMBER_TAB_LABELS = [...VISITOR_TAB_LABELS, "Gestão"];
 
-function renderTab(selectedTab: string, viewerRole: string | null) {
+const COPA_BRAZUCA: Cup = { id: "cup-id", name: "Copa Brazuca", usesSquads: true };
+const CUSTOM_CUP: Cup = { id: "custom-id", name: "Copa Verão", usesSquads: true };
+
+function renderTab(
+  selectedTab: string,
+  viewerRole: string | null,
+  squadCups: ServerList<Cup> = { items: [COPA_BRAZUCA], status: "ready" },
+) {
   const isMember = viewerRole !== null;
 
   testGlobal.testClub = { ...CLUB, resources: isMember ? CLUB.resources : null };
   testGlobal.testLoadedData = [];
   testGlobal.testSelectedTab = selectedTab;
+  testGlobal.testSquadCups = squadCups;
   testGlobal.testViewerRole = viewerRole;
 
   const html = renderToStaticMarkup(createElement(ClubPage, { clubId: CLUB.id }));
@@ -93,11 +111,37 @@ test("a common player of the club sees the squad and the coins, but the items ar
 
   assert.deepEqual(squadTab.tabLabels, MEMBER_TAB_LABELS);
   assert.match(squadTab.html, /Craque/);
-  assert.deepEqual(squadTab.loadedData, ["squad"]);
+  assert.deepEqual(squadTab.loadedData, ["squad of cup-id"]);
 
   assert.match(resourcesTab.html, /1\.500/);
   assert.match(resourcesTab.html, /Só o presidente, o vice-presidente e os diretores podem ver os itens do clube\./);
   assert.deepEqual(resourcesTab.loadedData, []);
+});
+
+test("the tab of the squad is about the cups with squads of the season, whatever their names", () => {
+  const customCupTab = renderTab("cup-squad", "player", { items: [CUSTOM_CUP], status: "ready" });
+
+  assert.equal(customCupTab.tabLabels?.[2], "Copa Verão");
+  assert.match(customCupTab.html, /Craque/);
+  assert.doesNotMatch(customCupTab.html, /aria-label="Copa"/);
+  assert.deepEqual(customCupTab.loadedData, ["squad of custom-id"]);
+
+  const twoCupsTab = renderTab("cup-squad", "player", { items: [COPA_BRAZUCA, CUSTOM_CUP], status: "ready" });
+
+  assert.equal(twoCupsTab.tabLabels?.[2], "Escalação");
+  assert.match(twoCupsTab.html, /aria-label="Copa".*Copa Brazuca.*Copa Verão/);
+  assert.deepEqual(twoCupsTab.loadedData, ["squad of cup-id"]);
+
+  const noCupTab = renderTab("cup-squad", "player", { items: [], status: "ready" });
+
+  assert.equal(noCupTab.tabLabels?.[2], "Escalação");
+  assert.match(noCupTab.html, /A temporada atual ainda não tem uma copa com escalação\./);
+  assert.deepEqual(noCupTab.loadedData, []);
+
+  const loadingTab = renderTab("cup-squad", "player", { status: "loading" });
+
+  assert.equal(loadingTab.tabLabels?.[2], "Escalação");
+  assert.match(loadingTab.html, /Carregando/);
 });
 
 test("who leads the club sees its items", () => {

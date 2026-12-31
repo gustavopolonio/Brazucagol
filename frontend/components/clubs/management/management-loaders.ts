@@ -6,8 +6,6 @@ import {
   type ClubRolesData,
   type CupSquadData,
 } from "@/components/clubs/management/management-view";
-import type { LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
-import { SQUAD_CUP_NAME } from "@/components/rounds/rounds-view";
 import {
   clubManagementApi,
   type ClubSentProposal,
@@ -27,12 +25,7 @@ export type SentProposalsData = {
 };
 
 export type ManagementLoaders = {
-  /** `null` while the current season does not have the cup. */
-  loadCupSquad: (
-    clubId: string,
-    loadSeasonCompetitions: LoadSeasonCompetitions,
-    signal: AbortSignal,
-  ) => Promise<CupSquadData | null>;
+  loadCupSquad: (clubId: string, cupId: string, signal: AbortSignal) => Promise<CupSquadData>;
   loadGifts: (clubId: string, signal: AbortSignal) => Promise<ClubGiftsData>;
   loadMovements: (clubId: string, signal: AbortSignal) => Promise<ClubMovement[]>;
   loadRoles: (clubId: string, signal: AbortSignal) => Promise<ClubRolesData>;
@@ -47,21 +40,14 @@ async function loadMembers(clubId: string, signal: AbortSignal): Promise<ClubPla
 }
 
 export const serverManagementLoaders: ManagementLoaders = {
-  async loadCupSquad(clubId, loadSeasonCompetitions, signal) {
-    const seasonCompetitions = await loadSeasonCompetitions(signal);
-    const squadCup = seasonCompetitions?.cups.find((cup) => cup.name === SQUAD_CUP_NAME);
-
-    if (!squadCup) {
-      return null;
-    }
-
+  async loadCupSquad(clubId, cupId, signal) {
     const [candidates, squad, rounds] = await Promise.all([
       loadMembers(clubId, signal),
-      clubsApi.getCupSquad(clubId, squadCup.id, signal),
-      competitionsApi.getCupRounds(squadCup.id, signal),
+      clubsApi.getCupSquad(clubId, cupId, signal),
+      competitionsApi.getCupRounds(cupId, signal),
     ]);
 
-    return { candidates, cupId: squadCup.id, isLocked: isClubPlaying(rounds, clubId), squad };
+    return { candidates, isLocked: isClubPlaying(rounds, clubId), squad };
   },
 
   async loadGifts(clubId, signal) {

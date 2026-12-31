@@ -16,7 +16,6 @@ export type ClubRolesData = { members: ClubPlayer[]; viewer: ClubViewer };
 export type CupSquadData = {
   /** The players of the club that can be chosen. */
   candidates: ClubPlayer[];
-  cupId: string;
   /** The server refuses a new squad while the club plays a match of this cup. */
   isLocked: boolean;
   squad: ClubCupSquad;

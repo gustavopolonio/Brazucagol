@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import type { Season } from "@/lib/competitions-api";
 
-import { createSeasonCompetitionsLoader } from "./season-competitions.ts";
+import { createSeasonCompetitionsLoader, getSquadCups } from "./season-competitions.ts";
 
 const SEASON: Season = { endsAt: null, id: "season-id", name: "2026/2027", startsAt: null };
-const COMPETITIONS = { cups: [{ id: "cup-id", name: "Copa Brazuca" }], leagues: [] };
+const COMPETITIONS = { cups: [{ id: "cup-id", name: "Copa Brazuca", usesSquads: true }], leagues: [] };
 const { signal } = new AbortController();
 
 test("loads the season and its competitions only once", async () => {
@@ -38,4 +38,10 @@ test("tries again after no season and after a failure", async () => {
   assert.equal(await loadSeasonCompetitions(signal), null);
   await assert.rejects(loadSeasonCompetitions(signal), /offline/);
   assert.deepEqual(await loadSeasonCompetitions(signal), { ...COMPETITIONS, season: SEASON });
+});
+
+test("the cups with squads are the ones that the API says, whatever their names", () => {
+  const customCup = { id: "custom-id", name: "Copa Verão", usesSquads: true };
+
+  assert.deepEqual(getSquadCups([{ id: "cup-id", name: "Copa Brazuca", usesSquads: false }, customCup]), [customCup]);
 });

@@ -229,14 +229,18 @@ test("rejects a current season and a current round that it cannot read", async (
 });
 
 test("reads the competitions of a season", async () => {
-  const cup = { id: "cup-id", name: "Copa do Brasil" };
+  const cup = { id: "cup-id", name: "Copa do Brasil", usesSquads: false };
+  const squadCup = { id: "squad-cup-id", name: "Copa Verão", usesSquads: true };
   const league = { divisions: [{ name: "Série A", number: 1 }], id: "league-id", name: "Liga Brazucagol" };
   const { competitionsApi, urls } = createTestApi({
-    cups: [null, cup],
+    cups: [null, cup, { id: "unknown-cup-id", name: "Copa sem regra" }, squadCup],
     leagues: [{ id: "league-id", name: "Liga Brazucagol" }, league],
   });
 
-  assert.deepEqual(await competitionsApi.getSeasonCompetitions("season-id"), { cups: [cup], leagues: [league] });
+  assert.deepEqual(await competitionsApi.getSeasonCompetitions("season-id"), {
+    cups: [cup, squadCup],
+    leagues: [league],
+  });
   assert.deepEqual(urls, ["http://api.test/seasons/season-id/competitions"]);
   assert.deepEqual(await createTestApi({ cups: [], leagues: [] }).competitionsApi.getSeasonCompetitions("season-id"), {
     cups: [],

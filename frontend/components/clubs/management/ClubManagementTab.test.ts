@@ -3,15 +3,17 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Cup } from "../../../lib/competitions-api.ts";
 import { registerComponentLoader } from "../../../lib/component-test-loader.ts";
 import type { ClubRole } from "../../../lib/transfer-api.ts";
 import type { ClubRolesData, CupSquadData } from "./management-view.ts";
 
 type TestGlobal = {
-  testCupSquad?: CupSquadData | null;
+  testCupSquad?: CupSquadData;
   testLoadedData?: string[];
   testRoles?: ClubRolesData;
   testSelectedTab?: string;
+  testSquadCups?: Cup[];
   testTabLabels?: string[];
 };
 
@@ -52,6 +54,12 @@ registerComponentLoader({
       showMore: () => {},
     });
   `,
+  "@/components/clubs/useClub": `
+    export const useSquadCups = () => ({
+      list: { items: globalThis.testSquadCups, status: "ready" },
+      reload: () => {},
+    });
+  `,
   "@/components/ui/Select": `
     export const Select = ({ options, ...props }) =>
       props["aria-label"] + ": " + options.map(({ label }) => label).join("; ") + ".";
@@ -78,7 +86,11 @@ const MEMBERS: ClubRolesData["members"] = [
 function renderTab(
   selectedTab: string,
   viewerRole: ClubRole,
-  { cupSquad = null, hasPresident = true }: { cupSquad?: CupSquadData | null; hasPresident?: boolean } = {},
+  {
+    cupSquad,
+    hasPresident = true,
+    squadCupNames = [],
+  }: { cupSquad?: CupSquadData; hasPresident?: boolean; squadCupNames?: string[] } = {},
 ) {
   testGlobal.testCupSquad = cupSquad;
   testGlobal.testLoadedData = [];
@@ -87,6 +99,7 @@ function renderTab(
     viewer: { hasScheduledTransfer: false, id: viewerRole, isVipActive: false, role: viewerRole },
   };
   testGlobal.testSelectedTab = selectedTab;
+  testGlobal.testSquadCups = squadCupNames.map((name) => ({ id: name, name, usesSquads: true }));
 
   const html = renderToStaticMarkup(createElement(ClubManagementTab, {
     clubId: "club-id",
@@ -181,11 +194,11 @@ test("only the president and the vice-president give and buy VIPs", () => {
 test("the squad shows its rules, and is locked while the club plays the cup", () => {
   const cupSquad: CupSquadData = {
     candidates: MEMBERS,
-    cupId: "cup-id",
     isLocked: false,
     squad: { maxPlayers: 11, players: [{ id: "player", name: "Craque" }] },
   };
-  const openHtml = renderTab("cup-squad", "vice_president", { cupSquad }).html;
+  const squadCupNames = ["Copa Brazuca"];
+  const openHtml = renderTab("cup-squad", "vice_president", { cupSquad, squadCupNames }).html;
 
   assert.match(openHtml, /O clube pode escalar até 11 jogadores\./);
   assert.match(openHtml, /Sem ninguém escalado, nenhum gol soma ao placar do clube\./);
@@ -193,13 +206,23 @@ test("the squad shows its rules, and is locked while the club plays the cup", ()
   assert.match(openHtml, /Escalados: 1 de 11/);
   assert.equal(countMatches(openHtml, /<input[^>]* disabled=""/g), 0);
 
-  const lockedHtml = renderTab("cup-squad", "vice_president", { cupSquad: { ...cupSquad, isLocked: true } }).html;
+  const lockedHtml = renderTab("cup-squad", "vice_president", {
+    cupSquad: { ...cupSquad, isLocked: true },
+    squadCupNames,
+  }).html;
   assert.match(lockedHtml, /O clube está jogando pela Copa Brazuca agora\./);
   assert.equal(countMatches(lockedHtml, /<input[^>]* disabled=""/g), MEMBERS.length);
 
   const fullSquad = { ...cupSquad, squad: { ...cupSquad.squad, maxPlayers: 1 } };
-  const fullHtml = renderTab("cup-squad", "vice_president", { cupSquad: fullSquad }).html;
+  const fullHtml = renderTab("cup-squad", "vice_president", { cupSquad: fullSquad, squadCupNames }).html;
   assert.equal(countMatches(fullHtml, /<input[^>]* disabled=""/g), MEMBERS.length - 1);
 
-  assert.match(renderTab("cup-squad", "president").html, /A temporada atual ainda não tem Copa Brazuca\./);
+  const customCupHtml = renderTab("cup-squad", "president", { cupSquad, squadCupNames: ["Copa Verão"] }).html;
+  assert.match(customCupHtml, /Escalação da Copa Verão/);
+  assert.match(customCupHtml, /Na Copa Verão, só os gols de quem está escalado somam/);
+
+  assert.match(
+    renderTab("cup-squad", "president").html,
+    /A temporada atual ainda não tem uma copa com escalação\./,
+  );
 });

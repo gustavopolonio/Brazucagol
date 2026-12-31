@@ -169,8 +169,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   either: the page gets everybody and shows 20 at a time.
 - No endpoint has the results of one club. The page reads the matches of its division and the brackets of all the cups
   of the current season, and shows the last 5 of the club. The previous seasons are not there.
-- The API does not say which cup is played with a squad. The page knows it by the name, "Copa Brazuca", as the backend
-  does. Only the members of the club can read the squad: the others see a message in its place, as in "Cofre".
+- `usesSquads`, in the cups of `GET /seasons/:seasonId/competitions`, says which ones are played with a squad, and never
+  the name. The tab of the squad has the name of the cup, or is "Escalação" when the season has none or more than one:
+  with more than one, the player chooses the cup inside it. The cups are loaded with the page for that name. Only the
+  members of the club can read the squad: the others see a message in its place, as in "Cofre".
 - `/clubes/[clubId]` shows the coins and the number of VIPs only to the members of the club, and the items only to the
   president, the vice-president and the directors, because the API answers only to them. The coins come with
   `GET /clubs/:id`, so `GET /clubs/:id/coins` is not used.

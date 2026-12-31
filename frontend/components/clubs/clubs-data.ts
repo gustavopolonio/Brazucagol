@@ -10,6 +10,7 @@ import {
   type ClubDefinition,
 } from "@/components/rounds/rounds-data";
 import type { ClubCupSquad, ClubItem } from "@/lib/clubs-api";
+import type { Cup } from "@/lib/competitions-api";
 import type { ClubRole } from "@/lib/transfer-api";
 
 /** The club of the player of the mock data. */
@@ -80,6 +81,11 @@ export function getMockClubSeason(clubId: string, referenceDate: Date): ClubSeas
 export const mockClubItems: ClubItem[] = [
   { durationSeconds: 7 * 24 * 60 * 60, id: "vip-7", name: "VIP 7 dias", quantity: 12, type: "vip" },
   { durationSeconds: null, id: "transfer-pass", name: "Passe de Transferência", quantity: 3, type: "transfer_pass" },
+];
+
+export const mockCups: Cup[] = [
+  { id: "copa-brazuca", name: "Copa Brazuca", usesSquads: true },
+  { id: "copa-do-brasil", name: "Copa do Brasil", usesSquads: false },
 ];
 
 export const mockClubCupSquad: ClubCupSquad = {
