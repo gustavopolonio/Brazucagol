@@ -24,6 +24,7 @@ registerComponentLoader({
       share: () => {},
     });
   `,
+  "next/link": "export default ({ children, href }) => `${children} (${href})`;",
 });
 const { InvitePage } = await import("./InvitePage.tsx");
 
@@ -43,6 +44,7 @@ test("shows the link of the player, how many rewards there were and what each on
   assert.match(html, /width:30%/);
   assert.match(html, /3 amigos entraram pelo seu link\./);
   assert.match(html, /1 VIP de 24 horas/);
+  assert.match(html, /Compartilhe o seu jogador no Instagram \(\/compartilhar\)/);
 });
 
 test("the button to share is only in the browsers that have it", () => {

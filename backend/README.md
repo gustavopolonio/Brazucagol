@@ -185,6 +185,7 @@ Each row of `player_items` and `club_items` is a lot: items of one kind that exp
 | Given by the club to a player                     | With the lot of the club: giving it does not renew it           | The one of the lot   |
 | Purchased                                         | Never. Items that are not a VIP do not expire either            | `never`              |
 | Reward of an invited friend                       | Never                                                           | `never`              |
+| Reward of a Story on Instagram                    | Never                                                           | `never`              |
 
 - The end of the next season is read from its dates, so it follows a pause or a new start. While that season has no
   dates, `expiresAt` is null and the VIP can be used.
@@ -388,6 +389,38 @@ that never expires, up to 10 times. The invited player gets nothing. The numbers
    unique indexes on the invited player and on the fingerprint of the e-mail. No row is changed or deleted, and the previous
    version keeps working.
 2. Start the API and the workers with the new version. It does not work without the first step.
+
+## Share on Instagram
+
+A player posts a Story that tags the official account of the game, and then sends the `@` of the Instagram account. A Story ends in 24
+hours and we do not use the API of Instagram, so an admin looks for the mention in the official account and approves or
+rejects the claim. An approved claim gives 1 VIP of 24 hours that never expires, once for each player (`config/shareRewards.ts`).
+
+| Endpoint                                         | Who    | Body                  | What it does                                                          |
+| ------------------------------------------------ | ------ | --------------------- | --------------------------------------------------------------------- |
+| `GET /players/me/share-claims`                   | Player |                       | `{ claim }`: the pending or approved one, or the last that was rejected with its `rejectReason`. `null` without any |
+| `POST /players/me/share-claims`                  | Player | `{ instagramHandle }` | Sends a claim. The handle has 1 to 30 letters, numbers, `.` and `_`, with or without `@` |
+| `GET /admin/share-claims?status&page&limit`      | Admin  |                       | `{ claims, page, limit, total }`: first the pending ones, from the oldest |
+| `POST /admin/share-claims/:shareClaimId/approve` | Admin  |                       | Gives the reward. `{ isRepeated: true }` when it was already given     |
+| `POST /admin/share-claims/:shareClaimId/reject`  | Admin  | `{ reason }`          | The reason is required, and the player reads it                        |
+
+Refusals answer `{ error, message }`, where `error` is a code of `services/shareClaimError.ts`.
+
+- A player has one pending claim at a time, and none after the reward. After a rejection another one can be sent. An Instagram account, in
+  any case, is in the pending or approved claim of only one player, also after that player is deleted. Unique indexes of
+  `player_share_claims` guarantee all of it.
+- The approval saves the status, the admin (`reviewed_by`), the VIP and the `vip_received` notification (`reason: "share_reward"`) in one
+  transaction. Only the one that takes the claim out of `pending` gives the VIP, so two approvals at the same time, or a
+  repeated one, never give two. An approved claim cannot be rejected, nor a rejected one approved: the player sends another.
+- Without a VIP of 24 hours in the store (`pnpm seed:store-items`) the approval is refused (`share_reward_item_missing`) and the claim
+  stays pending. The claim of a deleted player can only be rejected (`share_claim_player_deleted`).
+- Nothing proves that the Instagram account is of the player: the admin compares the Story, which has the name of the player, with the claim.
+
+### Upgrade of a database from before the claims
+
+1. `pnpm db:push` adds the table `player_share_claims`, empty, with its indexes, and the types `share_network` and `share_claim_status`. No
+   row is changed or deleted, and the previous version keeps working.
+2. Start the API with the new version. It does not work without the first step.
 
 ## Rules and prizes
 

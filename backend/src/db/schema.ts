@@ -38,6 +38,12 @@ export const rewardPayoutTypeEnum = pgEnum("reward_payout_type", [
   "cup_prize",
   "league_match_bonus",
 ]);
+export const shareNetworkEnum = pgEnum("share_network", ["instagram"]);
+export const shareClaimStatusEnum = pgEnum("share_claim_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
 export const divisionMovementTypeEnum = pgEnum("division_movement_type", ["promoted", "relegated"]);
 export const itemTypeEnum = pgEnum("item_type", ["vip", "transfer_pass", "avatar_item"]);
 export const itemPricingTypeEnum = pgEnum("item_pricing_type", [
@@ -235,6 +241,46 @@ export const playerInvites = pgTable(
     uniqueIndex("player_invites_invited_email_fingerprint_unique").on(
       table.invitedEmailFingerprint
     ),
+  ]
+);
+
+// What a player says that was posted in a social network. An admin checks it, and an approved one gives a reward.
+// The unique indexes are what keeps a player, or an Instagram account, from being rewarded twice.
+export const playerShareClaims = pgTable(
+  "player_share_claims",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    network: shareNetworkEnum("network").default("instagram").notNull(),
+    // Without the "@", as the player wrote it
+    instagramHandle: varchar("instagram_handle", { length: 30 }).notNull(),
+    status: shareClaimStatusEnum("status").default("pending").notNull(),
+    // The admin's user: admins have no player.
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    // Shown to the player. Only a rejected claim has it.
+    rejectReason: varchar("reject_reason", { length: 300 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("player_share_claims_player_id_idx").on(table.playerId),
+    index("player_share_claims_status_created_at_idx").on(table.status, table.createdAt),
+    uniqueIndex("player_share_claims_pending_player_unique")
+      .on(table.playerId)
+      .where(sql`${table.status} = 'pending'`),
+    uniqueIndex("player_share_claims_approved_player_unique")
+      .on(table.playerId)
+      .where(sql`${table.status} = 'approved'`),
+    // "Craque" and "craque" are the same account
+    uniqueIndex("player_share_claims_instagram_handle_unique")
+      .on(sql`lower(${table.instagramHandle})`)
+      .where(sql`${table.status} in ('pending', 'approved')`),
   ]
 );
 
@@ -1158,6 +1204,9 @@ export type PlayerSavedAvatar = typeof playerSavedAvatars.$inferSelect;
 export type NewPlayerSavedAvatar = typeof playerSavedAvatars.$inferInsert;
 export type PlayerInvite = typeof playerInvites.$inferSelect;
 export type NewPlayerInvite = typeof playerInvites.$inferInsert;
+export type PlayerShareClaim = typeof playerShareClaims.$inferSelect;
+export type NewPlayerShareClaim = typeof playerShareClaims.$inferInsert;
+export type ShareClaimStatus = PlayerShareClaim["status"];
 export type AuthUser = typeof users.$inferSelect;
 export type NewAuthUser = typeof users.$inferInsert;
 export type AuthSession = typeof sessions.$inferSelect;
@@ -1254,6 +1303,7 @@ export const schema = {
   players,
   playerSavedAvatars,
   playerInvites,
+  playerShareClaims,
   clubs,
   clubMembers,
   levels,
