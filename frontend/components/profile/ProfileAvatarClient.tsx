@@ -30,17 +30,22 @@ import type { ActionFeedback } from "@/lib/transfer-messages";
 import { usePlayerAvatarStore } from "@/stores/playerAvatarStore";
 
 type ProfileAvatarClientProps = {
+  /** Of another player. The own one comes from its store. */
+  avatar3dConfig?: Avatar3dConfig;
   avatarClassName?: string;
   /** The captain wears an armband. */
   isCaptain: boolean;
   isViewingOwnProfile: boolean;
+  playerId: string;
   playerName: string;
 };
 
 export function ProfileAvatarClient({
+  avatar3dConfig: otherPlayerAvatar3dConfig = DEFAULT_AVATAR_3D_CONFIG,
   avatarClassName,
   isCaptain,
   isViewingOwnProfile,
+  playerId,
   playerName,
 }: Readonly<ProfileAvatarClientProps>) {
   const { reloadSession, userId } = usePlayerSession();
@@ -64,7 +69,7 @@ export function ProfileAvatarClient({
   const ownedOptionIds = usePlayerAvatar3dStore((state) => state.ownedOptionIds);
   const setAvatar3dConfig = usePlayerAvatar3dStore((state) => state.setAvatar3dConfig);
   const buyAvatar3dOption = usePlayerAvatar3dStore((state) => state.buyOption);
-  const displayedAvatar3dConfig = isViewingOwnProfile ? avatar3dConfig : DEFAULT_AVATAR_3D_CONFIG;
+  const displayedAvatar3dConfig = isViewingOwnProfile ? avatar3dConfig : otherPlayerAvatar3dConfig;
   const backgroundImageUrl =
     AVATAR_BACKGROUND_OPTIONS.find((option) => option.id === avatarConfig.backgroundId)?.imageUrl ??
     AVATAR_BACKGROUND_OPTIONS[0].imageUrl;
@@ -140,6 +145,7 @@ export function ProfileAvatarClient({
         isViewingOwnProfile={isViewingOwnProfile}
         onEditBackground={() => setIsBackgroundEditorOpen(true)}
         onEditPlayer={() => setIsEditorOpen(true)}
+        playerId={playerId}
         playerName={playerName}
       />
 

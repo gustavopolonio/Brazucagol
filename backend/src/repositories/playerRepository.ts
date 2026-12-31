@@ -3,10 +3,12 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   clubMembers,
   clubs,
+  levels,
   players,
   users,
   type Club,
   type ClubMember,
+  type Level,
   type Player,
   type User,
 } from "@/db/schema";
@@ -510,6 +512,44 @@ export async function getPlayerProfileByUserId({
     .leftJoin(clubs, eq(clubMembers.clubId, clubs.id))
     .leftJoin(nextClubs, eq(clubMembers.nextClubId, nextClubs.id))
     .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+export type PublicPlayerProfileRow = Pick<Player, "id" | "name" | "avatar" | "level"> & {
+  levelName: Level["title"] | null;
+  levelIconUrl: Level["iconUrl"] | null;
+  club: PlayerProfileClub | null;
+  clubRole: ClubMember["role"] | null;
+};
+
+interface GetPublicPlayerProfileByIdProps {
+  db: Transaction | DbClient;
+  playerId: string;
+}
+
+// Anyone can read these columns: never add the user, the coins, the VIP or the mute of the chat.
+export async function getPublicPlayerProfileById({
+  db,
+  playerId,
+}: GetPublicPlayerProfileByIdProps): Promise<PublicPlayerProfileRow | null> {
+  const rows = await db
+    .select({
+      id: players.id,
+      name: players.name,
+      avatar: players.avatar,
+      level: players.level,
+      levelName: levels.title,
+      levelIconUrl: levels.iconUrl,
+      club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+      clubRole: clubMembers.role,
+    })
+    .from(players)
+    .leftJoin(levels, eq(players.level, levels.id))
+    .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
+    .leftJoin(clubs, and(eq(clubMembers.clubId, clubs.id), isNull(clubs.deletedAt)))
+    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
     .limit(1);
 
   return rows[0] ?? null;

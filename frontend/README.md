@@ -52,9 +52,14 @@ player sees "Crie seu jogador" (#181).
   the socket connects again, the open conversation, the list of private ones and the notifications are loaded again.
   A message is only text: never render it as HTML.
 - `lib/player-profile.ts`: `getPlayerProfileClient()` keeps `stores/playerProfileStore.ts` equal to `GET /players/me`
-  (level, goals, club and VIP) for the header, "Minha conta", `/perfil` and `/niveis`. It loads the profile when the
+  (level, goals, club and VIP) for the header, "Minha conta" and `/niveis`. It loads the profile when the
   session is ready, and again after a goal, a reconnection, a failure or the end of the VIP. Call its `refresh()`
   after an action that changes the player.
+- `components/profile/ProfilePage.tsx`: `/perfil` and `/jogadores/[playerId]`, the profile of any player, show the same
+  `GET /players/:playerId/profile`, which has only what anyone can know. `/perfil` asks for the player of
+  `stores/playerProfileStore.ts` and loads again after each goal. `PlayerLink.tsx` is the link to it, in `/ranking`, in
+  the members of a club and in the header of a private chat. "Mensagem privada" sends with the chat client, with the same
+  draft of that chat. With mock data there is only one profile, so no name is a link.
 - `lib/game-status.ts`: `getGameStatusClient()` keeps `stores/gameStatusStore.ts` equal to `GET /game/status` (season, round
   and time of the server), for the top bar (`components/layout/RoundClock.tsx`). The clock counts to the end of the round, or
   to the start of the next one. How long is left comes only from the dates of the server, so a device with a wrong clock shows
@@ -162,9 +167,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   the top bar does nothing yet (#120).
 - The top bar calls the season by its name ("Temporada 2026/2027"), because the API does not number the seasons.
 - When the clock of the device is changed with the game open, the clock of the round is wrong for up to a minute.
-- `/perfil` hides what `GET /players/me` does not have: position in the ranking, first match, round and hour goals,
-  conversion ("Aproveitamento"), trophies, history of rankings and of transfers, and representative. The totals of the
-  conversion exist only in `GET /players?playerName=`, which `/perfil` does not use. Only the own profile exists.
+- The profile does not show the representative of the club nor the bio, which the backend does not have. The position is
+  the one of `/ranking`, which counts only finished matches, and the goals include the match in progress. The profile of
+  another player does not change by itself while it is open.
+- A deleted player has no profile: the screen says that the player was not found. The ranking of the home has no links.
 - The background of the avatar, chosen in "Editar fundo", is still kept only until the page is reloaded: the 3D
   avatar of the API does not have it. The options that cost coins are not charged yet, and the API accepts them from
   everyone (#42).
@@ -194,9 +200,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   season (`/seasons/:seasonId/next-season-delay`).
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
-- `/conquistas` shows only the achievements of the logged in player. `GET /players/:playerId/achievements` is not used,
-  because only the own profile exists. The API has no progress of the locked ones (for example 40 of 100 goals).
-- The icons of the achievements are in `components/achievements/AchievementsPage.tsx`, by the `iconKey` of
+- `/conquistas` shows only the achievements of the logged in player. The ones of another player are in its profile, which
+  has them in `GET /players/:playerId/profile`, so `GET /players/:playerId/achievements` is not used. The API has no progress of the locked ones (for example 40 of 100 goals).
+- The icons of the achievements are in `components/achievements/AchievementCards.tsx`, by the `iconKey` of
   `backend/src/config/achievements.ts`. A new key shows a medal until it is added there.
 - The notice of an unlocked achievement is only shown to a player that is connected at that moment. The others find it
   in the list of notifications, which also links to `/conquistas`.
@@ -238,8 +244,7 @@ Without PR #55 a player that the server took out of play only comes back with a 
   scheduled transfer and the current president: the server refuses who passed too many days without a penalty.
 - The screen locks the squad when the bracket of the cup has a match of the club in progress. It does not change by
   itself when the match starts or ends, but the server refuses a late change.
-- The leaderboards of the home and the crest of the header do not open the page of the club. The members of a club
-  have no link, because only the own profile exists.
+- The leaderboards of the home and the crest of the header do not open the page of the club.
 - In `/regras` only the numbers and the cups come from the server. The sentences are of the app: a new kind of rule, and the 3
   points of a win and the 1 of a draw, are changed in `components/rules/game-rules-view.ts`.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only

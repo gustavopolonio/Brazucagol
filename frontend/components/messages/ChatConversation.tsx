@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type FormEvent } from "react";
+import { useEffect, useMemo, type FormEvent, type ReactNode } from "react";
 
 import { ConversationNotice } from "@/components/messages/ConversationNotice";
 import { ConversationPlaceholder } from "@/components/messages/ConversationPlaceholder";
@@ -22,6 +22,7 @@ const NO_MESSAGES: ChatMessage[] = [];
 
 /** One chat of the server. Render it with `threadKey` as `key`. */
 export function ChatConversation({
+  headerAction,
   isReadOnly,
   layout,
   onAuthorSelect,
@@ -30,6 +31,7 @@ export function ChatConversation({
   thread,
   threadKey,
 }: Readonly<{
+  headerAction?: ReactNode;
   isReadOnly?: boolean;
   layout: "floating" | "page";
   onAuthorSelect?: (author: ChatPlayer) => void;
@@ -71,6 +73,7 @@ export function ChatConversation({
   return (
     <MessageConversation
       draft={composer.draft}
+      headerAction={headerAction}
       emptyContent={<ChatPlaceholder chatThread={chatThread} threadKey={threadKey} />}
       isReadOnly={isReadOnly || chatThread?.state.status === "failed"}
       isSending={composer.isSending}

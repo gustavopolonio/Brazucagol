@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { ClubMemberRow } from "@/components/clubs/club-view";
 import { useClubMembers } from "@/components/clubs/useClub";
 import { LevelIconBadge } from "@/components/layout/LevelIconBadge";
+import { PlayerLink } from "@/components/profile/PlayerLink";
 import { CLUB_ROLE_LABELS } from "@/components/switch-club/switch-club-view";
 import { Button } from "@/components/ui/Button";
 import { ServerListContent } from "@/components/ui/ServerListContent";
@@ -57,7 +58,7 @@ function MembersTable({ members }: Readonly<{ members: ClubMemberRow[] }>) {
                 key={id}
               >
                 <TableCell className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)] max-sm:px-2 max-sm:text-sm">
-                  {name}
+                  <PlayerLink playerId={id}>{name}</PlayerLink>
                 </TableCell>
                 <TableCell className="max-sm:px-2">
                   <span className="flex items-center gap-1 text-sm font-black">

@@ -16,6 +16,7 @@ export type PlayerProfile = {
     primaryColor?: string;
     role: string | null;
   } | null;
+  id: string;
   /** In the clock of the server, when it answered. */
   isVipActive: boolean;
   level: {
@@ -51,7 +52,8 @@ function isPlayerProfileResponse(value: unknown): value is PlayerProfileResponse
   const level = profile?.level as Unverified<PlayerProfileResponse["level"]>;
 
   return (
-    typeof profile?.name === "string" &&
+    typeof profile?.id === "string" &&
+    typeof profile.name === "string" &&
     Number.isInteger(profile.totalGoals) &&
     isIntegerOrNull(profile.seasonGoals) &&
     typeof profile.isVipActive === "boolean" &&
@@ -82,10 +84,11 @@ export function createPlayerProfileApi(client: ApiClient) {
         throw new Error("The API answered with a profile that cannot be read");
       }
 
-      const { club, isVipActive, level, name, seasonGoals, totalGoals, vipExpiresAt } = response;
+      const { club, id, isVipActive, level, name, seasonGoals, totalGoals, vipExpiresAt } = response;
 
       return {
         club,
+        id,
         isVipActive,
         level,
         name,

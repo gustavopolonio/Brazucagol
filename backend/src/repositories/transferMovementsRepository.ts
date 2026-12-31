@@ -17,6 +17,7 @@ export type TransferMovementRow = {
 interface ListLatestTransferMovementsProps {
   db: Transaction | DbClient;
   limit: number;
+  playerId?: string; // Every player when omitted
 }
 
 /**
@@ -34,6 +35,7 @@ interface ListLatestTransferMovementsProps {
 export async function listLatestTransferMovements({
   db,
   limit,
+  playerId,
 }: ListLatestTransferMovementsProps): Promise<TransferMovementRow[]> {
   const nextClubMembers = alias(clubMembers, "next_club_members");
   const fromClubs = alias(clubs, "from_clubs");
@@ -67,7 +69,9 @@ export async function listLatestTransferMovements({
     .innerJoin(players, eq(clubMembers.playerId, players.id))
     .innerJoin(fromClubs, eq(clubMembers.clubId, fromClubs.id))
     .innerJoin(toClubs, eq(nextMembership.clubId, toClubs.id))
-    .where(isNotNull(clubMembers.leftAt))
+    .where(
+      and(isNotNull(clubMembers.leftAt), playerId ? eq(clubMembers.playerId, playerId) : undefined)
+    )
     .orderBy(desc(clubMembers.leftAt), desc(clubMembers.id))
     .limit(limit);
 }

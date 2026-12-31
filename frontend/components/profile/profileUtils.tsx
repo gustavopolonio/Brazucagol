@@ -19,10 +19,6 @@ export function calculateConversionPercent(convertedGoals: number, totalTries: n
   return Math.round((convertedGoals / totalTries) * 100);
 }
 
-export function formatSeasonLabel(seasonNumber: number) {
-  return `${seasonNumber}ª temporada`;
-}
-
 export function formatPlacementLabel(placement: number) {
   return `${placement}º lugar`;
 }

@@ -1,5 +1,11 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { playerNotifications, type PlayerNotification, type NotificationType } from "@/db/schema";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  playerNotifications,
+  seasons,
+  type NotificationType,
+  type PlayerNotification,
+  type Season,
+} from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
@@ -195,4 +201,74 @@ export async function listPlayerLatestNotifications({
     .where(eq(playerNotifications.playerId, playerId))
     .orderBy(desc(playerNotifications.createdAt), desc(playerNotifications.id))
     .limit(limit);
+}
+
+export type PlayerRewardPlacementCountRow = {
+  reason: string;
+  placement: number;
+  timesCount: number;
+};
+
+const REWARD_REASON = sql<string>`${playerNotifications.payload} ->> 'reason'`;
+const REWARD_PLACEMENT = sql<number>`(${playerNotifications.payload} ->> 'placement')::int`;
+
+interface ListPlayerRewardPlacementCountsProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  reasons: string[];
+}
+
+// The reward notifications are the only place where past placements are stored. Each reward creates one
+// of type "system".
+export async function listPlayerRewardPlacementCounts({
+  db,
+  playerId,
+  reasons,
+}: ListPlayerRewardPlacementCountsProps): Promise<PlayerRewardPlacementCountRow[]> {
+  return db
+    .select({ reason: REWARD_REASON, placement: REWARD_PLACEMENT, timesCount: count() })
+    .from(playerNotifications)
+    .where(
+      and(
+        eq(playerNotifications.playerId, playerId),
+        eq(playerNotifications.type, "system"),
+        inArray(REWARD_REASON, reasons)
+      )
+    )
+    .groupBy(REWARD_REASON, REWARD_PLACEMENT)
+    .orderBy(asc(REWARD_PLACEMENT));
+}
+
+export type PlayerSeasonPlacementRow = {
+  seasonName: Season["name"];
+  placement: number;
+};
+
+interface ListPlayerSeasonPlacementsProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  seasonRewardReason: string;
+}
+
+// Newest season first.
+export async function listPlayerSeasonPlacements({
+  db,
+  playerId,
+  seasonRewardReason,
+}: ListPlayerSeasonPlacementsProps): Promise<PlayerSeasonPlacementRow[]> {
+  return db
+    .select({ seasonName: seasons.name, placement: REWARD_PLACEMENT })
+    .from(playerNotifications)
+    .innerJoin(
+      seasons,
+      eq(sql`${seasons.id}::text`, sql`${playerNotifications.payload} ->> 'seasonId'`)
+    )
+    .where(
+      and(
+        eq(playerNotifications.playerId, playerId),
+        eq(playerNotifications.type, "system"),
+        eq(REWARD_REASON, seasonRewardReason)
+      )
+    )
+    .orderBy(desc(seasons.startsAt));
 }

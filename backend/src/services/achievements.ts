@@ -185,7 +185,12 @@ export async function getLoggedPlayerAchievements({ userId }: GetLoggedPlayerAch
     throw new Error("Player not found.");
   }
 
-  const playerAchievements = await listPlayerAchievements({ db, playerId: player.id });
+  return { achievements: await listAchievementsWithUnlocks(player.id) };
+}
+
+// Every achievement of the game, also the ones that the player does not have.
+export async function listAchievementsWithUnlocks(playerId: string) {
+  const playerAchievements = await listPlayerAchievements({ db, playerId });
   const unlockedAtByCode = new Map(
     playerAchievements.map((playerAchievement) => [
       playerAchievement.code,
@@ -193,16 +198,14 @@ export async function getLoggedPlayerAchievements({ userId }: GetLoggedPlayerAch
     ])
   );
 
-  return {
-    achievements: ACHIEVEMENTS.map(({ code, name, description, iconKey }) => ({
-      code,
-      name,
-      description,
-      iconKey,
-      isUnlocked: unlockedAtByCode.has(code),
-      unlockedAt: unlockedAtByCode.get(code) ?? null,
-    })),
-  };
+  return ACHIEVEMENTS.map(({ code, name, description, iconKey }) => ({
+    code,
+    name,
+    description,
+    iconKey,
+    isUnlocked: unlockedAtByCode.has(code),
+    unlockedAt: unlockedAtByCode.get(code) ?? null,
+  }));
 }
 
 export interface GetPlayerAchievementsParams {

@@ -1,7 +1,8 @@
 "use client";
 
-import { ImageUp, MessageCircle, PencilLine, Send, UserPen } from "lucide-react";
+import { ImageUp, MessageCircle, PencilLine, UserPen } from "lucide-react";
 
+import { ProfileMessageForm } from "@/components/profile/ProfileMessageForm";
 import { Button } from "@/components/ui/Button";
 
 function AvatarEditMenu({
@@ -55,8 +56,10 @@ function AvatarEditMenu({
 }
 
 function AvatarMessageMenu({
+  playerId,
   playerName,
 }: Readonly<{
+  playerId: string;
   playerName: string;
 }>) {
   return (
@@ -79,22 +82,7 @@ function AvatarMessageMenu({
             </p>
           </div>
 
-          <div className="space-y-3 p-4">
-            <textarea
-              className="min-h-28 w-full resize-none rounded-[16px] border border-(--homepage-panel-divider) bg-white/90 px-4 py-3 text-sm font-semibold text-(--homepage-panel-text-strong) outline-none transition placeholder:text-(--homepage-panel-text-muted) focus:border-(--homepage-highlight-border) focus:bg-white focus:shadow-[0_0_0_3px_rgba(238,248,208,0.85)]"
-              placeholder={`Escreva uma mensagem para ${playerName}...`}
-            />
-
-            <Button
-              className="w-full justify-center gap-2"
-              radius="xl"
-              size="md"
-              variant="primary"
-            >
-              <Send className="h-4 w-4" strokeWidth={2.5} />
-              Enviar mensagem
-            </Button>
-          </div>
+          <ProfileMessageForm playerId={playerId} playerName={playerName} />
         </div>
       </div>
     </div>
@@ -106,6 +94,7 @@ export function ProfileAvatarActionMenu({
   isViewingOwnProfile,
   onEditBackground,
   onEditPlayer,
+  playerId,
   playerName,
 }: Readonly<{
   /** False until the avatar is loaded, so that the default one is not saved over it. */
@@ -113,6 +102,7 @@ export function ProfileAvatarActionMenu({
   isViewingOwnProfile: boolean;
   onEditBackground?: () => void;
   onEditPlayer?: () => void;
+  playerId: string;
   playerName: string;
 }>) {
   if (isViewingOwnProfile) {
@@ -125,5 +115,5 @@ export function ProfileAvatarActionMenu({
     );
   }
 
-  return <AvatarMessageMenu playerName={playerName} />;
+  return <AvatarMessageMenu playerId={playerId} playerName={playerName} />;
 }
