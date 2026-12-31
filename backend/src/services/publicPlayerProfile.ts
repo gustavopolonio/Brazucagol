@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
 import { clubRoleEnum } from "@/db/schema";
 import { db } from "@/lib/drizzle";
 import { listPlayerCupTitles } from "@/repositories/cupRepository";
@@ -45,8 +46,10 @@ const placementCountsSchema = z.array(
  */
 export const publicPlayerProfileSchema = z.strictObject({
   id: z.uuid(),
+  // DELETED_PLAYER_NAME when the player was deleted
   name: z.string(),
-  // Null when the player never saved one
+  isDeleted: z.boolean(),
+  // Null when the player never saved one or was deleted
   avatar: avatarConfigSchema.nullable(),
   level: z.strictObject({
     id: z.number().int(),
@@ -129,7 +132,7 @@ interface GetPublicPlayerProfileParams {
   playerId: string;
 }
 
-// Null when the player does not exist or was deleted.
+// Null when the player does not exist. A deleted one keeps the history, without the name and the avatar.
 export async function getPublicPlayerProfile({
   playerId,
 }: GetPublicPlayerProfileParams): Promise<PublicPlayerProfile | null> {
@@ -182,10 +185,12 @@ export async function getPublicPlayerProfile({
     throw new Error(`Player ${playerId} has no total stats.`);
   }
 
+  const isDeleted = player.deletedAt !== null;
   const response = publicPlayerProfileSchema.safeParse({
     id: player.id,
-    name: player.name,
-    avatar: player.avatar && readStoredAvatarConfig(player.avatar),
+    name: isDeleted ? DELETED_PLAYER_NAME : player.name,
+    isDeleted,
+    avatar: isDeleted ? null : player.avatar && readStoredAvatarConfig(player.avatar),
     level: { id: player.level, name: player.levelName, iconUrl: player.levelIconUrl },
     club: player.club ? { ...player.club, role: player.clubRole } : null,
     stats: {

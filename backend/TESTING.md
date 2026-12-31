@@ -135,10 +135,21 @@ The provider is a fake that follows its public documentation. No test calls the 
 - Ignored without stopping the creation: unknown, malformed, own code, deleted inviter; an admin cannot be invited (U, I)
 - Without the VIP item in the store the invite is recorded without a reward (U, I)
 
+### Account deletion (`DELETE /users`)
+
+- No table has the name, the nickname, the e-mail, the account of Google or the IP address afterwards, except the e-mail of
+  the buyer in the payments; only the expected tables change, and the payments and the history stay (I)
+- The same e-mail and nickname create a new account without the old data (I)
+- Profile, chats, transfer proposals, payments and chat of the admin, and leaderboards show "Jogador aposentado" (I)
+- Once: again is a 401, and at the same time only one is accepted; a failure in the middle changes nothing (I)
+- A rename or a creation of player that runs at the same time does not bring a name back (I)
+- President and vice-president leave the club, whose presidency can be claimed; cup squads (U, I)
+- Sockets and presence; a failure of Redis does not undo it; 403 for an admin (I)
+
 ### Public player profile
 
 - `GET /players/:playerId/profile`: only public fields, also when the player has email, coins, items, VIP and a mute; 404
-  for an unknown or deleted player, 400 for an id that is not one (I)
+  for an unknown player, 400 for an id that is not one; a deleted one has the history without the name (I)
 - Goals and attempts with the match in progress, goals of the round and of the hour, first match; same position as
   `GET /rankings/all-time`, also in a tie (I)
 - Achievements, placements of the paid rankings, transfers of the player only; titles only for who was in the club when the

@@ -43,6 +43,8 @@ const PLAYER_CONFLICTS = new Map([
   ["players_user_id_unique", "Player already created for this account."],
 ]);
 
+const ACCOUNT_DELETED_MESSAGE = "Account deleted.";
+
 export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
   fastify.get("/players", async (request, reply) => {
     const getPlayerQuerySchema = z.object({
@@ -413,7 +415,16 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           playerId: createdPlayer.id,
         });
 
-        await tx.update(users).set({ hasPlayer: true }).where(eq(users.id, session.user.id));
+        const updatedUsers = await tx
+          .update(users)
+          .set({ hasPlayer: true })
+          .where(and(eq(users.id, session.user.id), isNull(users.deletedAt)))
+          .returning({ id: users.id });
+
+        // Deleted after the session was checked: the player would take the name and nobody could use it
+        if (updatedUsers.length === 0) {
+          throw new Error(ACCOUNT_DELETED_MESSAGE);
+        }
 
         await tx.insert(playerTotalStats).values({
           playerId: createdPlayer.id,
@@ -459,6 +470,10 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
 
       if (conflict) {
         return reply.status(409).send({ error: conflict });
+      }
+
+      if (error instanceof Error && error.message === ACCOUNT_DELETED_MESSAGE) {
+        return reply.status(401).send({ error: "Unauthorized" });
       }
 
       request.log.error(error, "Failed to create player");
@@ -596,8 +611,13 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       const [updatedPlayer] = await db
         .update(players)
         .set({ name: playerName })
-        .where(eq(players.id, playerId))
+        // Checked again: the account may have been deleted after the first query
+        .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
         .returning(ownPlayerColumns);
+
+      if (!updatedPlayer) {
+        return reply.status(404).send({ error: "Player not found." });
+      }
 
       return reply.status(200).send({ player: updatedPlayer });
     } catch (error) {

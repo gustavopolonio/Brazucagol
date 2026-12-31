@@ -101,6 +101,7 @@ test("a new player has a profile with zeros and empty lists", async () => {
   assert.ok(achievements.every(({ isUnlocked }: { isUnlocked: boolean }) => !isUnlocked));
   assert.deepEqual(profile, {
     id: playerId,
+    isDeleted: false,
     avatar: null,
     level: { id: 1, name: "Level 1", iconUrl: "level-1" },
     club: { id: clubId, name: "Aurora", logoUrl: null, role: "captain" },
@@ -152,6 +153,7 @@ test("the profile never has a private field, also when the player has all of the
     "club",
     "clubTitles",
     "id",
+    "isDeleted",
     "level",
     "name",
     "rankingPlacements",
@@ -183,16 +185,27 @@ test("the profile never has a private field, also when the player has all of the
   );
 });
 
-test("404 for an unknown player and for a deleted one, 400 for what is not an id", async () => {
-  const deletedPlayer = await createPlayer({ clubId, deletedAt: NOW });
-
+test("404 for an unknown player, 400 for what is not an id", async () => {
   assert.deepEqual(await getProfile(crypto.randomUUID()), {
     status: 404,
     text: '{"error":"Player not found."}',
     body: { error: "Player not found." },
   });
-  assert.equal((await getProfile(deletedPlayer.playerId)).status, 404);
   assert.equal((await getProfile("not-an-id")).status, 400);
+});
+
+test("a deleted player keeps the history, without the name and the avatar", async () => {
+  await db
+    .update(players)
+    .set({ deletedAt: NOW, avatar: DEFAULT_AVATAR_CONFIG })
+    .where(eq(players.id, playerId));
+
+  const { status, body, text } = await getProfile();
+
+  assert.equal(status, 200);
+  assert.deepEqual([body.name, body.isDeleted, body.avatar], ["Jogador aposentado", true, null]);
+  assert.equal(body.stats.rankingPosition, null);
+  assert.ok(!text.includes("player-"));
 });
 
 test("the goals and the attempts add the match in progress to the finished ones", async () => {

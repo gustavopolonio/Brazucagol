@@ -324,7 +324,8 @@ tab with the previous frontend cannot save the avatar until it is reloaded.
 `GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,
 club and role, stats, achievements, titles and history. The response has a strict schema, in
 `src/services/publicPlayerProfile.ts`: a private field (user, email, coins, items, VIP, mute of the chat) makes the request
-fail instead of being sent. An unknown or deleted player is a 404, and an id that is not a UUID is a 400.
+fail instead of being sent. An unknown player is a 404, and an id that is not a UUID is a 400. A deleted player has
+`isDeleted: true`, no avatar, no club and no position, and "Jogador aposentado" as the name. The rest of the history stays.
 
 - `stats.rankingPosition` is the position in `GET /rankings/all-time`, which counts only finished matches. The goals and the
   attempts also have the match in progress, like in `GET /players/me`.
@@ -336,6 +337,32 @@ fail instead of being sent. An unknown or deleted player is a 404, and an id tha
 - `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
   match of the competition started.
 - `transfers` are the last 50 completed ones, newest first.
+
+## Account deletion
+
+`DELETE /users` deletes the account of the session (`services/accountDeletion.ts`). It is a soft delete that takes out what tells
+who the person is, in one transaction. It cannot be undone.
+
+| Data                                                                   | What happens                                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `users`: name, e-mail, image                                           | "Jogador aposentado", `deleted-<user id>@deleted.invalid`, null   |
+| `players`: name, avatar, reason of a mute                              | "Jogador aposentado", null, null                                 |
+| Sessions (IP address and browser), linked accounts, saved avatars      | Deleted                                                          |
+| Club membership and cup squads                                         | The player leaves; the row of the membership stays as history     |
+| Ids, matches, goals, rankings, achievements, items, transfers, invites | Kept. The invites only have the hash of the e-mail               |
+| Notifications                                                          | Kept: they have no name nor e-mail, and count the past placements |
+| Chat messages, also the private ones                                   | Kept as they were written, under "Jogador aposentado"            |
+| `payment_orders` and `payment_transactions`                            | Kept as they are, **with the e-mail of the buyer** (`buyer_email`) |
+
+- The nickname and the e-mail of Google are free at once. The new account of the same person starts from zero.
+- A president or vice-president can delete the account. The club has no president until a member claims it, as after a transfer.
+- Rankings by hour, round and season keep the place of the player as "Jogador aposentado". The all-time ranking leaves the
+  player out. After the commit, the sockets are disconnected, the presence is cleared and the cached leaderboards with the
+  player are deleted from Redis. A failure there is only logged (`[account_deletion]`).
+- Answers: 204, 401 without a session (also the second time), 403 for an admin, 404 when another request is deleting it. The
+  account of an admin can only be deleted after its `role` is changed back in the database.
+- There is no change of the schema. Accounts deleted by a version from before this one still have the name and the e-mail
+  in the database, but no route shows the name in the profile, the chat or the rankings.
 
 ## Invite a friend
 

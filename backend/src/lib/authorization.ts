@@ -3,13 +3,14 @@ import { type User } from "@/db/schema";
 
 export type UserRole = User["role"];
 export type Permission =
+  | "account.delete"
   | "gameplay.access"
   | "player.create"
   | "admin.access_panel"
   | "admin.manage_seasons";
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
-  user: ["gameplay.access", "player.create"],
+  user: ["account.delete", "gameplay.access", "player.create"],
   admin: ["admin.access_panel", "admin.manage_seasons"],
 };
 
