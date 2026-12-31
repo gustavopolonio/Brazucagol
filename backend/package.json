@@ -34,6 +34,7 @@
     "start-season-leaderboard-rewards-worker": "tsx --env-file .env src/workers/seasonLeaderboardRewardsWorker.ts",
     "start-news-publication-worker": "tsx --env-file .env src/workers/newsPublicationWorker.ts",
     "start-season-rollover-worker": "tsx --env-file .env src/workers/seasonRolloverWorker.ts",
+    "start-payment-reconciliation-worker": "tsx --env-file .env src/workers/paymentReconciliationWorker.ts",
     "start-workers": "tsx --env-file .env src/workers/index.ts"
   },
   "keywords": [],
