@@ -184,6 +184,7 @@ Each row of `player_items` and `club_items` is a lot: items of one kind that exp
 | Prize of a club: league, cup or match bonus       | At the end of the season after the one of the prize             | `end_of_next_season` |
 | Given by the club to a player                     | With the lot of the club: giving it does not renew it           | The one of the lot   |
 | Purchased                                         | Never. Items that are not a VIP do not expire either            | `never`              |
+| Reward of an invited friend                       | Never                                                           | `never`              |
 
 - The end of the next season is read from its dates, so it follows a pause or a new start. While that season has no
   dates, `expiresAt` is null and the VIP can be used.
@@ -335,6 +336,26 @@ fail instead of being sent. An unknown or deleted player is a 404, and an id tha
 - `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
   match of the competition started.
 - `transfers` are the last 50 completed ones, newest first.
+
+## Invite a friend
+
+A player shares the link `<app>/?ref=<code>`. When somebody creates a player with that code, the inviter gets 1 VIP of 24 hours
+that never expires, up to 10 times. The invited player gets nothing. The numbers are in `config/invites.ts`.
+
+- `GET /players/me/invite` answers `{ code, invitedCount, rewardedCount, maxRewards }`. The code has 12 random characters
+  (`utils/inviteCode.ts`), is created the first time that it is asked for, in `players.invite_code`, and never changes.
+- `POST /players` accepts an optional `inviteCode`. An unknown, malformed or own code, or the one of a deleted player, is
+  ignored: the player is created as without it, and the answer does not tell the difference.
+- `player_invites` has one row for each invited player. `rewarded_at` is null when the invite gave nothing: the inviter already
+  had the 10 rewards, or the store has no VIP of 24 hours (`pnpm seed:store-items`), which is logged as `[invite]`.
+- The player, the invite, the VIP and the `vip_received` notification (`reason: "invite_reward"`) are saved in one transaction,
+  which locks the row of the inviter. So the invites of one player wait for each other, and the limit is not exceeded.
+
+### Upgrade of a database from before the invites
+
+1. `pnpm db:push` adds the empty column `players.invite_code` with a unique index, and the table `player_invites`. No row is
+   changed or deleted, and the previous version keeps working.
+2. Start the API and the workers with the new version. It does not work without the first step.
 
 ## Rules and prizes
 

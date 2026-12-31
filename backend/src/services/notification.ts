@@ -120,7 +120,9 @@ export async function createNotification({
 
 // Works from any process: the API process subscribes to this channel and is the only one that emits
 // to sockets, so each notification is emitted once. Failures are only logged (the row is saved).
-async function publishPlayerNotification(notification: PlayerNotificationRow): Promise<void> {
+export async function publishPlayerNotification(
+  notification: PlayerNotificationRow
+): Promise<void> {
   try {
     await redisClient.publish(
       PLAYER_NOTIFICATION_CREATED_CHANNEL,

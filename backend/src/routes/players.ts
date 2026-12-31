@@ -13,12 +13,14 @@ import { unlockAchievement } from "@/services/achievements";
 import { getLoggedPlayerCoins } from "@/services/playerCoins";
 import { getLoggedPlayerCooldowns } from "@/services/playerCooldowns";
 import { getLoggedPlayerInventory } from "@/services/playerInventory";
+import { publishPlayerNotification } from "@/services/notification";
 import {
   getLoggedPlayerLatestNotifications,
   getLoggedPlayerUnreadNotificationsCount,
   markAllLoggedPlayerNotificationsAsRead,
   markLoggedPlayerNotificationAsRead,
 } from "@/services/playerNotifications";
+import { getLoggedPlayerInvite, registerPlayerInvite } from "@/services/playerInvites";
 import { getLoggedPlayerProfile } from "@/services/playerProfile";
 import { getLoggedPlayerPurchaseHistory } from "@/services/playerPurchaseHistory";
 import { getPublicPlayerProfile } from "@/services/publicPlayerProfile";
@@ -168,6 +170,22 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       });
 
       return reply.status(200).send(profile);
+    } catch (error) {
+      if (error instanceof Error && error.message === "Player not found.") {
+        return reply.status(404).send({ error: error.message });
+      }
+
+      throw error;
+    }
+  });
+
+  fastify.get("/players/me/invite", async (request, reply) => {
+    const session = request.authSession!;
+
+    try {
+      const invite = await getLoggedPlayerInvite({ userId: session.user.id });
+
+      return reply.status(200).send(invite);
     } catch (error) {
       if (error instanceof Error && error.message === "Player not found.") {
         return reply.status(404).send({ error: error.message });
@@ -349,9 +367,11 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
       playerName: z.string().trim().min(3).max(100),
       clubId: z.uuid(),
       avatar: avatarConfigSchema.optional(),
+      // A wrong code never stops the creation, not even one that is not a text
+      inviteCode: z.string().optional().catch(undefined),
     });
 
-    const { playerName, clubId, avatar } = createPlayerBodySchema.parse(request.body);
+    const { playerName, clubId, avatar, inviteCode } = createPlayerBodySchema.parse(request.body);
     const session = request.authSession!;
 
     if (!canCreatePlayer(session.user.role)) {
@@ -378,7 +398,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
         return reply.status(404).send({ error: "Club not found." });
       }
 
-      const { player, freeTransferPass } = await db.transaction(async (tx) => {
+      const { player, freeTransferPass, inviteNotification } = await db.transaction(async (tx) => {
         const [createdPlayer] = await tx
           .insert(players)
           .values({
@@ -411,8 +431,20 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           );
         }
 
-        return { player: createdPlayer, freeTransferPass };
+        const inviteNotification = await registerPlayerInvite({
+          transaction: tx,
+          inviteCode,
+          invitedPlayerId: createdPlayer.id,
+          invitedUserId: session.user.id,
+        });
+
+        return { player: createdPlayer, freeTransferPass, inviteNotification };
       });
+
+      if (inviteNotification) {
+        // Not awaited: a slow or unavailable Redis must not delay the answer.
+        void publishPlayerNotification(inviteNotification);
+      }
 
       await unlockAchievement(player.id, "joined_club");
 
