@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
 import { AvatarStep } from "@/components/create-player/AvatarStep";
 import { ClubStep } from "@/components/create-player/ClubStep";
 import {
@@ -15,6 +16,7 @@ import { NicknameStep } from "@/components/create-player/NicknameStep";
 import { ReviewStep } from "@/components/create-player/ReviewStep";
 import { StepSection } from "@/components/create-player/StepSection";
 import { useCreatePlayer } from "@/components/create-player/useCreatePlayer";
+import { useNewPlayerAvatar } from "@/components/create-player/useNewPlayerAvatar";
 import { BackgroundPitch } from "@/components/layout/BackgroundPitch";
 import { OldScoreboardLogo } from "@/components/layout/OldScoreboardLogo";
 import { PanelCard } from "@/components/layout/PanelCard";
@@ -38,6 +40,7 @@ const STEP_TEXTS: Record<CreatePlayerStep, { description?: string; title: string
 /** For a logged in user without a player. `SessionGuard` opens the game when the session has one. */
 export function CreatePlayerScreen() {
   const { clubList, createPlayer, feedback, isCreating, reloadClubs } = useCreatePlayer();
+  const { avatar3dConfig, chooseAvatar } = useNewPlayerAvatar();
   const [step, setStep] = useState<CreatePlayerStep>("nickname");
   const [hasReachedReview, setHasReachedReview] = useState(false);
   const [nickname, setNickname] = useState("");
@@ -67,8 +70,13 @@ export function CreatePlayerScreen() {
     setClub(nextClub);
   }
 
+  function handleChooseAvatar(nextAvatar3dConfig: Avatar3dConfig) {
+    setIsFeedbackShown(false);
+    chooseAvatar(nextAvatar3dConfig);
+  }
+
   function handleCreate(chosenClub: ClubChoice) {
-    createPlayer({ clubId: chosenClub.id, playerName: nickname.trim() }, (answerStep) => {
+    createPlayer({ avatar: avatar3dConfig, clubId: chosenClub.id, playerName: nickname.trim() }, (answerStep) => {
       if (answerStep === "club") {
         setClub(null);
         reloadClubs();
@@ -124,11 +132,19 @@ export function CreatePlayerScreen() {
       );
 
     case "avatar":
-      return <AvatarStep onBack={() => goToStep("club")} onContinue={goToNextStep} />;
+      return (
+        <AvatarStep
+          avatar3dConfig={avatar3dConfig}
+          onBack={() => goToStep("club")}
+          onChooseAvatar={handleChooseAvatar}
+          onContinue={goToNextStep}
+        />
+      );
 
     case "review":
       return club ? (
         <ReviewStep
+          avatar3dConfig={avatar3dConfig}
           club={club}
           hasFailed={shownFeedback?.tone === "error"}
           isCreating={isCreating}

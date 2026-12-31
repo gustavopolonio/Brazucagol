@@ -14,7 +14,7 @@ type AvatarDraftState = {
 
 /**
  * What the player changed in the editor and did not save yet. It is kept in the tab because the login, when the
- * session ends, leaves the page.
+ * session ends, leaves the page. Also the look of a player that is not created yet.
  */
 export const useAvatarDraftStore = create<AvatarDraftState>()(
   persist(

@@ -1,4 +1,6 @@
+import type { Avatar3dConfig } from "../components/avatar3d/avatar3dConfig.ts";
 import { apiClient, type createApiClient } from "./api-client.ts";
+import { toAvatarPayload } from "./avatar-api.ts";
 import { readList, type Unverified } from "./game-data-api.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "get" | "post">;
@@ -34,8 +36,8 @@ export type ClubDetails = {
   president: { name: string } | null;
 };
 
-/** The body of `POST /players`. It has no avatar, because the server only accepts the 2D one (#152). */
 export type NewPlayer = {
+  avatar: Avatar3dConfig;
   clubId: string;
   playerName: string;
 };
@@ -119,8 +121,10 @@ export function createCreatePlayerApi(client: ApiClient) {
     },
 
     /** The server puts the player in the club. Returns if it also gave the free transfer pass, or `null` if unknown. */
-    async createPlayer({ clubId, playerName }: NewPlayer): Promise<boolean | null> {
-      return readIsFreeTransferPassGranted(await client.post<unknown>("/players", { body: { clubId, playerName } }));
+    async createPlayer({ avatar, clubId, playerName }: NewPlayer): Promise<boolean | null> {
+      return readIsFreeTransferPassGranted(
+        await client.post<unknown>("/players", { body: { avatar: toAvatarPayload(avatar), clubId, playerName } }),
+      );
     },
   };
 }

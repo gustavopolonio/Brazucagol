@@ -1,7 +1,25 @@
+import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
 import type { JoinableClub } from "@/lib/create-player-api";
 
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
+import { getAvatarErrorFeedback } from "../../lib/avatar-messages.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
+import {
+  AVATAR_3D_BEARD_OPTIONS,
+  AVATAR_3D_BOOT_OPTIONS,
+  AVATAR_3D_BUILD_OPTIONS,
+  AVATAR_3D_CHEEK_OPTIONS,
+  AVATAR_3D_EAR_OPTIONS,
+  AVATAR_3D_EYEBROW_OPTIONS,
+  AVATAR_3D_EYE_OPTIONS,
+  AVATAR_3D_FOOT_OPTIONS,
+  AVATAR_3D_HAIR_OPTIONS,
+  AVATAR_3D_MOUTH_OPTIONS,
+  AVATAR_3D_NOSE_OPTIONS,
+  AVATAR_3D_SHIRT_OPTIONS,
+  AVATAR_3D_SOCK_OPTIONS,
+  completeAvatar3dConfig,
+} from "../avatar3d/avatar3dOptions.ts";
 
 /** `created` is when the player exists, until the session is loaded again and the game opens. */
 export type CreatePlayerStep = "nickname" | "club" | "avatar" | "review" | "created";
@@ -33,6 +51,26 @@ const NICKNAME_MIN_LENGTH = 3;
 const NICKNAME_MAX_LENGTH = 100;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+
+const PAID_AVATAR_OPTION_IDS = new Set<unknown>(
+  [
+    ...AVATAR_3D_BEARD_OPTIONS,
+    ...AVATAR_3D_BOOT_OPTIONS,
+    ...AVATAR_3D_BUILD_OPTIONS,
+    ...AVATAR_3D_CHEEK_OPTIONS,
+    ...AVATAR_3D_EAR_OPTIONS,
+    ...AVATAR_3D_EYEBROW_OPTIONS,
+    ...AVATAR_3D_EYE_OPTIONS,
+    ...AVATAR_3D_FOOT_OPTIONS,
+    ...AVATAR_3D_HAIR_OPTIONS,
+    ...AVATAR_3D_MOUTH_OPTIONS,
+    ...AVATAR_3D_NOSE_OPTIONS,
+    ...AVATAR_3D_SHIRT_OPTIONS,
+    ...AVATAR_3D_SOCK_OPTIONS,
+  ]
+    .filter(({ priceCoins }) => priceCoins > 0)
+    .map(({ id }) => id),
+);
 
 const NICKNAME_REFUSED_TEXT = "O servidor não aceitou este apelido. Escolha outro.";
 const CLUB_NOT_FOUND_TEXT = "Este clube não existe mais. Escolha outro.";
@@ -87,6 +125,13 @@ export function toClubChoice({
     region,
     stadium,
   };
+}
+
+/** A new player has no coins: an option with a price, for example from an old draft, gets its default. `null` is no choice. */
+export function toNewPlayerAvatar(chosenConfig: Avatar3dConfig | null): Avatar3dConfig {
+  const freeChoices = Object.entries(chosenConfig ?? {}).filter(([, choice]) => !PAID_AVATAR_OPTION_IDS.has(choice));
+
+  return completeAvatar3dConfig(Object.fromEntries(freeChoices));
 }
 
 /** Why the server would refuse the nickname, or `null`. */
@@ -182,6 +227,11 @@ export function getCreatePlayerRefusal(error: unknown): CreatePlayerAnswer {
 
   if (invalidFields.includes("clubId")) {
     return { step: "club", text: CLUB_NOT_FOUND_TEXT };
+  }
+
+  // Such as "avatar.hairId"
+  if (invalidFields.some((field) => typeof field === "string" && field.split(".")[0] === "avatar")) {
+    return { step: "avatar", text: getAvatarErrorFeedback("save", error).text };
   }
 
   return { step: "review", text: "Não foi possível confirmar a criação do jogador. Tente novamente." };

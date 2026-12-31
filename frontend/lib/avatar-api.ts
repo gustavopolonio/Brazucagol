@@ -19,7 +19,7 @@ export type SavedAvatar = {
 
 type SavedAvatarPayload = Omit<SavedAvatar, "config"> & { config: AvatarPayload };
 
-function toPayload(config: Avatar3dConfig): AvatarPayload {
+export function toAvatarPayload(config: Avatar3dConfig): AvatarPayload {
   return { ...config, version: AVATAR_CONFIG_VERSION };
 }
 
@@ -59,7 +59,7 @@ export function createAvatarApi(client: ApiClient) {
 
     async saveAvatar(config: Avatar3dConfig): Promise<Avatar3dConfig> {
       return readAvatar(
-        await client.put<Unverified<{ avatar: unknown }>>("/players/me/avatar", { body: { avatar: toPayload(config) }, signal: getTimeoutSignal() }),
+        await client.put<Unverified<{ avatar: unknown }>>("/players/me/avatar", { body: { avatar: toAvatarPayload(config) }, signal: getTimeoutSignal() }),
       );
     },
 
@@ -76,7 +76,7 @@ export function createAvatarApi(client: ApiClient) {
 
     async createSavedAvatar(name: string, config: Avatar3dConfig): Promise<void> {
       await client.post("/players/me/avatars", {
-        body: { config: toPayload(config), name },
+        body: { config: toAvatarPayload(config), name },
         signal: getTimeoutSignal(),
       });
     },

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
 import { Avatar3dViewer } from "@/components/avatar3d/Avatar3dViewer";
 import { ClubColors } from "@/components/create-player/ClubColors";
 import type { ClubChoice, CreatePlayerStep } from "@/components/create-player/create-player-view";
@@ -9,9 +10,9 @@ import { StepButtons } from "@/components/create-player/StepButtons";
 import { Button } from "@/components/ui/Button";
 import { ClubCrest } from "@/components/ui/ClubCrest";
 import { InfoBox } from "@/components/ui/InfoBox";
-import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
 export function ReviewStep({
+  avatar3dConfig,
   club,
   hasFailed,
   isCreating,
@@ -20,6 +21,7 @@ export function ReviewStep({
   onChange,
   onCreate,
 }: Readonly<{
+  avatar3dConfig: Avatar3dConfig;
   club: ClubChoice;
   hasFailed: boolean;
   isCreating: boolean;
@@ -29,8 +31,6 @@ export function ReviewStep({
   onChange: (step: CreatePlayerStep) => void;
   onCreate: () => void;
 }>) {
-  const avatar3dConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
-
   return (
     <div className="space-y-5">
       <div className="grid items-center gap-4 sm:grid-cols-[200px_1fr]">
