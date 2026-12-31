@@ -27,13 +27,22 @@ export async function countPlayerInvites({
   return counts;
 }
 
-type InsertPlayerInviteProps = { db: Transaction } & Required<
-  Pick<NewPlayerInvite, "inviterPlayerId" | "invitedPlayerId" | "rewardedAt">
->;
+type TryCreatePlayerInviteProps = {
+  db: Transaction;
+  invitedEmailFingerprint: string;
+} & Required<Pick<NewPlayerInvite, "inviterPlayerId" | "invitedPlayerId" | "rewardedAt">>;
 
-export async function insertPlayerInvite({
+// Returns false when the e-mail was already invited, by anybody. A concurrent creation with the same e-mail
+// waits here until the other transaction commits (then gets false) or rolls back (then gets true).
+export async function tryCreatePlayerInvite({
   db,
   ...playerInvite
-}: InsertPlayerInviteProps): Promise<void> {
-  await db.insert(playerInvites).values(playerInvite);
+}: TryCreatePlayerInviteProps): Promise<boolean> {
+  const rows = await db
+    .insert(playerInvites)
+    .values(playerInvite)
+    .onConflictDoNothing({ target: playerInvites.invitedEmailFingerprint })
+    .returning({ id: playerInvites.id });
+
+  return rows.length > 0;
 }

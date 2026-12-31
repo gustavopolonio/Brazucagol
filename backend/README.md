@@ -346,15 +346,20 @@ that never expires, up to 10 times. The invited player gets nothing. The numbers
   (`utils/inviteCode.ts`), is created the first time that it is asked for, in `players.invite_code`, and never changes.
 - `POST /players` accepts an optional `inviteCode`. An unknown, malformed or own code, or the one of a deleted player, is
   ignored: the player is created as without it, and the answer does not tell the difference.
-- `player_invites` has one row for each invited player. `rewarded_at` is null when the invite gave nothing: the inviter already
+- An e-mail is invited only once, by anybody. An account that is deleted and created again with the same e-mail gets its player,
+  but the invite is neither recorded nor counted, and nobody is rewarded. This is also true when the first invite gave nothing.
+  `player_invites.invited_email_fingerprint` has the SHA-256 of the e-mail in lower case, never the e-mail. It has no secret,
+  because the e-mails from before would not be recognized after a change of the secret.
+- `player_invites` has one row for each invited e-mail. `rewarded_at` is null when the invite gave nothing: the inviter already
   had the 10 rewards, or the store has no VIP of 24 hours (`pnpm seed:store-items`), which is logged as `[invite]`.
 - The player, the invite, the VIP and the `vip_received` notification (`reason: "invite_reward"`) are saved in one transaction,
   which locks the row of the inviter. So the invites of one player wait for each other, and the limit is not exceeded.
 
 ### Upgrade of a database from before the invites
 
-1. `pnpm db:push` adds the empty column `players.invite_code` with a unique index, and the table `player_invites`. No row is
-   changed or deleted, and the previous version keeps working.
+1. `pnpm db:push` adds the empty column `players.invite_code` with a unique index, and the table `player_invites`, with
+   unique indexes on the invited player and on the fingerprint of the e-mail. No row is changed or deleted, and the previous
+   version keeps working.
 2. Start the API and the workers with the new version. It does not work without the first step.
 
 ## Rules and prizes

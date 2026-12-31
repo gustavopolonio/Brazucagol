@@ -6,7 +6,7 @@ import {
 import { type StoreItem } from "@/db/schema";
 import { db, type Transaction } from "@/lib/drizzle";
 import { NEVER_EXPIRES } from "@/repositories/itemLots";
-import { countPlayerInvites, insertPlayerInvite } from "@/repositories/playerInvitesRepository";
+import { countPlayerInvites, tryCreatePlayerInvite } from "@/repositories/playerInvitesRepository";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import {
   createPlayerNotification,
@@ -19,6 +19,7 @@ import {
 } from "@/repositories/playerRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { toItemLot } from "@/services/itemLots";
+import { getEmailFingerprint } from "@/utils/emailFingerprint";
 import { generateInviteCode, isInviteCode } from "@/utils/inviteCode";
 
 export const INVITE_REWARD_REASON = "invite_reward";
@@ -55,13 +56,15 @@ interface RegisterPlayerInviteParams {
   inviteCode: string | undefined;
   invitedPlayerId: string;
   invitedUserId: string;
+  invitedUserEmail: string;
 }
 
 /**
  * Must run in the transaction that creates the invited player: they are saved together, so a retry never
  * gives a second reward. It is the last thing there, because it locks the inviter until the end.
  *
- * A code that gives no invite is ignored, so it never stops the creation. Returns the notification of the
+ * A code that gives no invite is ignored, so it never stops the creation. So is an e-mail that was already
+ * invited, as when a player deletes the account and creates it again. Returns the notification of the
  * reward, to be published after the commit, or `null` when the inviter got nothing.
  */
 export async function registerPlayerInvite({
@@ -69,6 +72,7 @@ export async function registerPlayerInvite({
   inviteCode,
   invitedPlayerId,
   invitedUserId,
+  invitedUserEmail,
 }: RegisterPlayerInviteParams): Promise<PlayerNotificationRow | null> {
   if (!inviteCode || !isInviteCode(inviteCode)) {
     return null;
@@ -88,14 +92,17 @@ export async function registerPlayerInvite({
   });
   const vipItem = rewardedCount < MAX_INVITE_REWARDS ? await findRewardVipItem(transaction) : null;
 
-  await insertPlayerInvite({
+  const isInviteCreated = await tryCreatePlayerInvite({
     db: transaction,
     inviterPlayerId: inviter.id,
     invitedPlayerId,
+    invitedEmailFingerprint: getEmailFingerprint(invitedUserEmail),
     rewardedAt: vipItem ? new Date() : null,
   });
 
-  return vipItem ? giveInviteReward({ transaction, playerId: inviter.id, vipItem }) : null;
+  return isInviteCreated && vipItem
+    ? giveInviteReward({ transaction, playerId: inviter.id, vipItem })
+    : null;
 }
 
 async function findRewardVipItem(transaction: Transaction): Promise<Pick<StoreItem, "id"> | null> {

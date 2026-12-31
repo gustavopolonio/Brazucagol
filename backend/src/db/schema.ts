@@ -210,7 +210,7 @@ export const players = pgTable(
   ]
 );
 
-// One row for each player created with the invite code of another one.
+// One row for each e-mail that created a player with the invite code of another one.
 export const playerInvites = pgTable(
   "player_invites",
   {
@@ -222,6 +222,9 @@ export const playerInvites = pgTable(
     invitedPlayerId: uuid("invited_player_id").references(() => players.id, {
       onDelete: "set null",
     }),
+    // Of the invited account: an e-mail is invited only once, by anybody, also after its account is deleted
+    // and created again. The e-mail itself is never here. See `utils/emailFingerprint.ts`.
+    invitedEmailFingerprint: varchar("invited_email_fingerprint", { length: 64 }),
     // Null when the invite gave nothing, usually because the inviter already had every reward.
     rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -229,6 +232,9 @@ export const playerInvites = pgTable(
   (table) => [
     index("player_invites_inviter_player_id_idx").on(table.inviterPlayerId),
     uniqueIndex("player_invites_invited_player_id_unique").on(table.invitedPlayerId),
+    uniqueIndex("player_invites_invited_email_fingerprint_unique").on(
+      table.invitedEmailFingerprint
+    ),
   ]
 );
 

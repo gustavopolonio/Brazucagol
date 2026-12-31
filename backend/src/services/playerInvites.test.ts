@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { before, beforeEach, mock, test } from "node:test";
 import type { Transaction } from "@/lib/drizzle";
 import { createModuleMocker } from "@/testSupport/mockModule";
+import { getEmailFingerprint } from "@/utils/emailFingerprint";
 
 const mockModule = createModuleMocker(import.meta.url);
 const CODE = "23456789ABCD";
@@ -10,7 +11,11 @@ const INVITER = { id: "inviter-player", userId: "inviter-user" };
 const VIP_ITEM = { id: "vip-24h" };
 const NOTIFICATION = { id: "notification" };
 const NEVER_EXPIRES = { expiresAt: null, expiresAfterSeasonId: null };
-const INVITED = { invitedPlayerId: "invited-player", invitedUserId: "invited-user" };
+const INVITED = {
+  invitedPlayerId: "invited-player",
+  invitedUserId: "invited-user",
+  invitedUserEmail: "Invited@Throwaway.test",
+};
 const transaction = {} as Transaction;
 
 let inviter: typeof INVITER | null;
@@ -18,6 +23,7 @@ let loggedPlayer: { id: string; inviteCode: string | null } | null;
 let assignedCode: string | null;
 let rewardedCount: number;
 let vipItem: typeof VIP_ITEM | null;
+let isEmailInvitedBefore: boolean;
 // What was done in the database, in order
 let calls: Array<[string, unknown]>;
 let playerInvites: typeof import("@/services/playerInvites");
@@ -38,7 +44,7 @@ before(async () => {
   });
   mockModule("../repositories/playerInvitesRepository.ts", {
     countPlayerInvites: record("count", () => ({ invitedCount: 12, rewardedCount })),
-    insertPlayerInvite: record("insertInvite"),
+    tryCreatePlayerInvite: record("insertInvite", () => !isEmailInvitedBefore),
   });
   mockModule("../repositories/storeItemsRepository.ts", {
     getStoreItemByTypeAndDurationSeconds: record("findItem", () => vipItem),
@@ -60,6 +66,7 @@ beforeEach(() => {
   assignedCode = null;
   rewardedCount = 0;
   vipItem = VIP_ITEM;
+  isEmailInvitedBefore = false;
   calls = [];
 });
 
@@ -89,6 +96,7 @@ test("the inviter gets one VIP of 24 hours that never expires, and a notificatio
         db: transaction,
         inviterPlayerId: INVITER.id,
         invitedPlayerId: INVITED.invitedPlayerId,
+        invitedEmailFingerprint: getEmailFingerprint("invited@throwaway.test"),
         rewardedAt: NOW,
       },
     ],
@@ -146,6 +154,13 @@ test("a code of nobody and the own code are ignored", async () => {
   assert.equal(await registerInvite(CODE), null);
 
   assert.deepEqual(getCallNames(), ["lockInviter", "lockInviter"]);
+});
+
+test("an e-mail that was already invited gives nothing", async () => {
+  isEmailInvitedBefore = true;
+
+  assert.equal(await registerInvite(CODE), null);
+  assert.deepEqual(getCallNames(), ["lockInviter", "count", "findItem", "insertInvite"]);
 });
 
 test("without the VIP item in the store the invite is recorded, without a reward", async (context) => {

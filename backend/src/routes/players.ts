@@ -436,6 +436,7 @@ export const protectedPlayersRoutes = async (fastify: FastifyInstance) => {
           inviteCode,
           invitedPlayerId: createdPlayer.id,
           invitedUserId: session.user.id,
+          invitedUserEmail: session.user.email,
         });
 
         return { player: createdPlayer, freeTransferPass, inviteNotification };

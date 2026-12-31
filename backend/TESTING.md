@@ -129,6 +129,8 @@ The provider is a fake that follows its public documentation. No test calls the 
 - Reward: one VIP of 24 hours that never expires and one notification, delivered after the commit; nothing for the invited
   player (U, I)
 - Limit of 10 for each inviter, also with many players created at the same time; the others are recorded (U, I)
+- An e-mail gives one reward: account deleted and created again with the code of the same inviter or of another one, creations
+  at the same time, upper case; the e-mail is not stored with the invite (U, I)
 - Once: the same creation at the same time or repeated, a creation that is refused or that fails after the reward (I)
 - Ignored without stopping the creation: unknown, malformed, own code, deleted inviter; an admin cannot be invited (U, I)
 - Without the VIP item in the store the invite is recorded without a reward (U, I)
