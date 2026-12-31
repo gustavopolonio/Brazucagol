@@ -16,6 +16,7 @@ const REQUIRED_VARIABLES = {
   INFINITEPAY_HANDLE: "unused",
   INFINITEPAY_CHECKOUT_WEBHOOK_URL: "https://api.test/unused",
   INFINITEPAY_CHECKOUT_REDIRECT_URL: "https://app.test/unused",
+  INFINITEPAY_WEBHOOK_SECRET: "unit-tests-webhook-secret-unit-tests",
   GOAL_PROBABILITY_PENALTY: "0.8",
   GOAL_PROBABILITY_FREE_KICK: "0.5",
   GOAL_PROBABILITY_TRAIL: "0.3",
@@ -97,4 +98,27 @@ test("HOST refuses everything else, as the values that would listen on every net
       host
     );
   }
+});
+
+test("the payments need https in production and a webhook secret that cannot be guessed", async () => {
+  for (const [variableName, value] of [
+    ["INFINITEPAY_CHECKOUT_WEBHOOK_URL", "http://api.test/webhook"],
+    ["INFINITEPAY_CHECKOUT_REDIRECT_URL", "http://app.test/loja"],
+    ["INFINITEPAY_API_BASE_URL", "http://provider.test"],
+    ["INFINITEPAY_WEBHOOK_SECRET", ""],
+    ["INFINITEPAY_WEBHOOK_SECRET", "short"],
+    ["INFINITEPAY_HANDLE", " "],
+  ]) {
+    assert.deepEqual(
+      await loadInvalidVariableNames({ TRUSTED_PROXIES: "", [variableName]: value }),
+      [variableName]
+    );
+  }
+
+  const developmentEnvironment = await loadEnvironment({
+    NODE_ENV: "development",
+    INFINITEPAY_CHECKOUT_WEBHOOK_URL: "http://localhost:3333/webhook",
+    INFINITEPAY_API_KEY: "",
+  });
+  assert.equal(developmentEnvironment.INFINITEPAY_API_KEY, undefined);
 });

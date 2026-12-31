@@ -62,10 +62,19 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string(),
 
   // Payments
+  // See "Payments" in README.md. In production the three URLs must be https (checked below).
   INFINITEPAY_HANDLE: z.string().trim().min(1),
   INFINITEPAY_CHECKOUT_WEBHOOK_URL: z.url(),
   INFINITEPAY_CHECKOUT_REDIRECT_URL: z.url(),
-  INFINITEPAY_API_BASE_URL: z.url().default("https://api.infinitepay.io"),
+  INFINITEPAY_API_BASE_URL: z.url().default("https://api.checkout.infinitepay.io"),
+  // Ours, not of the provider: it signs the webhook URL of each order.
+  INFINITEPAY_WEBHOOK_SECRET: z.string().trim().min(32),
+  // Optional: with it, a link expires and accepts only one payment.
+  INFINITEPAY_API_KEY: z
+    .string()
+    .trim()
+    .transform((apiKey) => apiKey || undefined)
+    .optional(),
 
   // Cooldowns
   COOLDOWN_STANDARD_SECONDS: z.coerce.number().int().positive().default(600), // 10 min
@@ -84,6 +93,7 @@ const envSchema = z.object({
   ONLINE_WINDOW_MS: z.coerce.number().int().positive().default(60000), // 60 sec
   PRESIDENT_ACTIVITY_WORKER_INTERVAL_MS: z.coerce.number().default(86400000), // 1 day
   TRANSFER_PROPOSAL_EXPIRATION_WORKER_INTERVAL_MS: z.coerce.number().default(3600000), // 1 hour
+  PAYMENT_RECONCILIATION_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(60000), // 60 sec
   NEWS_PUBLICATION_WORKER_INTERVAL_MS: z.coerce.number().default(10000), // 10 sec
 
   // Leaderboard TTLs (history window)
@@ -96,6 +106,12 @@ const envSchema = z.object({
   GOAL_PROBABILITY_TRAIL: z.coerce.number().min(0).max(1),
 });
 
+const HTTPS_IN_PRODUCTION_VARIABLES = [
+  "INFINITEPAY_CHECKOUT_WEBHOOK_URL",
+  "INFINITEPAY_CHECKOUT_REDIRECT_URL",
+  "INFINITEPAY_API_BASE_URL",
+] as const;
+
 const _env = envSchema
   .refine(({ NODE_ENV, BETTER_AUTH_URL }) => NODE_ENV !== "production" || BETTER_AUTH_URL, {
     path: ["BETTER_AUTH_URL"],
@@ -104,6 +120,20 @@ const _env = envSchema
   .refine(({ NODE_ENV, TRUSTED_PROXIES }) => NODE_ENV !== "production" || TRUSTED_PROXIES, {
     path: ["TRUSTED_PROXIES"],
     message: "Required when NODE_ENV is production (empty when there is no proxy)",
+  })
+  .superRefine((variables, context) => {
+    for (const variableName of HTTPS_IN_PRODUCTION_VARIABLES) {
+      if (
+        variables.NODE_ENV === "production" &&
+        new URL(variables[variableName]).protocol !== "https:"
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: [variableName],
+          message: "Must be https when NODE_ENV is production",
+        });
+      }
+    }
   })
   .safeParse(process.env);
 
