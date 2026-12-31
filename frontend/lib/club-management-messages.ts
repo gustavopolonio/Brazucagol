@@ -72,7 +72,7 @@ const KNOWN_ERROR_TEXTS: Record<ClubManagementAction, Record<string, string>> = 
   giveItem: {
     "Actor does not have permission to manage VIP items.": VIP_PERMISSION_TEXT,
     "Actor does not have permission to manage club economy.": ECONOMY_PERMISSION_TEXT,
-    "Club does not have enough item quantity.": "O clube não tem mais essa quantidade do item.",
+    "Club does not have enough item quantity.": "O clube não tem mais essa quantidade do item, ou uma parte dela venceu.",
     "Item not found.": ITEM_NOT_FOUND_TEXT,
     "Unable to update club item quantity.": TRY_AGAIN_TEXT,
   },

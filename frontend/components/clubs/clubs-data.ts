@@ -1,5 +1,6 @@
 import type { ClubMemberRow, ClubSeason, ClubSummary } from "@/components/clubs/club-view";
 import { toClubResults } from "@/components/clubs/club-view";
+import { DAY_SECONDS } from "@/components/inventory/vip-time";
 import { rankingPlayers } from "@/components/ranking/ranking-data";
 import { getLevelForGoals } from "@/components/ranking/ranking-level-utils";
 import {
@@ -9,8 +10,9 @@ import {
   getMockClubId,
   type ClubDefinition,
 } from "@/components/rounds/rounds-data";
-import type { ClubCupSquad, ClubItem } from "@/lib/clubs-api";
+import type { ClubCupSquad } from "@/lib/clubs-api";
 import type { Cup } from "@/lib/competitions-api";
+import type { ItemInventory } from "@/lib/inventory-api";
 import type { ClubRole } from "@/lib/transfer-api";
 
 /** The club of the player of the mock data. */
@@ -78,10 +80,43 @@ export function getMockClubSeason(clubId: string, referenceDate: Date): ClubSeas
   };
 }
 
-export const mockClubItems: ClubItem[] = [
-  { durationSeconds: 7 * 24 * 60 * 60, id: "vip-7", name: "VIP 7 dias", quantity: 12, type: "vip" },
-  { durationSeconds: null, id: "transfer-pass", name: "Passe de Transferência", quantity: 3, type: "transfer_pass" },
-];
+function getMockDate(daysFromNow: number): string {
+  return new Date(Date.now() + daysFromNow * DAY_SECONDS * 1000).toISOString();
+}
+
+export const mockClubInventory: ItemInventory = {
+  expiredItems: [
+    {
+      durationSeconds: 3 * DAY_SECONDS,
+      id: "vip-3",
+      lots: [{ expiresAt: getMockDate(-20), expiryType: "end_of_next_season", quantity: 2 }],
+      name: "VIP 3 dias",
+      quantity: 2,
+      type: "vip",
+    },
+  ],
+  items: [
+    {
+      durationSeconds: 7 * DAY_SECONDS,
+      id: "vip-7",
+      lots: [
+        { expiresAt: getMockDate(40), expiryType: "end_of_next_season", quantity: 4 },
+        { expiresAt: null, expiryType: "end_of_next_season", quantity: 8 },
+      ],
+      name: "VIP 7 dias",
+      quantity: 12,
+      type: "vip",
+    },
+    {
+      durationSeconds: null,
+      id: "transfer-pass",
+      lots: [{ expiresAt: null, expiryType: "never", quantity: 3 }],
+      name: "Passe de Transferência",
+      quantity: 3,
+      type: "transfer_pass",
+    },
+  ],
+};
 
 export const mockCups: Cup[] = [
   { id: "copa-brazuca", name: "Copa Brazuca", usesSquads: true },

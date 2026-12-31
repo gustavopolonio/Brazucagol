@@ -89,6 +89,18 @@ player sees "Crie seu jogador" (#181).
   answers `season_would_block_rollover`, the screen explains it and sends `skipRollover: true` only if the admin insists.
   `lib/admin-season-messages.ts` has the text of each refusal, and a test reads the codes of the backend: a new 409 without
   a text fails it. The limits of the prizes and the names of the standard cups are copies in `admin-seasons-view.ts`.
+- `lib/item-lots.ts`: when the items expire (#227), for `/inventario`, "Cofre" and "Gestão" of a club. It needs a backend with
+  the `lots` and `expiredItems` of `GET /players/items` and `GET /clubs/:clubId/items` (PR #230): without them these screens show
+  an error. The server says what expired; the device only counts the days, in Brasília time. The notifications have their own
+  text, with the date in place of the days, because they are read later.
+- `lib/items-refresh.ts` and `components/inventory/useItemsRefresh.ts`: while an item that can expire is on one of these
+  screens, the items are loaded again once a minute and when the tab is visible again. So an expired item can still be used
+  or given on the screen for up to a minute, and the server refuses it. The clock of the device decides nothing: only an item
+  that the server sends as expired says "venceu em", and one with a past date that the server still sends as valid says
+  "vencimento: ... (confirmando...)". When the items cannot be loaded again, the last ones stay with a notice.
+- `components/inventory/vip-time.ts`: the 21 days of active VIP are a copy of `backend/src/config/vip.ts`, only to show how
+  much still fits. The server refuses the VIP above it, with `active_vip_limit_exceeded`, and the message uses its numbers.
+  With mock data, `/inventario` has 7 days of active VIP, so the VIP of 15 days shows that refusal, and an expired VIP.
 - `components/store/ServerStore.tsx`: `/loja` with the items and the prices of `GET /store/items`, the coins and the
   purchases of the player. The names with `coinPriceCents` are whole coins, not cents. `buy-store-item.ts` buys with coins,
   here and in "Comprar passe" of `/trocar-time`, and then updates the header and the profile. A type of item that the app
@@ -143,6 +155,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
+- `/inventario` and the items of a club follow the items that expire, but not the ones that are received with the screen open.
+  Who cannot see the items of the club does not get their dates, so its "VIPs guardados" in "Cofre" only change when the club
+  is loaded again. "Minha conta" with mock data does not follow the VIPs used in the inventory.
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - `/niveis` and `/ranking` need `GET /levels` and `GET /rankings/all-time`, which are only in PR #90. Without it
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).

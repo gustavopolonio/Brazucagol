@@ -1,5 +1,7 @@
 import type { PlayerNotification } from "@/lib/notifications-api";
 
+import { brasiliaTimeLabel, formatBrasiliaDate, formatBrasiliaTime } from "../../lib/brasiliaTime.ts";
+import { isItemLot, type ItemLot } from "../../lib/item-lots.ts";
 import { formatLocalDateTime, formatLocalTime, getLocalDateValue } from "./message-dates.ts";
 import type { MessageItemView, MessageLink, MessageThreadView } from "./messages-view.ts";
 
@@ -86,7 +88,35 @@ function getPrizeText(payload: Payload): string {
       : null,
   ].filter((prize) => prize !== null);
 
-  return prizes.length > 0 ? ` Prêmio: ${prizes.join(" e ")}.` : "";
+  return `${prizes.length > 0 ? ` Prêmio: ${prizes.join(" e ")}.` : ""}${getExpiryText(payload)}`;
+}
+
+/** In Brasília time, like in the inventory. The other dates of the notifications are in the one of the device. */
+function formatExpirationDate(expiresAt: string): string {
+  const expirationDate = new Date(expiresAt);
+
+  return `${formatBrasiliaDate(expirationDate)} às ${formatBrasiliaTime(expirationDate)} ${brasiliaTimeLabel}`;
+}
+
+/** The date of the season is the one that was known when the notification was sent: a pause can still change it. */
+function getLotExpiryText({ expiresAt, expiryType }: ItemLot): string {
+  if (expiryType === "end_of_next_season") {
+    return expiresAt === null
+      ? "fim da próxima temporada"
+      : `fim da temporada, previsto para ${formatExpirationDate(expiresAt)}`;
+  }
+
+  return expiresAt === null ? "não expira" : formatExpirationDate(expiresAt);
+}
+
+/** Only the VIPs have `lots`, and the notifications from before the expiry have none. */
+function getExpiryText({ lots }: Payload): string {
+  const itemLots = Array.isArray(lots) ? lots.filter(isItemLot) : [];
+  const expiryTexts = itemLots.map(
+    (lot) => `${itemLots.length > 1 ? `${numberFormatter.format(lot.quantity)} × ` : ""}${getLotExpiryText(lot)}`,
+  );
+
+  return expiryTexts.length > 0 ? ` Vencimento do VIP: ${expiryTexts.join("; ")}.` : "";
 }
 
 function getQuantityText(payload: Payload): string {
@@ -101,10 +131,11 @@ function isStorePurchase(payload: Payload): boolean {
 
 function getItemText(payload: Payload, itemName: string): NotificationText {
   const item = `${itemName}${getQuantityText(payload)}`;
+  const expiryText = getExpiryText(payload);
 
   return isStorePurchase(payload)
-    ? { authorName: "Loja", body: `Compra registrada: ${item}. Já está no seu inventário.` }
-    : { authorName: "Sistema", body: `Você recebeu: ${item}. Já está no seu inventário.` };
+    ? { authorName: "Loja", body: `Compra registrada: ${item}. Já está no seu inventário.${expiryText}` }
+    : { authorName: "Sistema", body: `Você recebeu: ${item}. Já está no seu inventário.${expiryText}` };
 }
 
 function getSystemText(payload: Payload): NotificationText {

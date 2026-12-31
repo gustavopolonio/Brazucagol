@@ -46,6 +46,7 @@ export function ClubManagementTab({
           clubCoins={resources.coins}
           clubId={clubId}
           getTabAction={getTabAction}
+          refreshClub={refreshClub}
           viewerRole={viewerRole}
         />
       ),

@@ -19,7 +19,14 @@ const CLUB = {
   vicePresident: null,
 };
 const MEMBER = { avatar: null, id: "player-id", levelIconUrl: "level-1", name: "Canhotinha10", role: "president" };
-const ITEM = { durationSeconds: 86_400, id: "vip-id", name: "VIP 1 dia", quantity: 2, type: "vip" };
+const ITEM = {
+  durationSeconds: 86_400,
+  id: "vip-id",
+  lots: [{ expiresAt: "2027-07-18T22:00:00.000Z", expiryType: "end_of_next_season", quantity: 2 }],
+  name: "VIP 1 dia",
+  quantity: 2,
+  type: "vip",
+};
 const SQUAD_PLAYER = { id: "player-id", name: "Canhotinha10" };
 
 function createTestApi(responseBody: unknown, status = 200) {
@@ -85,9 +92,21 @@ test("leaves out the entries that it cannot read, and rejects when none can be r
     },
     {
       entry: ITEM,
-      load: (body: object) => createTestApi(body).clubsApi.getItems("club-id"),
+      load: async (body: object) => (await createTestApi({ expiredItems: [], ...body }).clubsApi.getItems("club-id")).items,
       name: "items",
-      unreadable: [null, { ...ITEM, name: null }, { ...ITEM, quantity: "2" }, { ...ITEM, type: "boots" }],
+      unreadable: [
+        null,
+        { ...ITEM, name: null },
+        { ...ITEM, quantity: "2" },
+        { ...ITEM, type: "boots" },
+        { ...ITEM, lots: undefined },
+      ],
+    },
+    {
+      entry: ITEM,
+      load: async (body: object) => (await createTestApi({ items: [], ...body }).clubsApi.getItems("club-id")).expiredItems,
+      name: "expiredItems",
+      unreadable: [null, { ...ITEM, lots: [null] }],
     },
     {
       entry: SQUAD_PLAYER,
@@ -111,7 +130,7 @@ test("asks for the members, the items and the cup squad of the club", async () =
   await members.clubsApi.getMembers("club-id");
   assert.deepEqual(members.paths, ["/clubs/club-id/players"]);
 
-  const items = createTestApi({ items: [] });
+  const items = createTestApi({ expiredItems: [], items: [] });
   await items.clubsApi.getItems("club-id");
   assert.deepEqual(items.paths, ["/clubs/club-id/items"]);
 

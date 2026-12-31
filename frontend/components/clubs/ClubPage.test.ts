@@ -10,6 +10,7 @@ import type { ClubSummary } from "./club-view.ts";
 
 type TestGlobal = {
   testClub?: ClubSummary;
+  testIsOutdated?: boolean;
   testLoadedData?: string[];
   testSelectedTab?: string;
   testSquadCups?: ServerList<Cup>;
@@ -42,7 +43,23 @@ registerComponentLoader({
         reload: () => {},
       };
     };
-    export const useClubItems = createHook("items", [{ id: "item-id", name: "VIP 7 dias", quantity: 3 }]);
+    export const useClubItems = () => {
+      globalThis.testLoadedData.push("items");
+      const lots = [{ expiresAt: null, expiryType: "end_of_next_season", quantity: 3 }];
+      const expiredLots = [{ expiresAt: "2026-12-20T12:00:00.000Z", expiryType: "fixed_date", quantity: 2 }];
+      return {
+        content: {
+          data: {
+            expiredItems: [{ id: "item-id", lots: expiredLots, name: "VIP 7 dias", quantity: 2 }],
+            items: [{ id: "item-id", lots, name: "VIP 7 dias", quantity: 3 }],
+          },
+          status: "ready",
+        },
+        isOutdated: Boolean(globalThis.testIsOutdated),
+        refresh: async () => {},
+        reload: () => {},
+      };
+    };
     export const useClubMembers = createHook("members", []);
     export const useClubSeason = createHook("season", []);
   `,
@@ -144,13 +161,22 @@ test("the tab of the squad is about the cups with squads of the season, whatever
   assert.match(loadingTab.html, /Carregando/);
 });
 
-test("who leads the club sees its items", () => {
+test("who leads the club sees its items with their expiry, and the expired ones apart", () => {
   for (const viewerRole of ["president", "vice_president", "director"]) {
     const { html, loadedData } = renderTab("resources", viewerRole);
 
-    assert.match(html, /VIP 7 dias/);
+    assert.match(html, /VIP 7 dias.*x3.*vence no fim da próxima temporada.*Vencidos.*VIP 7 dias.*x2.*venceu em 20\/12\/2026/);
     assert.deepEqual(loadedData, ["items"]);
   }
+});
+
+test("the items of the club stay on the screen, with a notice, when they could not be loaded again", () => {
+  testGlobal.testIsOutdated = true;
+  const { html } = renderTab("resources", "president");
+  testGlobal.testIsOutdated = false;
+
+  assert.match(html, /Não foi possível atualizar os itens\..*Tentar novamente.*VIP 7 dias.*x3/);
+  assert.doesNotMatch(renderTab("resources", "president").html, /Não foi possível atualizar/);
 });
 
 test("every member can open the management, with its own role", () => {
