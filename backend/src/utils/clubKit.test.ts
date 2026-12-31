@@ -24,6 +24,9 @@ test("reads a kit with each pattern as it is", () => {
     { type: "verticalStripes", stripes: STRIPES, repeats: 6 },
     { type: "hoops", stripes: STRIPES, repeats: 5 },
     { type: "chestBands", color: "#ffffff", bands: STRIPES, top: 0.3, height: 0.2 },
+    { type: "sash", color: "#ffffff", bands: STRIPES, width: 0.3 },
+    { type: "diagonalStripes", stripes: STRIPES, repeats: 5, fadeColor: "#000000" },
+    { type: "diagonalStripes", stripes: STRIPES, repeats: 5, fadeColor: null },
   ];
 
   for (const pattern of patterns) {
@@ -58,6 +61,8 @@ test("refuses a pattern that cannot be drawn", () => {
     { ...bands, bands: [] },
     { ...bands, top: 1.1 },
     { ...bands, height: 0 },
+    { type: "sash", color: "#ffffff", bands: STRIPES, width: 1.1 },
+    { ...stripes, type: "diagonalStripes" },
   ];
 
   for (const pattern of patterns) {

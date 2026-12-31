@@ -77,7 +77,7 @@ export function useGoalkeeperCharacter(colors: Record<string, string>, shirtNumb
 
   useEffect(() => {
     if (shirtNumber === null) return undefined;
-    const numberTexture = createShirtNumberTexture(shirtNumber);
+    const numberTexture = createShirtNumberTexture(shirtNumber, "#ffffff");
     forEachMaterial(character, (material) => {
       if (material.name === NUMBER_MATERIAL) material.map = numberTexture;
     });

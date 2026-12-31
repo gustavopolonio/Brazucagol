@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import type { Avatar3dKit } from "./avatar3dConfig";
-import { FRONT_U } from "./avatar3dTextures";
+import { FRONT_U, getDiagonalCoordinate } from "./avatar3dTextures";
 
 type SurfaceDetail = "fabric" | "knit" | "skin" | "hairLock" | "shavedHair" | "eyebrow" | "beard" | "stubble";
 
@@ -319,9 +319,11 @@ const CREST_PLACES: Record<Avatar3dKit["shirt"]["crestPosition"], { center: THRE
   leftChest: { center: new THREE.Vector2(0.07, 1.322), size: 0.072 },
   center: { center: new THREE.Vector2(0, 1.222), size: 0.13 },
 };
-// The line under the arms: V where it starts, and half of its width as a part of the turn around the body.
+// V where the line under the arms starts.
 const SIDE_LINE_TOP = 0.29;
-const SIDE_LINE_HALF_WIDTH = 0.006;
+// V where the diagonal stripes begin to disappear, and where nothing is left of them.
+const FADE_START = 0.5;
+const FADE_END = 0.8;
 
 type ShirtPrintUniforms = {
   crestMap: { value: THREE.Texture | null };
@@ -330,14 +332,24 @@ type ShirtPrintUniforms = {
   sleeveColor: { value: THREE.Color };
   backColor: { value: THREE.Color };
   sideColor: { value: THREE.Color };
+  fadeColor: { value: THREE.Color };
+  // getDiagonalCoordinate
+  diagonalCoordinate: { value: THREE.Vector3 };
+  crestColor: { value: THREE.Color };
+  // Half of the width of the lines under the arms, as a part of the turn around the body
+  sideHalfWidth: { value: number };
   // 1 = drawn, 0 = not
   crestAmount: { value: number };
   backAmount: { value: number };
   sideAmount: { value: number };
+  fadeAmount: { value: number };
+  diagonalAmount: { value: number };
+  // 1 = the whole crest in crestColor
+  crestColorAmount: { value: number };
 };
 
 /**
- * What the pattern of the cloth does not have: the shoulders in the color of the sleeves, a plain back, the lines under the
+ * What the texture of the cloth cannot do alone: the diagonal patterns, the shoulders in the color of the sleeves, a plain back, the lines under the
  * arms and the crest. It follows the folds, the builds and the animations.
  */
 function addShirtPrint(material: Avatar3dMaterial) {
@@ -348,9 +360,16 @@ function addShirtPrint(material: Avatar3dMaterial) {
     sleeveColor: { value: new THREE.Color() },
     backColor: { value: new THREE.Color() },
     sideColor: { value: new THREE.Color() },
+    fadeColor: { value: new THREE.Color() },
+    diagonalCoordinate: { value: new THREE.Vector3() },
+    crestColor: { value: new THREE.Color() },
+    sideHalfWidth: { value: 0 },
     crestAmount: { value: 0 },
     backAmount: { value: 0 },
     sideAmount: { value: 0 },
+    fadeAmount: { value: 0 },
+    diagonalAmount: { value: 0 },
+    crestColorAmount: { value: 0 },
   };
   material.userData.shirtPrint = uniforms;
   material.defines = { ...material.defines, USE_UV: "" };
@@ -373,9 +392,16 @@ function addShirtPrint(material: Avatar3dMaterial) {
         uniform vec3 sleeveColor;
         uniform vec3 backColor;
         uniform vec3 sideColor;
+        uniform vec3 fadeColor;
+        uniform vec3 diagonalCoordinate;
+        uniform vec3 crestColor;
+        uniform float sideHalfWidth;
         uniform float crestAmount;
         uniform float backAmount;
-        uniform float sideAmount;`,
+        uniform float sideAmount;
+        uniform float fadeAmount;
+        uniform float diagonalAmount;
+        uniform float crestColorAmount;`,
       )
       .replace(
         "#include <map_fragment>",
@@ -384,16 +410,27 @@ function addShirtPrint(material: Avatar3dMaterial) {
           // 0 in the middle of the chest, 0.25 under the arms, 0.5 in the middle of the back.
           float turn = abs(fract(vUv.x - ${FRONT_U.toFixed(6)} + 0.5) - 0.5);
           float softness = max(fwidth(turn), 1e-5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, backColor, backAmount * smoothstep(0.25 - softness, 0.25 + softness, turn));
-          float sideLine = 1.0 - smoothstep(${SIDE_LINE_HALF_WIDTH.toFixed(4)} - softness, ${SIDE_LINE_HALF_WIDTH.toFixed(4)} + softness, abs(turn - 0.25));
+          float backSide = smoothstep(0.25 - softness, 0.25 + softness, turn);
+          #ifdef USE_MAP
+            if (diagonalAmount > 0.0) {
+              // The back looks like the front to who is behind the player.
+              float fromFront = dot(vec3(vPrintPosition.xy, 1.0), diagonalCoordinate);
+              float fromBack = dot(vec3(-vPrintPosition.x, vPrintPosition.y, 1.0), diagonalCoordinate);
+              diffuseColor.rgb = mix(texture2D(map, vec2(0.5, fromFront)).rgb, texture2D(map, vec2(0.5, fromBack)).rgb, backSide);
+            }
+          #endif
+          diffuseColor.rgb = mix(diffuseColor.rgb, fadeColor, fadeAmount * smoothstep(${FADE_START.toFixed(2)}, ${FADE_END.toFixed(2)}, vUv.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, backColor, backAmount * backSide);
+          float sideLine = 1.0 - smoothstep(sideHalfWidth - softness, sideHalfWidth + softness, abs(turn - 0.25));
           diffuseColor.rgb = mix(diffuseColor.rgb, sideColor, sideAmount * sideLine * step(${SIDE_LINE_TOP.toFixed(2)}, vUv.y));
           // The sleeves are one whole texture below the body (separateSleeves).
           diffuseColor.rgb = mix(diffuseColor.rgb, sleeveColor, step(1.01, vUv.y));
           vec2 crestUv = (vPrintPosition.xy - crestCenter) / crestSize + 0.5;
           // The colors of the crest are already multiplied by its opacity.
-          vec4 crestColor = texture2D(crestMap, crestUv);
+          vec4 crestPrint = texture2D(crestMap, crestUv);
+          crestPrint.rgb = mix(crestPrint.rgb, crestColor * crestPrint.a, crestColorAmount);
           bool isOnCrest = vPrintPosition.z > 0.0 && all(greaterThan(crestUv, vec2(0.0))) && all(lessThan(crestUv, vec2(1.0)));
-          if (isOnCrest && crestAmount > 0.0) diffuseColor.rgb = diffuseColor.rgb * (1.0 - crestColor.a) + crestColor.rgb;
+          if (isOnCrest && crestAmount > 0.0) diffuseColor.rgb = diffuseColor.rgb * (1.0 - crestPrint.a) + crestPrint.rgb;
         }`,
       );
   };
@@ -407,8 +444,19 @@ export function updateShirtPrint(material: Avatar3dMaterial, shirt: Avatar3dKit[
   uniforms.sleeveColor.value.set(shirt.sleeveColor);
   uniforms.backAmount.value = shirt.backColor ? 1 : 0;
   if (shirt.backColor) uniforms.backColor.value.set(shirt.backColor);
-  uniforms.sideAmount.value = shirt.sideColor ? 1 : 0;
-  if (shirt.sideColor) uniforms.sideColor.value.set(shirt.sideColor);
+  uniforms.sideAmount.value = shirt.side ? 1 : 0;
+  if (shirt.side) {
+    uniforms.sideColor.value.set(shirt.side.color);
+    uniforms.sideHalfWidth.value = shirt.side.width / 2;
+  }
+  uniforms.crestColorAmount.value = shirt.crestColor ? 1 : 0;
+  if (shirt.crestColor) uniforms.crestColor.value.set(shirt.crestColor);
+  const diagonalCoordinate = getDiagonalCoordinate(shirt.pattern);
+  uniforms.diagonalAmount.value = diagonalCoordinate ? 1 : 0;
+  if (diagonalCoordinate) uniforms.diagonalCoordinate.value.copy(diagonalCoordinate);
+  const fadeColor = shirt.pattern.type === "diagonalStripes" ? shirt.pattern.fadeColor : null;
+  uniforms.fadeAmount.value = fadeColor ? 1 : 0;
+  if (fadeColor) uniforms.fadeColor.value.set(fadeColor);
   uniforms.crestMap.value = crestTexture;
   uniforms.crestAmount.value = crestTexture ? 1 : 0;
   if (!crestTexture) return;

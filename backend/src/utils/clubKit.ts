@@ -39,6 +39,25 @@ const shirtPatternSchema = z.discriminatedUnion("type", [
     top: z.number().min(0).max(1),
     height: z.number().positive().max(1),
   }),
+  z.object({
+    // One band across the front, from the left shoulder of the player to the right hip
+    type: z.literal("sash"),
+    // Of the rest of the shirt
+    color: colorSchema,
+    // Seen from the front, from left to right
+    bands: z.array(stripeSchema).min(1).max(8),
+    // Of all the bands together, as a part of the width of the shirt
+    width: z.number().positive().max(1),
+  }),
+  z.object({
+    // Rising to the right, for who looks at the front or at the back
+    type: z.literal("diagonalStripes"),
+    // One group, from top to bottom, which is repeated from the shoulders to the hem.
+    stripes: z.array(stripeSchema).min(2).max(8),
+    repeats: z.int().min(1).max(12),
+    // The stripes disappear into this color near the hem. Null when they do not.
+    fadeColor: colorSchema.nullable(),
+  }),
 ]);
 
 /** The home kit of a club. The crest is not here: it is the one of the club. No kit has a number on the chest. */
@@ -50,12 +69,16 @@ export const clubKitSchema = z.object({
     sleeveColor: colorSchema,
     cuffColor: colorSchema,
     collarColor: colorSchema,
-    // Thin line under each arm. Null when there is none.
-    sideColor: colorSchema.nullable(),
+    // Line or panel under each arm. `width` is a part of the turn around the body. Null when there is none.
+    side: z.object({ color: colorSchema, width: z.number().positive().max(0.25) }).nullable(),
     // Of the number on the back
     numberColor: colorSchema,
+    // Around that number, when the pattern would hide it. Null when it needs none.
+    numberOutlineColor: colorSchema.nullable(),
     // "leftChest" is over the heart, "center" is bigger and in the middle of the chest.
     crestPosition: z.enum(["leftChest", "center"]),
+    // When the shirt has the whole crest in one color. Null when it has the colors of the crest.
+    crestColor: colorSchema.nullable(),
   }),
   shorts: z.object({
     pattern: z.discriminatedUnion("type", [solidPatternSchema, verticalStripesPatternSchema]),

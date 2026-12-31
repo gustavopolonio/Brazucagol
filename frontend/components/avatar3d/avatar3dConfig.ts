@@ -101,9 +101,11 @@ export const DEFAULT_CLUB_KIT: Avatar3dKit = {
     sleeveColor: "#1c3fae",
     cuffColor: "#b3122b",
     collarColor: "#b3122b",
-    sideColor: null,
+    side: null,
     numberColor: "#f2c21a",
+    numberOutlineColor: null,
     crestPosition: "leftChest",
+    crestColor: null,
   },
   shorts: {
     pattern: {

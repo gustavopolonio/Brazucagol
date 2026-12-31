@@ -64,12 +64,12 @@ function getPartColors({ shirt, shorts }: Avatar3dKit): [string, string][] {
     ["SleeveCloth", shirt.sleeveColor],
     ["SleeveCuff", shirt.cuffColor],
     ["ShortsTrimSide", shorts.sideColor],
-    ["ShortsNumber", shorts.numberColor],
   ];
 }
 
 // The model has a number on the chest too, but no kit of the game does.
 const CHEST_NUMBER_PREFIX = "CollarNumberFront";
+const SHORTS_NUMBER_PREFIX = "ShortsNumber";
 
 /** "#ffffff" shows the texture of a pattern with its own colors. */
 function getPatternColor(pattern: ShirtPattern): string {
@@ -102,7 +102,6 @@ function getMaterialColors(config: Avatar3dConfig, { shirt, shorts, socks }: Ava
     armband: "#f2d81a",
     crest: "#f2c21a",
     crest_detail: "#157a3c",
-    number: shirt.numberColor,
   };
 }
 
@@ -171,7 +170,15 @@ export function Avatar3dModel({ config, clubKit: givenKit, isCaptain, animation,
   const shirtTexture = useMemo(() => createPatternTexture(clubKit.shirt.pattern), [clubKit]);
   const shortsTexture = useMemo(() => createPatternTexture(clubKit.shorts.pattern), [clubKit]);
   const crestTexture = useMemo(() => createCrestTexture(crest), [crest]);
-  const numberTexture = useMemo(() => createShirtNumberTexture(config.shirtNumber), [config.shirtNumber]);
+  const { numberColor, numberOutlineColor } = clubKit.shirt;
+  const backNumberTexture = useMemo(
+    () => createShirtNumberTexture(config.shirtNumber, numberColor, numberOutlineColor),
+    [config.shirtNumber, numberColor, numberOutlineColor],
+  );
+  const shortsNumberTexture = useMemo(
+    () => createShirtNumberTexture(config.shirtNumber, clubKit.shorts.numberColor),
+    [config.shirtNumber, clubKit.shorts.numberColor],
+  );
 
   // Replace the exported materials with the game's own (skin, cloth, wet eyes) (once).
   useEffect(() => {
@@ -213,14 +220,18 @@ export function Avatar3dModel({ config, clubKit: givenKit, isCaptain, animation,
   }, [crestTexture]);
 
   useEffect(() => {
-    return () => numberTexture?.dispose();
-  }, [numberTexture]);
+    return () => backNumberTexture?.dispose();
+  }, [backNumberTexture]);
+
+  useEffect(() => {
+    return () => shortsNumberTexture?.dispose();
+  }, [shortsNumberTexture]);
 
   useEffect(() => {
     const colors = getMaterialColors(config, clubKit);
     const partColors = getPartColors(clubKit);
-    // The textures of the patterns already carry their colors; the number texture is white and takes the material color.
-    const textures: Record<string, THREE.Texture | null> = { shirt: shirtTexture, shorts: shortsTexture, number: numberTexture };
+    // The textures already carry their colors.
+    const textures: Record<string, THREE.Texture | null> = { shirt: shirtTexture, shorts: shortsTexture, number: backNumberTexture };
     const buildMorphs = BUILD_MORPHS[config.build];
     clonedScene.traverse((object) => {
       if (object instanceof THREE.Bone) {
@@ -234,7 +245,9 @@ export function Avatar3dModel({ config, clubKit: givenKit, isCaptain, animation,
       if (materialKey && isAvatar3dMaterial(object.material)) {
         const [, partColor] = partColors.find(([partName]) => object.name.startsWith(partName)) ?? [];
         const isPlainSleeve = materialKey === "shirt" && partColor !== undefined;
-        const texture = isPlainSleeve ? null : (textures[materialKey] ?? null);
+        const isShortsNumber = object.name.startsWith(SHORTS_NUMBER_PREFIX);
+        const partTexture = isShortsNumber ? shortsNumberTexture : (textures[materialKey] ?? null);
+        const texture = isPlainSleeve ? null : partTexture;
         object.material.color.set(partColor ?? colors[materialKey] ?? "#ffffff");
         updateLipColor(object.material);
         updateShirtPrint(object.material, clubKit.shirt, crestTexture);
@@ -252,7 +265,7 @@ export function Avatar3dModel({ config, clubKit: givenKit, isCaptain, animation,
         }
       }
     });
-  }, [clonedScene, clubKit, config, crestTexture, isCaptain, numberTexture, shirtTexture, shortsTexture]);
+  }, [clonedScene, clubKit, config, crestTexture, isCaptain, backNumberTexture, shirtTexture, shortsNumberTexture, shortsTexture]);
 
   useEffect(() => {
     const action = clipName === null ? null : actions[clipName];

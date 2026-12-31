@@ -15,6 +15,13 @@ const NUMBER_FONT_FAMILY = "Impact, 'Arial Black', 'Helvetica Neue', Arial, sans
 export const FRONT_U = 0.5 / 12;
 const SMALLEST_SLEEVE_DISTANCE = 0.05;
 
+// Diagonal patterns, in the resting position in meters: where the canvas starts or has its middle, the direction in which its
+// stripes follow each other (x: to the left of the player, y: up), and how much of the shirt the canvas covers.
+const SASH = { middle: new THREE.Vector2(-0.012, 1.145), direction: new THREE.Vector2(0.55, -0.24).normalize(), length: 0.36 };
+const DIAGONAL_STRIPES = { top: new THREE.Vector2(0, 1.44), direction: new THREE.Vector2(0.52, -0.85).normalize(), length: 0.58 };
+// Of the lines around the number, in the pixels of its canvas
+const NUMBER_OUTLINE_WIDTH = 42;
+
 /**
  * The sleeves are painted in the texture coordinates of the middle of the chest. This moves them one whole turn down, where
  * the material knows that they are sleeves (avatar3dMaterials.ts).
@@ -54,26 +61,45 @@ export function createPatternTexture(pattern: ShirtPattern) {
   const context = canvas.getContext("2d");
   if (!context) return null;
   const texture = new THREE.CanvasTexture(canvas);
-  if (pattern.type === "chestBands") {
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  if (pattern.type === "chestBands" || pattern.type === "sash") {
     context.fillStyle = pattern.color;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    paintStripes(context, pattern.bands, isVertical, pattern.top, pattern.height);
+    if (pattern.type === "chestBands") {
+      paintStripes(context, pattern.bands, isVertical, pattern.top, pattern.height);
+    } else {
+      paintStripes(context, pattern.bands, isVertical, 0.5 - pattern.width / 2, pattern.width);
+      // There is only one sash.
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+    }
   } else {
     // The canvas has one group of stripes and the texture repeats it.
     paintStripes(context, pattern.stripes, isVertical);
     if (isVertical) {
       texture.repeat.x = pattern.repeats;
       texture.offset.x = getStripesOffset(pattern.stripes, pattern.repeats);
-    } else {
+    } else if (pattern.type === "hoops") {
       texture.repeat.y = pattern.repeats;
     }
   }
   texture.flipY = false; // glTF texture coordinates start at the top
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = TEXTURE_ANISOTROPY;
   return texture;
+}
+
+/**
+ * How to find the place of a point of the shirt in the canvas of a diagonal pattern: x * its x + y * its y + z. A straight line
+ * across the body is not straight in the texture coordinates. Null for the other patterns, which use those.
+ */
+export function getDiagonalCoordinate(pattern: ShirtPattern): THREE.Vector3 | null {
+  if (pattern.type !== "sash" && pattern.type !== "diagonalStripes") return null;
+  const isSash = pattern.type === "sash";
+  const { direction, length } = isSash ? SASH : DIAGONAL_STRIPES;
+  const scale = (isSash ? 1 : pattern.repeats) / length;
+  const start = isSash ? 0.5 - SASH.middle.dot(direction) * scale : -DIAGONAL_STRIPES.top.dot(direction) * scale;
+  return new THREE.Vector3(direction.x * scale, direction.y * scale, start);
 }
 
 /** Puts the middle of the first stripe in the middle of the front. */
@@ -82,21 +108,23 @@ export function getStripesOffset(stripes: KitStripe[], repeats: number): number 
   return stripes[0].width / totalWidth / 2 - FRONT_U * repeats;
 }
 
-/** The player's number in white on a transparent background; the material color paints it. */
-export function createShirtNumberTexture(shirtNumber: number) {
+/** The player's number on a transparent background. */
+export function createShirtNumberTexture(shirtNumber: number, color: string, outlineColor: string | null = null) {
   const canvas = document.createElement("canvas");
   canvas.width = NUMBER_CANVAS_WIDTH;
   canvas.height = NUMBER_CANVAS_HEIGHT;
   const context = canvas.getContext("2d");
   if (!context) return null;
   const digits = String(shirtNumber);
-  // White everywhere with zero alpha, so the smoothed edges do not turn dark.
-  context.fillStyle = "rgba(255, 255, 255, 0.004)";
+  // The color of the edge everywhere, almost without opacity, so the smoothed edges do not turn dark.
+  context.globalAlpha = 0.004;
+  context.fillStyle = outlineColor ?? color;
   context.fillRect(0, 0, NUMBER_CANVAS_WIDTH, NUMBER_CANVAS_HEIGHT);
+  context.globalAlpha = 1;
   context.font = `900 1000px ${NUMBER_FONT_FAMILY}`;
   context.textBaseline = "alphabetic";
   context.textAlign = "left";
-  context.fillStyle = "#ffffff";
+  context.fillStyle = color;
   // Whatever font the device has, the digits fill the same box.
   const metrics = context.measureText(digits);
   const digitsWidth = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
@@ -107,7 +135,16 @@ export function createShirtNumberTexture(shirtNumber: number) {
   context.translate(NUMBER_CANVAS_WIDTH / 2, NUMBER_CANVAS_HEIGHT / 2);
   context.transform(1, 0, -slant, 1, 0, 0);
   context.scale(horizontalScale, verticalScale);
-  context.fillText(digits, metrics.actualBoundingBoxLeft - digitsWidth / 2, metrics.actualBoundingBoxAscent - digitsHeight / 2);
+  const left = metrics.actualBoundingBoxLeft - digitsWidth / 2;
+  const baseline = metrics.actualBoundingBoxAscent - digitsHeight / 2;
+  if (outlineColor) {
+    // Half of the line is under the digits.
+    context.lineWidth = (2 * NUMBER_OUTLINE_WIDTH) / verticalScale;
+    context.lineJoin = "round";
+    context.strokeStyle = outlineColor;
+    context.strokeText(digits, left, baseline);
+  }
+  context.fillText(digits, left, baseline);
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false; // glTF texture coordinates start at the top
   texture.colorSpace = THREE.SRGBColorSpace;

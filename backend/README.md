@@ -320,6 +320,22 @@ A new choice needs neither a migration nor another `AVATAR_CONFIG_VERSION`: `rea
 the avatars stored without it. Deploy the API before the frontend that sends it, because the API refuses unknown fields. A
 tab with the previous frontend cannot save the avatar until it is reloaded.
 
+## Club kits
+
+`clubs.kit` has the home kit that the players of a club wear: pattern and colors of the shirt, shorts and socks, and where the
+crest goes. Null means the default kit of the frontend. `GET /clubs`, `GET /clubs/:clubId`, `GET /players/me` and
+`GET /players/:playerId/profile` return it as `kit`. One that cannot be read is answered as null.
+
+- `src/utils/clubKit.ts` has the schema. `frontend/lib/club-kit.ts` is the same file: change both, or a test fails.
+- `src/scripts/data/clubKits.ts` has the kits, with the sources and what is simplified or not confirmed in each one. They have no
+  number on the chest, no sponsor and no brand. `pnpm seed:clubs` writes them, also in the clubs that already exist, and
+  removes the kit of a club that is not in the file. It is safe to repeat.
+
+### Upgrade of a database from before the kits
+
+1. `pnpm db:push` adds the column, empty. Do it before the new version of the API starts, because it reads the column.
+2. `pnpm seed:clubs` fills it. Until then every player wears the default kit.
+
 ## Public player profile
 
 `GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,
