@@ -987,14 +987,15 @@ def build_penalty_actions():
             action[extra_name] = value
 
 
-def export_penalty_clips(path):
-    """Only the skeleton and its clips: the meshes stay in avatar.glb and penalty-scene.glb."""
+def export_penalty_clips(path, other_objects=()):
+    """Only the skeleton and its clips: the meshes stay in avatar.glb and penalty-scene.glb. other_objects: what goes into the file besides them."""
     armature_object.animation_data.action = None
     reset_pose()
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
     armature_object.hide_set(False)
-    armature_object.select_set(True)
+    for exported_object in (armature_object, *other_objects):
+        exported_object.select_set(True)
     bpy.context.view_layer.objects.active = armature_object
     exporter_settings = (meshopt.QUAT_FILTER_BITS, meshopt.EXP_FILTER_BITS, meshopt.ENCODE_EXP_SHARED_VECTOR)
     try:
