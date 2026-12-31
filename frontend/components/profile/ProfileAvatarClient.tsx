@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   DEFAULT_AVATAR_3D_CONFIG,
   type Avatar3dConfig,
+  type Avatar3dKit,
 } from "@/components/avatar3d/avatar3dConfig";
 import { Avatar3dEditor } from "@/components/avatar3d/Avatar3dEditor";
 import { getAvatar3dBackgroundImageUrl } from "@/components/avatar3d/avatar3dOptions";
@@ -27,6 +28,7 @@ type ProfileAvatarClientProps = {
   /** Of another player. The own one comes from its store. */
   avatar3dConfig?: Avatar3dConfig;
   avatarClassName?: string;
+  clubKit?: Avatar3dKit;
   /** The captain wears an armband. */
   isCaptain: boolean;
   /** A deleted player cannot receive messages. */
@@ -39,6 +41,7 @@ type ProfileAvatarClientProps = {
 export function ProfileAvatarClient({
   avatar3dConfig: otherPlayerAvatar3dConfig = DEFAULT_AVATAR_3D_CONFIG,
   avatarClassName,
+  clubKit,
   isCaptain,
   isDeleted,
   isViewingOwnProfile,
@@ -99,6 +102,7 @@ export function ProfileAvatarClient({
         <Avatar3dViewer
           animation="idle"
           className="absolute inset-0 h-full w-full"
+          clubKit={clubKit}
           config={displayedAvatar3dConfig}
           headroom={0.17}
           isCaptain={isCaptain}
@@ -147,6 +151,7 @@ export function ProfileAvatarClient({
 
       {isViewingOwnProfile && isEditorOpen && isLoaded ? (
         <Avatar3dEditor
+          clubKit={clubKit}
           currentConfig={avatar3dConfig}
           isCaptain={isCaptain}
           onBuyOption={buyAvatar3dOption}

@@ -2,15 +2,17 @@
 
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
+import type { ShirtPattern } from "@/lib/club-kit";
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import type { Avatar3dAnimation, Avatar3dConfig, Avatar3dKit } from "./avatar3dConfig";
-import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor, updateShirtCrest } from "./avatar3dMaterials";
-import { createChestBandsTexture, createShirtNumberTexture, createStripeTexture, separateSleeves } from "./avatar3dTextures";
+import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor, updateShirtPrint } from "./avatar3dMaterials";
+import { createPatternTexture, createShirtNumberTexture, separateSleeves, TEXTURE_ANISOTROPY } from "./avatar3dTextures";
+import { useCrestPicture } from "./useCrestPicture";
 
 export const AVATAR_3D_MODEL_URL = "/avatar/avatar.glb";
 // The model is packed with meshopt. drei would prepare the Draco decoder too, which comes from an external server.
@@ -56,7 +58,25 @@ function getCelebrationAmount(celebration: THREE.AnimationAction | null | undefi
   return (arrived - left) * celebration.getEffectiveWeight();
 }
 
-function getMaterialColors(config: Avatar3dConfig, clubKit: Avatar3dKit): Record<string, string> {
+// Parts that do not have the color of their material. The keys are the start of the name of the mesh.
+function getPartColors({ shirt, shorts }: Avatar3dKit): [string, string][] {
+  return [
+    ["SleeveCloth", shirt.sleeveColor],
+    ["SleeveCuff", shirt.cuffColor],
+    ["ShortsTrimSide", shorts.sideColor],
+    ["ShortsNumber", shorts.numberColor],
+  ];
+}
+
+// The model has a number on the chest too, but no kit of the game does.
+const CHEST_NUMBER_PREFIX = "CollarNumberFront";
+
+/** "#ffffff" shows the texture of a pattern with its own colors. */
+function getPatternColor(pattern: ShirtPattern): string {
+  return pattern.type === "solid" ? pattern.color : "#ffffff";
+}
+
+function getMaterialColors(config: Avatar3dConfig, { shirt, shorts, socks }: Avatar3dKit): Record<string, string> {
   return {
     skin: config.skinColor,
     hair: config.hairColor,
@@ -72,45 +92,28 @@ function getMaterialColors(config: Avatar3dConfig, clubKit: Avatar3dKit): Record
     boot_accent: config.bootAccentColor,
     boot_lace: config.bootAccentColor,
     boot_sole: "#ececec",
-    shirt: clubKit.shirtColor,
-    shirt_trim: clubKit.shirtTrimColor,
-    shorts: clubKit.shortsColor,
-    shorts_trim: clubKit.shortsTrimColor,
-    sock: clubKit.sockColor,
-    sock_band: clubKit.sockBandColor,
+    shirt: getPatternColor(shirt.pattern),
+    shirt_trim: shirt.collarColor,
+    shorts: getPatternColor(shorts.pattern),
+    shorts_trim: shorts.hemColor,
+    sock: socks.color,
+    sock_band: socks.bandColor,
     guard: config.guardColor,
     armband: "#f2d81a",
     crest: "#f2c21a",
     crest_detail: "#157a3c",
-    number: clubKit.numberColor,
+    number: shirt.numberColor,
   };
 }
 
-function createShirtTexture({ shirtPattern, shirtColor, shirtStripeColor, shirtBandColors = [], shirtSideColor }: Avatar3dKit) {
-  if (shirtPattern === "chestBands") return createChestBandsTexture(shirtColor, shirtBandColors, shirtSideColor);
-  return createStripeTexture(shirtPattern, shirtColor, shirtStripeColor);
-}
-
-/** The crest as a texture, or null while it loads and when it fails. */
-function useCrestTexture(crestUrl: string | undefined): THREE.Texture | null {
-  const [loadedCrest, setLoadedCrest] = useState<{ crestUrl: string; texture: THREE.Texture } | null>(null);
-
-  useEffect(() => {
-    if (!crestUrl) return;
-    let isCurrent = true;
-    // The loader asks for the picture with CORS: without it WebGL refuses pictures of other servers.
-    const texture = new THREE.TextureLoader().load(crestUrl, () => {
-      if (isCurrent) setLoadedCrest({ crestUrl, texture });
-    });
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 16;
-    return () => {
-      isCurrent = false;
-      texture.dispose();
-    };
-  }, [crestUrl]);
-
-  return loadedCrest?.crestUrl === crestUrl ? (loadedCrest?.texture ?? null) : null;
+function createCrestTexture(crest: HTMLCanvasElement | null) {
+  if (!crest) return null;
+  const texture = new THREE.CanvasTexture(crest);
+  // Without it the transparent pixels, which are black, would darken the outline of the crest.
+  texture.premultiplyAlpha = true;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = TEXTURE_ANISOTROPY;
+  return texture;
 }
 
 function isOptionVisible(slot: string, option: string, config: Avatar3dConfig, isCaptain: boolean): boolean {
@@ -152,7 +155,7 @@ type Avatar3dModelProps = {
   quality: Avatar3dQuality;
 };
 
-export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }: Avatar3dModelProps) {
+export function Avatar3dModel({ config, clubKit: givenKit, isCaptain, animation, quality }: Avatar3dModelProps) {
   const loadedModel = useGLTF(AVATAR_3D_MODEL_URL, USES_DRACO);
   const clonedScene = useMemo(() => cloneSkeleton(loadedModel.scene), [loadedModel.scene]);
   const { actions } = useAnimations(loadedModel.animations, clonedScene);
@@ -161,10 +164,13 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
   const leadingWeightsRef = useRef(new Map<THREE.AnimationAction, number>());
   const clipName = animation === "idle" ? BUILD_IDLE_CLIPS[config.build] : animation;
 
-  const { shortsPattern, shortsColor, shortsStripeColor } = clubKit;
-  const shirtTexture = useMemo(() => createShirtTexture(clubKit), [clubKit]);
-  const crestTexture = useCrestTexture(clubKit.crestUrl);
-  const shortsTexture = useMemo(() => createStripeTexture(shortsPattern, shortsColor, shortsStripeColor), [shortsPattern, shortsColor, shortsStripeColor]);
+  // A text, so that a profile that is loaded again with the same kit does not paint everything again.
+  const kitText = JSON.stringify(givenKit);
+  const clubKit = useMemo(() => JSON.parse(kitText) as Avatar3dKit, [kitText]);
+  const { crest } = useCrestPicture(clubKit.crestUrl);
+  const shirtTexture = useMemo(() => createPatternTexture(clubKit.shirt.pattern), [clubKit]);
+  const shortsTexture = useMemo(() => createPatternTexture(clubKit.shorts.pattern), [clubKit]);
+  const crestTexture = useMemo(() => createCrestTexture(crest), [crest]);
   const numberTexture = useMemo(() => createShirtNumberTexture(config.shirtNumber), [config.shirtNumber]);
 
   // Replace the exported materials with the game's own (skin, cloth, wet eyes) (once).
@@ -203,12 +209,17 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
   }, [shortsTexture]);
 
   useEffect(() => {
+    return () => crestTexture?.dispose();
+  }, [crestTexture]);
+
+  useEffect(() => {
     return () => numberTexture?.dispose();
   }, [numberTexture]);
 
   useEffect(() => {
     const colors = getMaterialColors(config, clubKit);
-    // The stripe textures already carry both colors; the number texture is white and takes the material color.
+    const partColors = getPartColors(clubKit);
+    // The textures of the patterns already carry their colors; the number texture is white and takes the material color.
     const textures: Record<string, THREE.Texture | null> = { shirt: shirtTexture, shorts: shortsTexture, number: numberTexture };
     const buildMorphs = BUILD_MORPHS[config.build];
     clonedScene.traverse((object) => {
@@ -221,14 +232,14 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
       const { slot, option, materialKey } = object.userData as { slot?: string; option?: string; materialKey?: string };
       if (slot && option) object.visible = isOptionVisible(slot, option, config, isCaptain);
       if (materialKey && isAvatar3dMaterial(object.material)) {
-        const texture = textures[materialKey] ?? null;
-        const isStriped = texture !== null && materialKey !== "number";
-        object.material.color.set(isStriped ? "#ffffff" : (colors[materialKey] ?? "#ffffff"));
-        if (object.name.startsWith("SleeveCuff") && clubKit.shirtCuffColor) object.material.color.set(clubKit.shirtCuffColor);
+        const [, partColor] = partColors.find(([partName]) => object.name.startsWith(partName)) ?? [];
+        const isPlainSleeve = materialKey === "shirt" && partColor !== undefined;
+        const texture = isPlainSleeve ? null : (textures[materialKey] ?? null);
+        object.material.color.set(partColor ?? colors[materialKey] ?? "#ffffff");
         updateLipColor(object.material);
-        updateShirtCrest(object.material, crestTexture, clubKit.crestPosition ?? "left");
-        // The generic crest of the model gives its place to the real one.
-        if (materialKey === "crest" || materialKey === "crest_detail") object.visible = !clubKit.crestUrl;
+        updateShirtPrint(object.material, clubKit.shirt, crestTexture);
+        if (materialKey === "crest" || materialKey === "crest_detail") object.visible = clubKit.crestUrl === undefined;
+        if (object.name.startsWith(CHEST_NUMBER_PREFIX)) object.visible = false;
         if (object.material.map !== texture) {
           object.material.map = texture;
           object.material.needsUpdate = true;

@@ -17,7 +17,7 @@ type ShareImage = {
 
 /** What the image shows about the player. */
 export type StoryProfile = Pick<PlayerProfile, "name" | "totalGoals"> & {
-  club: Pick<NonNullable<PlayerProfile["club"]>, "logoUrl" | "name" | "role"> | null;
+  club: Pick<NonNullable<PlayerProfile["club"]>, "kit" | "logoUrl" | "name" | "role"> | null;
   level: Pick<PlayerProfile["level"], "id" | "name">;
 };
 

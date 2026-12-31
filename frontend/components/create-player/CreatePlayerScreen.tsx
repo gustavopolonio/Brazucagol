@@ -135,6 +135,7 @@ export function CreatePlayerScreen() {
       return (
         <AvatarStep
           avatar3dConfig={avatar3dConfig}
+          clubKit={club?.avatar3dKit}
           onBack={() => goToStep("club")}
           onChooseAvatar={handleChooseAvatar}
           onContinue={goToNextStep}

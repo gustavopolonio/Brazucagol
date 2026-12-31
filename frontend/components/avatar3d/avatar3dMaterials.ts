@@ -2,6 +2,9 @@ import * as THREE from "three";
 
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
+import type { Avatar3dKit } from "./avatar3dConfig";
+import { FRONT_U } from "./avatar3dTextures";
+
 type SurfaceDetail = "fabric" | "knit" | "skin" | "hairLock" | "shavedHair" | "eyebrow" | "beard" | "stubble";
 
 type Avatar3dSurface = {
@@ -309,74 +312,108 @@ function addShadowRelief(material: Avatar3dMaterial) {
   material.customProgramCacheKey = () => "avatar-shadow-relief";
 }
 
-// The front and the back pieces of the shirt, without the loose sleeves.
+// The front and the back of the shirt with the shoulders, without the loose sleeves.
 const SHIRT_BODY_PREFIX = "Torso";
 // Resting position in meters: middle of the crest, and the size of the square it fits in.
-const CREST_PLACES = {
-  left: { center: new THREE.Vector2(0.07, 1.322), size: 0.072 },
+const CREST_PLACES: Record<Avatar3dKit["shirt"]["crestPosition"], { center: THREE.Vector2; size: number }> = {
+  leftChest: { center: new THREE.Vector2(0.07, 1.322), size: 0.072 },
   center: { center: new THREE.Vector2(0, 1.222), size: 0.13 },
 };
+// The line under the arms: V where it starts, and half of its width as a part of the turn around the body.
+const SIDE_LINE_TOP = 0.29;
+const SIDE_LINE_HALF_WIDTH = 0.006;
 
-type ShirtCrestUniforms = {
+type ShirtPrintUniforms = {
   crestMap: { value: THREE.Texture | null };
   crestCenter: { value: THREE.Vector2 };
   crestSize: { value: THREE.Vector2 };
-  crestOpacity: { value: number };
+  sleeveColor: { value: THREE.Color };
+  backColor: { value: THREE.Color };
+  sideColor: { value: THREE.Color };
+  // 1 = drawn, 0 = not
+  crestAmount: { value: number };
+  backAmount: { value: number };
+  sideAmount: { value: number };
 };
 
-/** Prints the crest on the cloth, straight from the front: it follows the folds, the builds and the animations. */
-function addShirtCrest(material: Avatar3dMaterial) {
-  const uniforms: ShirtCrestUniforms = {
+/**
+ * What the pattern of the cloth does not have: the shoulders in the color of the sleeves, a plain back, the lines under the
+ * arms and the crest. It follows the folds, the builds and the animations.
+ */
+function addShirtPrint(material: Avatar3dMaterial) {
+  const uniforms: ShirtPrintUniforms = {
     crestMap: { value: null },
     crestCenter: { value: new THREE.Vector2() },
     crestSize: { value: new THREE.Vector2(1, 1) },
-    crestOpacity: { value: 0 },
+    sleeveColor: { value: new THREE.Color() },
+    backColor: { value: new THREE.Color() },
+    sideColor: { value: new THREE.Color() },
+    crestAmount: { value: 0 },
+    backAmount: { value: 0 },
+    sideAmount: { value: 0 },
   };
-  material.userData.shirtCrest = uniforms;
+  material.userData.shirtPrint = uniforms;
+  material.defines = { ...material.defines, USE_UV: "" };
   const compileSurface = material.onBeforeCompile.bind(material);
   const surfaceKey = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     compileSurface(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCrestPosition;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCrestPosition = position;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPrintPosition;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPrintPosition = position;");
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-        varying vec3 vCrestPosition;
+        varying vec3 vPrintPosition;
         uniform sampler2D crestMap;
         uniform vec2 crestCenter;
         uniform vec2 crestSize;
-        uniform float crestOpacity;`,
+        uniform vec3 sleeveColor;
+        uniform vec3 backColor;
+        uniform vec3 sideColor;
+        uniform float crestAmount;
+        uniform float backAmount;
+        uniform float sideAmount;`,
       )
       .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
+        "#include <map_fragment>",
+        `#include <map_fragment>
         {
-          vec2 crestUv = (vCrestPosition.xy - crestCenter) / crestSize + 0.5;
+          // 0 in the middle of the chest, 0.25 under the arms, 0.5 in the middle of the back.
+          float turn = abs(fract(vUv.x - ${FRONT_U.toFixed(6)} + 0.5) - 0.5);
+          float softness = max(fwidth(turn), 1e-5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, backColor, backAmount * smoothstep(0.25 - softness, 0.25 + softness, turn));
+          float sideLine = 1.0 - smoothstep(${SIDE_LINE_HALF_WIDTH.toFixed(4)} - softness, ${SIDE_LINE_HALF_WIDTH.toFixed(4)} + softness, abs(turn - 0.25));
+          diffuseColor.rgb = mix(diffuseColor.rgb, sideColor, sideAmount * sideLine * step(${SIDE_LINE_TOP.toFixed(2)}, vUv.y));
+          // The sleeves are one whole texture below the body (separateSleeves).
+          diffuseColor.rgb = mix(diffuseColor.rgb, sleeveColor, step(1.01, vUv.y));
+          vec2 crestUv = (vPrintPosition.xy - crestCenter) / crestSize + 0.5;
+          // The colors of the crest are already multiplied by its opacity.
           vec4 crestColor = texture2D(crestMap, crestUv);
-          bool isOnCrest = vCrestPosition.z > 0.0 && all(greaterThan(crestUv, vec2(0.0))) && all(lessThan(crestUv, vec2(1.0)));
-          #ifdef USE_COLOR
-            crestColor.rgb *= vColor.rgb;
-          #endif
-          diffuseColor.rgb = mix(diffuseColor.rgb, crestColor.rgb, isOnCrest ? crestColor.a * crestOpacity : 0.0);
+          bool isOnCrest = vPrintPosition.z > 0.0 && all(greaterThan(crestUv, vec2(0.0))) && all(lessThan(crestUv, vec2(1.0)));
+          if (isOnCrest && crestAmount > 0.0) diffuseColor.rgb = diffuseColor.rgb * (1.0 - crestColor.a) + crestColor.rgb;
         }`,
       );
   };
-  material.customProgramCacheKey = () => `${surfaceKey}-crest`;
+  material.customProgramCacheKey = () => `${surfaceKey}-shirt-print`;
 }
 
-/** Null takes the crest away. The picture has to be loaded already. */
-export function updateShirtCrest(material: Avatar3dMaterial, crestTexture: THREE.Texture | null, position: "left" | "center") {
-  const uniforms = material.userData.shirtCrest as ShirtCrestUniforms | undefined;
+/** Does nothing to the materials of the other parts. Without a `crestTexture` there is no crest. */
+export function updateShirtPrint(material: Avatar3dMaterial, shirt: Avatar3dKit["shirt"], crestTexture: THREE.Texture | null) {
+  const uniforms = material.userData.shirtPrint as ShirtPrintUniforms | undefined;
   if (!uniforms) return;
+  uniforms.sleeveColor.value.set(shirt.sleeveColor);
+  uniforms.backAmount.value = shirt.backColor ? 1 : 0;
+  if (shirt.backColor) uniforms.backColor.value.set(shirt.backColor);
+  uniforms.sideAmount.value = shirt.sideColor ? 1 : 0;
+  if (shirt.sideColor) uniforms.sideColor.value.set(shirt.sideColor);
   uniforms.crestMap.value = crestTexture;
-  uniforms.crestOpacity.value = crestTexture ? 1 : 0;
+  uniforms.crestAmount.value = crestTexture ? 1 : 0;
   if (!crestTexture) return;
   const { width, height } = crestTexture.image as { width: number; height: number };
-  const { center, size } = CREST_PLACES[position];
+  const { center, size } = CREST_PLACES[shirt.crestPosition];
   uniforms.crestCenter.value.copy(center);
   uniforms.crestSize.value.set(width, height).multiplyScalar(size / Math.max(width, height));
 }
@@ -415,7 +452,7 @@ export function createAvatar3dMaterial(materialName: string, meshName: string, h
   if (quality === "low") {
     const simpleMaterial = new THREE.MeshLambertMaterial(sharedSettings);
     if (hasLipGlow) addLipGlow(simpleMaterial);
-    if (isShirtBody) addShirtCrest(simpleMaterial);
+    if (isShirtBody) addShirtPrint(simpleMaterial);
     return simpleMaterial;
   }
   const material = new THREE.MeshPhysicalMaterial({
@@ -431,7 +468,7 @@ export function createAvatar3dMaterial(materialName: string, meshName: string, h
   });
   if (surface.detail) addSurfaceDetail(material, surface.detail);
   if (hasLipGlow) addLipGlow(material);
-  if (isShirtBody) addShirtCrest(material);
+  if (isShirtBody) addShirtPrint(material);
   if (EYE_MATERIALS.has(materialName)) addShadowRelief(material);
   return material;
 }

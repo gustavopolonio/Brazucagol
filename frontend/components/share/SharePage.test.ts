@@ -52,7 +52,7 @@ function createStory(role: string | null): ServerData<StoryPlayer> {
     data: {
       avatar3dConfig: {} as StoryPlayer["avatar3dConfig"],
       inviteCode: "23456789ABCD",
-      profile: { club: { logoUrl: null, name: "Palmeiras", role }, level: { id: 1, name: null }, name: "Craque", totalGoals: 1 },
+      profile: { club: { kit: null, logoUrl: null, name: "Palmeiras", role }, level: { id: 1, name: null }, name: "Craque", totalGoals: 1 },
     },
     status: "ready",
   };

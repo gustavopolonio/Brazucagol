@@ -2,6 +2,7 @@ import type { Avatar3dConfig } from "../components/avatar3d/avatar3dConfig.ts";
 import { completeAvatar3dConfig } from "../components/avatar3d/avatar3dOptions.ts";
 import { isPlayerAchievement, type PlayerAchievement } from "./achievements-api.ts";
 import { apiClient, ApiError, type createApiClient } from "./api-client.ts";
+import { readClubKit, type ClubKit } from "./club-kit.ts";
 import { isDateText, readList, type Unverified } from "./game-data-api.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "get">;
@@ -42,8 +43,8 @@ export type PublicPlayerProfile = {
   achievements: PlayerAchievement[];
   /** The default one when the player never saved another. */
   avatar: Avatar3dConfig;
-  /** `null` when the player has no club. */
-  club: (ProfileClub & { role: string }) | null;
+  /** `null` when the player has no club. Its `kit` is `null` when the club has none or when it cannot be read. */
+  club: (ProfileClub & { kit: ClubKit | null; role: string }) | null;
   clubTitles: ClubTitle[];
   id: string;
   /** The account was deleted. `name` is a placeholder, and there is no avatar and no club. */
@@ -154,7 +155,7 @@ function readProfile(response: unknown): PublicPlayerProfile {
   return {
     achievements: readList(achievements, isPlayerAchievement),
     avatar: completeAvatar3dConfig(avatar as Partial<Record<keyof Avatar3dConfig, unknown>> | null),
-    club,
+    club: club && { ...club, kit: readClubKit(club.kit) },
     clubTitles: readList(clubTitles, isClubTitle),
     id,
     // Missing in an older backend, which has no profile of deleted players.

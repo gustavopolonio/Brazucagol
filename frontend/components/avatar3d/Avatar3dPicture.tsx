@@ -7,11 +7,12 @@ import { NeutralToneMapping } from "three";
 
 import { useAvatar3dQualityStore } from "@/stores/avatar3dQualityStore";
 
-import { DEFAULT_CLUB_KIT, type Avatar3dConfig } from "./avatar3dConfig";
+import type { Avatar3dConfig, Avatar3dKit } from "./avatar3dConfig";
 import { Avatar3dErrorBoundary } from "./Avatar3dErrorBoundary";
 import { AVATAR_3D_MODEL_URL, Avatar3dModel } from "./Avatar3dModel";
 import { Avatar3dCamera, Avatar3dGroundShadow, Avatar3dSimpleStudio, Avatar3dStudio } from "./Avatar3dStudio";
 import { CAMERA_FIELD_OF_VIEW, getBodyFraming } from "./avatar3dZoom";
+import { useCrestPicture } from "./useCrestPicture";
 
 // In CSS pixels. The picture has twice as many, whatever the screen of the device.
 const PICTURE_WIDTH = 540;
@@ -63,11 +64,13 @@ function FailureNotice({ onFailure }: Readonly<{ onFailure: () => void }>) {
  * `Avatar3dViewer`, it also draws while the screen does not show this part of the page. Remove it after the answer.
  */
 export function Avatar3dPicture({
+  clubKit,
   config,
   isCaptain,
   onDrawn,
   onFailure,
 }: Readonly<{
+  clubKit: Avatar3dKit;
   config: Avatar3dConfig;
   isCaptain: boolean;
   onDrawn: (picture: HTMLCanvasElement) => void;
@@ -75,6 +78,7 @@ export function Avatar3dPicture({
 }>) {
   const quality = useAvatar3dQualityStore((state) => state.quality);
   const isLowQuality = quality === "low";
+  const { isLoading: isCrestLoading } = useCrestPicture(clubKit.crestUrl);
   const handleTimeout = useEffectEvent(onFailure);
 
   // Counts only while the browser draws: in a tab in the background it stops, and the picture has to wait too.
@@ -114,8 +118,8 @@ export function Avatar3dPicture({
           {isLowQuality ? <Avatar3dSimpleStudio /> : <Avatar3dStudio castsShadows />}
           <Avatar3dGroundShadow />
           <Suspense fallback={null}>
-            <Avatar3dModel animation="idle" clubKit={DEFAULT_CLUB_KIT} config={config} isCaptain={isCaptain} quality={quality} />
-            <PictureTaker onDrawn={onDrawn} />
+            <Avatar3dModel animation="idle" clubKit={clubKit} config={config} isCaptain={isCaptain} quality={quality} />
+            {isCrestLoading ? null : <PictureTaker onDrawn={onDrawn} />}
           </Suspense>
         </Canvas>
       </Avatar3dErrorBoundary>

@@ -17,7 +17,7 @@ import { Avatar3dCloseViewModel, Avatar3dZoomCamera } from "./Avatar3dZoomCamera
 
 type Avatar3dViewerProps = {
   config: Avatar3dConfig;
-  // The club decides both; the defaults are used until the clubs API exists.
+  // The club decides both. Without a kit the player wears the default one.
   clubKit?: Avatar3dKit;
   isCaptain?: boolean;
   animation?: Avatar3dAnimation;

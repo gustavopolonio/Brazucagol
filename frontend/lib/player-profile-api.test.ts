@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_CLUB_KIT } from "../components/avatar3d/avatar3dConfig.ts";
 import { ApiError, createApiClient } from "./api-client.ts";
 import { createPlayerProfileApi } from "./player-profile-api.ts";
 
 const CLUB = {
   id: "club-id",
+  kit: DEFAULT_CLUB_KIT,
   logoUrl: "https://crests.test/club.png",
   name: "Aurora Paulista",
   primaryColor: "#112233",
@@ -70,6 +72,14 @@ test("reads a player without club, season, VIP, next level or details of the lev
 
   assert.deepEqual([profile.club, profile.seasonGoals, profile.vipExpiresAt], [null, null, null]);
   assert.deepEqual(profile.level, level);
+});
+
+test("a club without a kit, with one that cannot be read or of an older backend has none", async () => {
+  for (const kit of [null, undefined, "blue", { ...DEFAULT_CLUB_KIT, socks: null }]) {
+    const { playerProfileApi } = createTestApi({ ...RESPONSE, club: { ...CLUB, kit } });
+
+    assert.deepEqual((await playerProfileApi.getPlayerProfile()).club, { ...CLUB, kit: null });
+  }
 });
 
 test("rejects a profile that it cannot read", async () => {

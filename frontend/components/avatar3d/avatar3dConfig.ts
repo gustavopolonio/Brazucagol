@@ -1,3 +1,5 @@
+import type { ClubKit } from "../../lib/club-kit.ts";
+
 export type Avatar3dBuild = "lean" | "medium" | "fat";
 
 export type Avatar3dFoot = "right" | "left";
@@ -5,32 +7,9 @@ export type Avatar3dFoot = "right" | "left";
 export type Avatar3dAnimation = "idle" | "run" | "celebrate";
 
 // The club's kit. Players do not choose it: it comes from the club they belong to.
-export type Avatar3dKit = {
-  // "stripes" = vertical stripes, "hoops" = horizontal bands; both alternate shirtColor and shirtStripeColor.
-  // "chestBands" = a few bands across the chest (shirtBandColors) over a plain shirtColor.
-  shirtPattern: "solid" | "stripes" | "hoops" | "chestBands";
-  // From top to bottom. Only for "chestBands".
-  shirtBandColors?: string[];
-  // Thin lines down the sides of the shirt. Only for "chestBands".
-  shirtSideColor?: string;
-  shirtStripeColor: string;
-  shirtColor: string;
-  shirtTrimColor: string;
-  // The end of the sleeves. Without it they take shirtTrimColor, like the collar.
-  shirtCuffColor?: string;
-  // Picture of the club crest (its server must allow CORS). Without it the shirt shows the generic crest of the model.
-  crestUrl?: string;
-  // "left" = over the heart, "center" = big, in the middle of the chest.
-  crestPosition?: "left" | "center";
-  // Color of the shirt number (chest, back and shorts).
-  numberColor: string;
-  // "stripes" alternates shortsColor and shortsStripeColor, lined up with the shirt stripes.
-  shortsPattern: "solid" | "stripes";
-  shortsStripeColor: string;
-  shortsColor: string;
-  shortsTrimColor: string;
-  sockColor: string;
-  sockBandColor: string;
+export type Avatar3dKit = ClubKit & {
+  // The crest on the shirt. null = a shirt without a crest; undefined = the generic crest of the model.
+  crestUrl?: string | null;
 };
 
 // Only what the player chooses. The kit and the captain armband come from the club.
@@ -74,7 +53,7 @@ export type Avatar3dConfig = {
   shirtId: "untucked" | "tucked";
   sockLengthId: "ankle" | "shin" | "knee";
   bootId: "boot_01" | "boot_02" | "boot_03";
-  // 0 to 99, printed on the chest, back and shorts.
+  // 0 to 99, printed on the back and on the shorts.
   shirtNumber: number;
   // The picture behind the player. It is chosen in "Editar fundo", not with the other options.
   backgroundId: "campo" | "vestiario";
@@ -107,17 +86,37 @@ export const DEFAULT_AVATAR_3D_CONFIG: Avatar3dConfig = {
   backgroundId: "campo",
 };
 
-// Used until the clubs API sends the kit of the player's club.
+// For a club without a kit and for a player without a club.
 export const DEFAULT_CLUB_KIT: Avatar3dKit = {
-  shirtPattern: "stripes",
-  shirtStripeColor: "#b3122b",
-  shirtColor: "#1c3fae",
-  shirtTrimColor: "#b3122b",
-  numberColor: "#f2c21a",
-  shortsPattern: "stripes",
-  shortsStripeColor: "#b3122b",
-  shortsColor: "#1c3fae",
-  shortsTrimColor: "#f4f4f4",
-  sockColor: "#1c3fae",
-  sockBandColor: "#b3122b",
+  shirt: {
+    pattern: {
+      type: "verticalStripes",
+      stripes: [
+        { color: "#1c3fae", width: 1 },
+        { color: "#b3122b", width: 1 },
+      ],
+      repeats: 6,
+    },
+    backColor: null,
+    sleeveColor: "#1c3fae",
+    cuffColor: "#b3122b",
+    collarColor: "#b3122b",
+    sideColor: null,
+    numberColor: "#f2c21a",
+    crestPosition: "leftChest",
+  },
+  shorts: {
+    pattern: {
+      type: "verticalStripes",
+      stripes: [
+        { color: "#1c3fae", width: 1 },
+        { color: "#b3122b", width: 1 },
+      ],
+      repeats: 6,
+    },
+    hemColor: "#f4f4f4",
+    sideColor: "#f4f4f4",
+    numberColor: "#f2c21a",
+  },
+  socks: { color: "#1c3fae", bandColor: "#b3122b" },
 };

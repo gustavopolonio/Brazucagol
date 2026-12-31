@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_CLUB_KIT } from "../components/avatar3d/avatar3dConfig.ts";
 import { completeAvatar3dConfig } from "../components/avatar3d/avatar3dOptions.ts";
 import { ApiError, createApiClient } from "./api-client.ts";
 import { createPublicProfileApi } from "./public-profile-api.ts";
@@ -22,7 +23,7 @@ const RESPONSE = {
     { code: "first_goal", description: "", iconKey: "first_goal", isUnlocked: false, name: "Gol", unlockedAt: null },
   ],
   avatar: { backgroundId: "vestiario", shirtNumber: 7, version: 2 },
-  club: { ...CLUB, role: "captain" },
+  club: { ...CLUB, kit: DEFAULT_CLUB_KIT, role: "captain" },
   clubTitles: [{ competitionName: "Copa do Brasil", competitionType: "cup", titlesCount: 1 }],
   id: "player-id",
   isDeleted: false,
@@ -63,6 +64,14 @@ test("reads a player without avatar, club, season, round, match or position", as
   const profile = await publicProfileApi.getPublicProfile("player-id");
 
   assert.deepEqual([profile?.avatar, profile?.club, profile?.stats], [completeAvatar3dConfig(null), null, stats]);
+});
+
+test("a club without a kit, with one that cannot be read or of an older backend has none", async () => {
+  for (const kit of [null, undefined, "blue"]) {
+    const { publicProfileApi } = createTestApi({ ...RESPONSE, club: { ...RESPONSE.club, kit } });
+
+    assert.equal((await publicProfileApi.getPublicProfile("player-id"))?.club?.kit, null);
+  }
 });
 
 test("a deleted player has a profile, and an older backend does not say who was deleted", async () => {

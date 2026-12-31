@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DEFAULT_AVATAR_3D_CONFIG } from "../components/avatar3d/avatar3dConfig.ts";
+import { DEFAULT_AVATAR_3D_CONFIG, DEFAULT_CLUB_KIT } from "../components/avatar3d/avatar3dConfig.ts";
 import { ApiError, createApiClient } from "./api-client.ts";
 import { createCreatePlayerApi, type NewPlayer } from "./create-player-api.ts";
 
 const CLUB = {
   division: { name: "Série A", number: 1 },
   id: "aurora-id",
+  kit: DEFAULT_CLUB_KIT,
   logoUrl: "https://crests.test/aurora.png",
   name: "Aurora",
   primaryColor: "#112233",
@@ -15,7 +16,7 @@ const CLUB = {
   secondaryColor: "#ffffff",
   stadium: "Arena Aurora",
 };
-const CLUB_WITHOUT_EXTRAS = { ...CLUB, division: null, id: "estrela-id", logoUrl: null, name: "Estrela", region: null, stadium: null };
+const CLUB_WITHOUT_EXTRAS = { ...CLUB, division: null, id: "estrela-id", kit: null, logoUrl: null, name: "Estrela", region: null, stadium: null };
 
 const NEW_PLAYER: NewPlayer = {
   avatar: { ...DEFAULT_AVATAR_3D_CONFIG, hairId: "hair_spiky", shirtNumber: 10 },
@@ -78,6 +79,12 @@ test("skips the clubs that it cannot read, and rejects a list without any that i
   for (const responseBody of [null, {}, { clubs: "none" }]) {
     await assert.rejects(createTestApi([responseBody]).createPlayerApi.getClubs());
   }
+});
+
+test("a club with a kit that cannot be read is in the list, without it", async () => {
+  const { createPlayerApi } = createTestApi([{ clubs: [{ ...CLUB, kit: "blue" }, { ...CLUB, kit: undefined }] }]);
+
+  assert.deepEqual(await createPlayerApi.getClubs(), [{ ...CLUB, kit: null }, { ...CLUB, kit: null }]);
 });
 
 test("reads the details of a club, with and without president", async () => {

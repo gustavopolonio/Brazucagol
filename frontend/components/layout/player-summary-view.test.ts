@@ -71,7 +71,7 @@ test("a new level does not get the name of the previous one while the profile is
 });
 
 test("the shirt has the color of the club, and nothing else that the server sends goes to the style", () => {
-  const club = { id: "club-id", logoUrl: null, name: "Aurora Paulista", role: null };
+  const club = { id: "club-id", kit: null, logoUrl: null, name: "Aurora Paulista", role: null };
 
   assert.equal(getShirtColor({ club: { ...club, primaryColor: "#112233" } }), "#112233");
 

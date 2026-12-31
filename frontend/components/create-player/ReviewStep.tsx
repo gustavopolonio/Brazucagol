@@ -36,6 +36,7 @@ export function ReviewStep({
       <div className="grid items-center gap-4 sm:grid-cols-[200px_1fr]">
         <Avatar3dViewer
           className="h-[260px] w-full rounded-[18px] border border-[var(--homepage-panel-divider)] bg-white"
+          clubKit={club.avatar3dKit}
           config={avatar3dConfig}
         />
         <dl className="space-y-3">

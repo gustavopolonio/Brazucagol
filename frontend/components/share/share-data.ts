@@ -3,6 +3,7 @@ import type { ShareClaim, ShareClaimsApi } from "@/lib/share-claims-api";
 
 export const mockStoryProfile: StoryProfile = {
   club: {
+    kit: null,
     logoUrl:
       "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/SE_Palmeiras_2025_crest.png/250px-SE_Palmeiras_2025_crest.png",
     name: "Palmeiras",
