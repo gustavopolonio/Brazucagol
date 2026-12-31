@@ -245,6 +245,7 @@ function createStoryCanvas(width: number, height: number) {
   const context = canvas.getContext("2d");
 
   if (!context) {
+    releaseCanvases(canvas);
     throw new Error("The browser cannot draw the image");
   }
 
@@ -278,18 +279,34 @@ export async function createStoryImage({
   });
 }
 
+/** Some phones have little memory for canvases, and only give it back when the canvas has no size. */
+export function releaseCanvases(...canvases: HTMLCanvasElement[]): void {
+  for (const canvas of canvases) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 /** What is behind and in front of the avatar. In a video they never change, so they are drawn only once. */
 export type StoryLayers = { background: HTMLCanvasElement; texts: HTMLCanvasElement };
 
+/** Who gets the layers gives them back with `releaseCanvases`. */
 export async function createStoryLayers(
   { backgroundUrl, crestUrl, texts }: StoryDrawing,
   { height, width }: { height: number; width: number },
 ): Promise<StoryLayers> {
   const [background, crest] = await Promise.all([loadImage(backgroundUrl), loadCrest(crestUrl)]);
   const backgroundLayer = createStoryCanvas(width, height);
-  const textsLayer = createStoryCanvas(width, height);
-  drawBackground(backgroundLayer.context, background);
-  drawTexts(textsLayer.context, texts, crest);
+  let textsLayer: ReturnType<typeof createStoryCanvas> | null = null;
 
-  return { background: backgroundLayer.canvas, texts: textsLayer.canvas };
+  try {
+    textsLayer = createStoryCanvas(width, height);
+    drawBackground(backgroundLayer.context, background);
+    drawTexts(textsLayer.context, texts, crest);
+
+    return { background: backgroundLayer.canvas, texts: textsLayer.canvas };
+  } catch (error) {
+    releaseCanvases(backgroundLayer.canvas, ...(textsLayer ? [textsLayer.canvas] : []));
+    throw error;
+  }
 }

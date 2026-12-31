@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Avatar3dErrorBoundary } from "@/components/avatar3d/Avatar3dErrorBoundary";
 import type { StoryPlayer } from "@/components/share/share-view";
-import { createStoryFilm, type StoryFilm } from "@/components/share/story-film";
+import { loadStoryFilm, type StoryFilm } from "@/components/share/story-film";
 import { createStoryLayers } from "@/components/share/story-image";
 import type { StoryVideoAttempt, StoryVideoFailure } from "@/components/share/story-video";
 import { useStoryDrawing } from "@/components/share/useStoryDrawing";
@@ -48,11 +48,18 @@ export function StoryVideoRecorder({
 
   // The video keeps what it said about the player when it started.
   const createFilm = useEffectEvent(async (isCancelled: () => boolean): Promise<StoryFilm | null> => {
-    const layers = await createStoryLayers(drawing, size);
+    const canvas = canvasRef.current;
 
-    return canvasRef.current && !isCancelled()
-      ? createStoryFilm({ canvas: canvasRef.current, layers, mimeType, onFailure, onFinish, onProgress: setProgress, size })
-      : null;
+    return canvas && loadStoryFilm({
+      canvas,
+      isCancelled,
+      loadLayers: () => createStoryLayers(drawing, size),
+      mimeType,
+      onFailure,
+      onFinish,
+      onProgress: setProgress,
+      size,
+    });
   });
   const handleFailure = useEffectEvent(onFailure);
 
@@ -62,7 +69,9 @@ export function StoryVideoRecorder({
 
     createFilm(() => isCancelled).then(
       (newFilm) => {
-        if (newFilm) {
+        if (isCancelled) {
+          newFilm?.cancel();
+        } else if (newFilm) {
           createdFilm = newFilm;
           setFilm(newFilm);
         }

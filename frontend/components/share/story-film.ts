@@ -1,4 +1,4 @@
-import { drawStoryAvatar, type StoryLayers } from "./story-image.ts";
+import { drawStoryAvatar, releaseCanvases, type StoryLayers } from "./story-image.ts";
 import {
   getStoryVideoFileType,
   getVideoProgress,
@@ -13,12 +13,11 @@ import {
 
 // The lights, the shadow and the textures are only ready after the first pictures.
 const PICTURES_BEFORE_RECORDING = 12;
-/** A recorder needs a moment to start. One that takes longer than this may be waiting for a picture. */
-const LONGEST_START_MILLISECONDS = 1_000;
 
 type StoryFilmSettings = {
   /** What is recorded. The film decides its size, and empties it at the end. */
   canvas: HTMLCanvasElement;
+  /** They belong to the film, which empties them at the end. */
   layers: StoryLayers;
   mimeType: string;
   onFailure: (failure: StoryVideoFailure) => void;
@@ -37,6 +36,10 @@ export type StoryFilm = {
   getClipSeconds: (now: number) => number | null;
 };
 
+function stopTracks(stream: MediaStream): void {
+  stream.getTracks().forEach((track) => track.stop());
+}
+
 /** Each picture of the video is asked for, so that it always has the whole drawing. */
 function captureCanvas(canvas: HTMLCanvasElement): { requestFrame: () => void; stream: MediaStream } {
   const stream = canvas.captureStream(0);
@@ -47,6 +50,9 @@ function captureCanvas(canvas: HTMLCanvasElement): { requestFrame: () => void; s
 
     return { requestFrame: () => canvasTrack.requestFrame(), stream };
   }
+
+  // The first stream would give no pictures at all.
+  stopTracks(stream);
 
   return { requestFrame: () => {}, stream: canvas.captureStream(VIDEO_FRAMES_PER_SECOND) };
 }
@@ -69,6 +75,7 @@ export function createStoryFilm({
   const context = canvas.getContext("2d", { alpha: false });
 
   if (!context) {
+    releaseCanvases(canvas, layers.background, layers.texts);
     throw new Error("The browser cannot draw the video");
   }
 
@@ -81,7 +88,6 @@ export function createStoryFilm({
   let startedAt: number | null = null;
   let seconds = 0;
 
-  /** Some phones have little memory for canvases, and only give it back when the canvas has no size. */
   function close(): void {
     phase = "closed";
 
@@ -89,13 +95,12 @@ export function createStoryFilm({
       recorder.stop();
     }
 
-    capture?.stream.getTracks().forEach((track) => track.stop());
-    chunks = [];
-
-    for (const usedCanvas of [canvas, layers.background, layers.texts]) {
-      usedCanvas.width = 0;
-      usedCanvas.height = 0;
+    if (capture) {
+      stopTracks(capture.stream);
     }
+
+    chunks = [];
+    releaseCanvases(canvas, layers.background, layers.texts);
   }
 
   function fail(failure: StoryVideoFailure): void {
@@ -183,18 +188,14 @@ export function createStoryFilm({
       }
     },
     getClipSeconds(now) {
-      if (phase === "saving" || phase === "closed" || !isPictureDue(now - lastPictureAt)) {
-        return null;
-      }
-
-      // The pictures of this moment could be in the video, which would then start with a player who does not move.
-      if (phase === "starting" && now - lastPictureAt < LONGEST_START_MILLISECONDS) {
+      // While the recorder starts too: those pictures would be in the video, which would begin with a player who stands still.
+      if ((phase !== "warming-up" && phase !== "recording") || !isPictureDue(now - lastPictureAt)) {
         return null;
       }
 
       lastPictureAt = now;
 
-      if (phase !== "recording") {
+      if (phase === "warming-up") {
         return 0;
       }
 
@@ -211,4 +212,24 @@ export function createStoryFilm({
       return seconds % JUGGLE_LOOP_SECONDS;
     },
   };
+}
+
+/** Waits for the layers and creates the film. `null`, with nothing left behind, when it was cancelled in the meantime. */
+export async function loadStoryFilm({
+  isCancelled,
+  loadLayers,
+  ...settings
+}: Omit<StoryFilmSettings, "layers"> & {
+  isCancelled: () => boolean;
+  loadLayers: () => Promise<StoryLayers>;
+}): Promise<StoryFilm | null> {
+  const layers = await loadLayers();
+
+  if (isCancelled()) {
+    releaseCanvases(layers.background, layers.texts);
+
+    return null;
+  }
+
+  return createStoryFilm({ ...settings, layers });
 }

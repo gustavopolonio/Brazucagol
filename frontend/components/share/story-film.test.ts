@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { createStoryFilm } from "./story-film.ts";
+import { createStoryFilm, loadStoryFilm } from "./story-film.ts";
 import { FULL_VIDEO_SIZE, JUGGLE_LOOP_SECONDS, VIDEO_SECONDS } from "./story-video.ts";
 
 const MIME_TYPE = "video/mp4;codecs=avc1.640028";
@@ -12,7 +12,10 @@ type RecorderEvent = (event?: { data: Blob }) => void;
 
 let recorders: FakeRecorder[] = [];
 let isRecorderRefused = false;
-let stoppedTracks = 0;
+/** The tracks that are still live. */
+let liveTracks = new Set<object>();
+let createdTrackCount = 0;
+let canRequestFrames = true;
 let requestedFrames = 0;
 
 /** Answers later, as the one of a browser. */
@@ -51,13 +54,15 @@ function createCanvas(): HTMLCanvasElement {
   const canvas = {
     captureStream: () => {
       const track = {
-        requestFrame: () => {
-          requestedFrames += 1;
-        },
-        stop: () => {
-          stoppedTracks += 1;
-        },
+        stop: () => liveTracks.delete(track),
+        ...(canRequestFrames && {
+          requestFrame: () => {
+            requestedFrames += 1;
+          },
+        }),
       };
+      liveTracks.add(track);
+      createdTrackCount += 1;
 
       return { getTracks: () => [track], getVideoTracks: () => [track] };
     },
@@ -68,6 +73,8 @@ function createCanvas(): HTMLCanvasElement {
 
   return canvas as unknown as HTMLCanvasElement;
 }
+
+const isEmpty = ({ height, width }: HTMLCanvasElement) => height === 0 && width === 0;
 
 function createFilm() {
   const canvases = [createCanvas(), createCanvas(), createCanvas()];
@@ -93,9 +100,7 @@ function createFilm() {
     film,
     /** Everything that the film used was given back. */
     isReleased: () =>
-      canvases.every(({ height, width }) => height === 0 && width === 0) &&
-      recorders.every(({ state }) => state === "inactive") &&
-      stoppedTracks === recorders.length,
+      canvases.every(isEmpty) && recorders.every(({ state }) => state === "inactive") && liveTracks.size === 0,
     poses,
     async run(seconds: number, frameMilliseconds = FRAME_MILLISECONDS) {
       for (const end = now + seconds * 1000; now < end; now += frameMilliseconds) {
@@ -117,7 +122,9 @@ function createFilm() {
 beforeEach(() => {
   recorders = [];
   isRecorderRefused = false;
-  stoppedTracks = 0;
+  liveTracks = new Set();
+  createdTrackCount = 0;
+  canRequestFrames = true;
   requestedFrames = 0;
   globalThis.MediaRecorder = FakeRecorder as unknown as typeof MediaRecorder;
 });
@@ -160,14 +167,16 @@ test("a recorder that is refused, that fails or that stops by itself never gives
   const refusedFilm = createFilm();
   await refusedFilm.run(1);
   assert.deepEqual(refusedFilm.calls, ["recorder"]);
+  assert.ok(refusedFilm.isReleased());
   isRecorderRefused = false;
 
   for (const breakRecorder of [(recorder: FakeRecorder) => recorder.onerror?.(), (recorder: FakeRecorder) => recorder.stop()]) {
-    const { calls, run } = createFilm();
+    const { calls, isReleased, run } = createFilm();
     await run(3);
     breakRecorder(recorders.at(-1)!);
     await run(1);
     assert.deepEqual(calls, ["recorder"]);
+    assert.ok(isReleased());
   }
 });
 
@@ -178,4 +187,88 @@ test("a file in another format is not a video for Instagram", async () => {
   await run(VIDEO_SECONDS);
 
   assert.deepEqual(calls, ["recorder"]);
+});
+
+test("a browser that chooses the pictures by itself also leaves no track live", async () => {
+  canRequestFrames = false;
+  const finishedFilm = createFilm();
+  await finishedFilm.run(VIDEO_SECONDS + 2);
+  assert.deepEqual(finishedFilm.calls, ["finished"]);
+  assert.equal(createdTrackCount, 2);
+  assert.ok(finishedFilm.isReleased());
+
+  const cancelledFilm = createFilm();
+  await cancelledFilm.run(3);
+  // Only the stream that is recorded.
+  assert.equal(liveTracks.size, 1);
+  cancelledFilm.film.cancel();
+  assert.ok(cancelledFilm.isReleased());
+
+  isRecorderRefused = true;
+  const refusedFilm = createFilm();
+  await refusedFilm.run(1);
+  assert.deepEqual(refusedFilm.calls, ["recorder"]);
+  assert.ok(refusedFilm.isReleased());
+});
+
+test("nothing is drawn while the recorder starts", async () => {
+  const { film, run } = createFilm();
+  await run(0.3);
+  const [recorder] = recorders;
+  assert.equal(recorder, undefined);
+
+  // The recorder is created with the last picture of the warm-up, and only answers after this.
+  let now = 1_000;
+  while (recorders.length === 0) {
+    assert.equal(film.getClipSeconds(now), 0);
+    film.addPicture(AVATAR);
+    now += FRAME_MILLISECONDS;
+  }
+
+  assert.equal(film.getClipSeconds(now + 5_000), null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(film.getClipSeconds(now + 6_000), 0);
+  film.cancel();
+});
+
+function createLoadSettings(canvas: HTMLCanvasElement) {
+  const layers = { background: createCanvas(), texts: createCanvas() };
+  const calls: string[] = [];
+
+  return {
+    calls,
+    layers,
+    settings: {
+      canvas,
+      loadLayers: async () => layers,
+      mimeType: MIME_TYPE,
+      onFailure: (failure: string) => calls.push(failure),
+      onFinish: () => calls.push("finished"),
+      onProgress: () => {},
+      size: FULL_VIDEO_SIZE,
+    },
+  };
+}
+
+test("a film that is cancelled while the layers load gives their memory back", async () => {
+  const { calls, layers, settings } = createLoadSettings(createCanvas());
+  let isCancelled = false;
+  const loading = loadStoryFilm({ ...settings, isCancelled: () => isCancelled });
+  isCancelled = true;
+
+  assert.equal(await loading, null);
+  assert.ok(isEmpty(layers.background) && isEmpty(layers.texts));
+  assert.deepEqual(calls, []);
+
+  const usedSettings = createLoadSettings(createCanvas());
+  const film = await loadStoryFilm({ ...usedSettings.settings, isCancelled: () => false });
+  assert.ok(film && !isEmpty(usedSettings.layers.background));
+});
+
+test("a browser that cannot draw the video gives the memory of the layers back", async () => {
+  const canvas = { getContext: () => null, height: 10, width: 10 } as unknown as HTMLCanvasElement;
+  const { layers, settings } = createLoadSettings(canvas);
+
+  await assert.rejects(loadStoryFilm({ ...settings, isCancelled: () => false }), /cannot draw/);
+  assert.ok([canvas, layers.background, layers.texts].every(isEmpty));
 });
