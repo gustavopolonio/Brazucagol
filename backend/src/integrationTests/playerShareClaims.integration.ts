@@ -2,8 +2,9 @@ import { collectPublishedMessages, useIntegrationServices } from "@/integrationT
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { after, before, beforeEach, mock, test } from "node:test";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance } from "fastify";
+import { DELETED_PLAYER_NAME, getDeletedPlayerInstagramHandle } from "@/config/deletedPlayer";
 import {
   playerItems,
   playerNotifications,
@@ -27,6 +28,8 @@ import { adminRoutes } from "@/plugins/adminRoutes";
 import { errorHandler } from "@/plugins/errorHandler";
 import { protectedRoutes } from "@/plugins/protectedRoutes";
 import { PLAYER_NOTIFICATION_CREATED_CHANNEL } from "@/redis/keys/notification";
+import { getPlayerVipForUpdate } from "@/repositories/playerRepository";
+import { reviewPendingShareClaim } from "@/repositories/playerShareClaimsRepository";
 
 const NOW = new Date("2026-03-10T15:30:00.000Z");
 
@@ -75,7 +78,12 @@ async function createTestPlayer(): Promise<TestPlayer> {
   return { playerId, cookie: await createSessionCookie(userId) };
 }
 
-async function send(method: "GET" | "POST", url: string, cookie?: string, payload?: object) {
+async function send(
+  method: "DELETE" | "GET" | "POST",
+  url: string,
+  cookie?: string,
+  payload?: object
+) {
   const response = await fastify.inject({
     method,
     url,
@@ -96,6 +104,8 @@ const reject = (claimId: string, reason: unknown = "Não encontramos o Story.") 
   send("POST", `/admin/share-claims/${claimId}/reject`, adminCookie, { reason });
 const listClaims = async (query = "") =>
   (await send("GET", `/admin/share-claims${query}`, adminCookie)).body;
+
+const deleteAccount = ({ cookie } = player) => send("DELETE", "/users", cookie);
 
 async function createClaim(instagramHandle = "craque", claimPlayer = player): Promise<string> {
   const { status, body } = await sendClaim(instagramHandle, claimPlayer);
@@ -278,35 +288,52 @@ test("many approvals of one claim at the same time give one reward", async () =>
 
 test("a second approval that starts before the first one commits waits for it, and gives nothing", async () => {
   const claimId = await createClaim();
+  const [firstApproval, secondApproval] = await sendBeforeCommit(
+    () => approve(claimId),
+    () => approve(claimId)
+  );
+
+  assert.deepEqual(firstApproval.body, { isRepeated: false });
+  assert.deepEqual(secondApproval.body, { isRepeated: true });
+  await assertRewards(1);
+});
+
+type SendRequest = () => ReturnType<typeof send>;
+
+/** Sends the second request when the first one did everything except the commit, which waits until the second is stopped. */
+async function sendBeforeCommit(sendFirst: SendRequest, sendSecond: SendRequest) {
   const runTransaction = db.transaction.bind(db);
-  let finishFirstApproval = () => {};
-  let tellRewardGiven = () => {};
-  const isAllowedToCommit = new Promise<void>((resolve) => (finishFirstApproval = resolve));
-  const isRewardGiven = new Promise<void>((resolve) => (tellRewardGiven = resolve));
+  let allowCommit = () => {};
+  let tellReadyToCommit = () => {};
+  const isAllowedToCommit = new Promise<void>((resolve) => (allowCommit = resolve));
+  const isReadyToCommit = new Promise<void>((resolve) => (tellReadyToCommit = resolve));
   const transactionMock = mock.method(db, "transaction", (async (callback) =>
     runTransaction(async (transaction) => {
       const result = await callback(transaction);
-      tellRewardGiven();
+      tellReadyToCommit();
       await isAllowedToCommit;
       return result;
     })) as typeof db.transaction);
 
-  const firstApproval = approve(claimId);
-  await isRewardGiven;
+  const firstAnswer = sendFirst();
+  await isReadyToCommit;
   transactionMock.mock.restore();
-  let isSecondFinished = false;
-  const secondApproval = approve(claimId).finally(() => (isSecondFinished = true));
+  const secondAnswer = sendSecond();
+  await waitUntilBlocked(secondAnswer);
+  allowCommit();
 
-  // The second one is really stopped by the lock of the first one
+  return Promise.all([firstAnswer, secondAnswer]);
+}
+
+/** The request is really stopped by a lock of another transaction. */
+async function waitUntilBlocked(answer: ReturnType<typeof send>): Promise<void> {
+  let isFinished = false;
+  void answer.finally(() => (isFinished = true));
+
   while (!(await hasBlockedQuery())) {
-    assert.equal(isSecondFinished, false);
+    assert.equal(isFinished, false);
   }
-
-  finishFirstApproval();
-  assert.deepEqual((await firstApproval).body, { isRepeated: false });
-  assert.deepEqual((await secondApproval).body, { isRepeated: true });
-  await assertRewards(1);
-});
+}
 
 async function hasBlockedQuery(): Promise<boolean> {
   const { rows } = await db.execute(
@@ -473,7 +500,195 @@ test("an approval that fails after the reward undoes it, and is not told to the 
   await assertRewards(1);
 });
 
-test("the claim of a deleted player is not approved, but can be rejected", async () => {
+/** From the oldest one, without what an update always changes. */
+async function readPlayerClaims({ playerId } = player) {
+  return db
+    .select({
+      instagramHandle: playerShareClaims.instagramHandle,
+      status: playerShareClaims.status,
+      rejectReason: playerShareClaims.rejectReason,
+      reviewedBy: playerShareClaims.reviewedBy,
+      reviewedAt: playerShareClaims.reviewedAt,
+      createdAt: playerShareClaims.createdAt,
+    })
+    .from(playerShareClaims)
+    .where(eq(playerShareClaims.playerId, playerId))
+    .orderBy(asc(playerShareClaims.createdAt));
+}
+
+async function assertClosedByDeletion(claimPlayer = player) {
+  const [claim, ...otherClaims] = await readPlayerClaims(claimPlayer);
+  assert.deepEqual(otherClaims, []);
+  assert.deepEqual(claim, {
+    instagramHandle: getDeletedPlayerInstagramHandle(claimPlayer.playerId),
+    status: "rejected",
+    rejectReason: "account deleted",
+    reviewedBy: null,
+    reviewedAt: NOW,
+    createdAt: claim.createdAt,
+  });
+  await assertRewards(0, claimPlayer);
+}
+
+test("the deletion of the account closes the pending claim, which never pays", async () => {
+  const claimId = await createClaim();
+  assert.equal((await deleteAccount()).status, 204);
+
+  await assertClosedByDeletion();
+  assertRefusal(await approve(claimId), 409, "share_claim_not_pending");
+  assertRefusal(await reject(claimId), 409, "share_claim_not_pending");
+  await assertClosedByDeletion();
+  assert.equal((await listClaims("?status=pending")).total, 0);
+  const { claims } = await listClaims();
+  assert.deepEqual(claims[0].player, {
+    id: player.playerId,
+    name: DELETED_PLAYER_NAME,
+    isDeleted: true,
+  });
+});
+
+test("the deletion of the account only takes the Instagram account out of the reviewed claims", async () => {
+  await reject(await createClaim("wrong_name"), "Perfil privado");
+  await approve(await createClaim("right_name"));
+  const claimsBefore = await readPlayerClaims();
+  assert.deepEqual(
+    claimsBefore.map(({ status }) => status),
+    ["rejected", "approved"]
+  );
+  const otherPlayer = await createTestPlayer();
+  await createClaim("other_name", otherPlayer);
+  mock.timers.tick(1000);
+
+  assert.equal((await deleteAccount()).status, 204);
+
+  const instagramHandle = getDeletedPlayerInstagramHandle(player.playerId);
+  assert.deepEqual(
+    await readPlayerClaims(),
+    claimsBefore.map((claim) => ({ ...claim, instagramHandle }))
+  );
+  await assertRewards(1);
+  assert.equal((await getClaim(otherPlayer)).instagramHandle, "other_name");
+});
+
+test("the Instagram account of a deleted player is free, again and again", async () => {
+  for (const [instagramHandle, isApproved] of [
+    ["Craque", false],
+    ["craque", true],
+    ["CRAQUE", true],
+  ] as const) {
+    const roundPlayer = await createTestPlayer();
+    const claimId = await createClaim(instagramHandle, roundPlayer);
+
+    if (isApproved) {
+      assert.equal((await approve(claimId)).status, 200);
+    }
+
+    assertRefusal(await sendClaim("craque"), 409, "instagram_handle_in_use");
+    assert.equal((await deleteAccount(roundPlayer)).status, 204);
+  }
+
+  await approve(await createClaim("craque"));
+  await assertRewards(1);
+});
+
+test("an approval and the deletion of the account at the same time: paid before it, or closed and not paid", async () => {
+  for (let round = 0; round < 20; round += 1) {
+    const roundPlayer = await createTestPlayer();
+    const claimId = await createClaim("craque", roundPlayer);
+    const requests = [() => approve(claimId), () => deleteAccount(roundPlayer)];
+    const answers = await Promise.all(
+      (round % 2 === 0 ? requests : requests.reverse()).map((sendRequest) => sendRequest())
+    );
+    const [approval, deletion] = round % 2 === 0 ? answers : answers.reverse();
+    assert.equal(deletion.status, 204);
+
+    if (approval.status === 200) {
+      const [{ status, instagramHandle }] = await readPlayerClaims(roundPlayer);
+      assert.equal(status, "approved");
+      assert.equal(instagramHandle, getDeletedPlayerInstagramHandle(roundPlayer.playerId));
+      await assertRewards(1, roundPlayer);
+    } else {
+      assertRefusal(approval, 409, "share_claim_not_pending");
+      await assertClosedByDeletion(roundPlayer);
+    }
+  }
+});
+
+test("a deletion that waits for the approval keeps the reward and takes the Instagram account out", async () => {
+  const claimId = await createClaim();
+  const [approval, deletion] = await sendBeforeCommit(
+    () => approve(claimId),
+    () => deleteAccount()
+  );
+
+  assert.deepEqual([approval.status, deletion.status], [200, 204]);
+  const claim = await readClaim(claimId);
+  assert.deepEqual(
+    [claim.status, claim.reviewedBy, claim.rejectReason, claim.instagramHandle],
+    ["approved", adminUserId, null, getDeletedPlayerInstagramHandle(player.playerId)]
+  );
+  await assertRewards(1);
+});
+
+test("an approval that waits for the deletion gives nothing", async () => {
+  const claimId = await createClaim();
+  const [deletion, approval] = await sendBeforeCommit(
+    () => deleteAccount(),
+    () => approve(claimId)
+  );
+
+  assert.equal(deletion.status, 204);
+  assertRefusal(approval, 409, "share_claim_not_pending");
+  await assertClosedByDeletion();
+});
+
+test("a deletion that waits for a claim has not locked the player, which the approval locks next", async () => {
+  const claimId = await createClaim();
+
+  // The two locks of an approval, with the deletion between them
+  const { deletion } = await db.transaction(async (transaction) => {
+    await reviewPendingShareClaim({
+      db: transaction,
+      shareClaimId: claimId,
+      adminUserId,
+      status: "approved",
+      rejectReason: null,
+      reviewedAt: NOW,
+    });
+    const deletion = deleteAccount();
+    await waitUntilBlocked(deletion);
+    // Fails at once if the deletion has the player
+    await transaction.execute("set local lock_timeout = '100ms'");
+    assert.ok(await getPlayerVipForUpdate({ db: transaction, playerId: player.playerId }));
+
+    // In an object, because awaiting the promise here would never end
+    return { deletion };
+  });
+
+  assert.equal((await deletion).status, 204);
+  assert.equal((await readClaim(claimId)).status, "approved");
+});
+
+test("a claim sent during the deletion of the account never keeps the Instagram account", async () => {
+  const [creation, deletionAfterIt] = await sendBeforeCommit(
+    () => sendClaim("craque"),
+    () => deleteAccount()
+  );
+  assert.deepEqual([creation.status, deletionAfterIt.status], [201, 204]);
+  await assertClosedByDeletion();
+
+  const otherPlayer = await createTestPlayer();
+  const [deletion, refusedCreation] = await sendBeforeCommit(
+    () => deleteAccount(otherPlayer),
+    () => sendClaim("craque", otherPlayer)
+  );
+  assert.equal(deletion.status, 204);
+  assertRefusal(refusedCreation, 404, "player_not_found");
+  assert.deepEqual(await readPlayerClaims(otherPlayer), []);
+});
+
+// Only an account deleted by a version from before the claims were closed has it
+test("the pending claim of a deleted player is not approved, but can be rejected", async () => {
   const claimId = await createClaim();
   await db.update(players).set({ deletedAt: NOW }).where(eq(players.id, player.playerId));
 

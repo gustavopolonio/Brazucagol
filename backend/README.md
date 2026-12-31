@@ -349,21 +349,28 @@ who the person is, in one transaction. It cannot be undone.
 | `users`: name, e-mail, image                                           | "Jogador aposentado", `deleted-<user id>@deleted.invalid`, null   |
 | `players`: name, avatar, reason of a mute                              | "Jogador aposentado", null, null                                 |
 | Sessions (IP address and browser), linked accounts, saved avatars      | Deleted                                                          |
+| Instagram account in the share claims                                  | `del-<player id in base 36>`; a pending claim is rejected         |
 | Club membership and cup squads                                         | The player leaves; the row of the membership stays as history     |
 | Ids, matches, goals, rankings, achievements, items, transfers, invites | Kept. The invites only have the hash of the e-mail               |
 | Notifications                                                          | Kept: they have no name nor e-mail, and count the past placements |
 | Chat messages, also the private ones                                   | Kept as they were written, under "Jogador aposentado"            |
 | `payment_orders` and `payment_transactions`                            | Kept as they are, **with the e-mail of the buyer** (`buyer_email`) |
 
-- The nickname and the e-mail of Google are free at once. The new account of the same person starts from zero.
+- The nickname, the e-mail of Google and the Instagram account are free at once. The new account of the same person starts from zero.
 - A president or vice-president can delete the account. The club has no president until a member claims it, as after a transfer.
+- The pending share claim is rejected with the reason `account deleted` and without an admin (`reviewed_by` is null), and never pays.
+  The other claims keep the status and the review. The "-" of `del-...` cannot be in a real Instagram account.
+- Locks: the user, then the share claims, then the player. The approval of a claim locks the claim and then the player, so there
+  is no deadlock: the reward is paid before the deletion, or not at all. The creation of a claim locks the user
+  first, so none is created while the account is being deleted.
 - Rankings by hour, round and season keep the place of the player as "Jogador aposentado". The all-time ranking leaves the
   player out. After the commit, the sockets are disconnected, the presence is cleared and the cached leaderboards with the
   player are deleted from Redis. A failure there is only logged (`[account_deletion]`).
 - Answers: 204, 401 without a session (also the second time), 403 for an admin, 404 when another request is deleting it. The
   account of an admin can only be deleted after its `role` is changed back in the database.
 - There is no change of the schema. Accounts deleted by a version from before this one still have the name and the e-mail
-  in the database, but no route shows the name in the profile, the chat or the rankings.
+  in the database, but no route shows the name in the profile, the chat or the rankings. The ones deleted by a version from
+  before the share claims were cleaned still have the Instagram account there.
 
 ## Invite a friend
 
@@ -407,13 +414,14 @@ rejects the claim. An approved claim gives 1 VIP of 24 hours that never expires,
 Refusals answer `{ error, message }`, where `error` is a code of `services/shareClaimError.ts`.
 
 - A player has one pending claim at a time, and none after the reward. After a rejection another one can be sent. An Instagram account, in
-  any case, is in the pending or approved claim of only one player, also after that player is deleted. Unique indexes of
-  `player_share_claims` guarantee all of it.
+  any case, is in the pending or approved claim of only one player, and is free after that player is deleted (see "Account
+  deletion"). Unique indexes of `player_share_claims` guarantee all of it.
 - The approval saves the status, the admin (`reviewed_by`), the VIP and the `vip_received` notification (`reason: "share_reward"`) in one
   transaction. Only the one that takes the claim out of `pending` gives the VIP, so two approvals at the same time, or a
   repeated one, never give two. An approved claim cannot be rejected, nor a rejected one approved: the player sends another.
 - Without a VIP of 24 hours in the store (`pnpm seed:store-items`) the approval is refused (`share_reward_item_missing`) and the claim
-  stays pending. The claim of a deleted player can only be rejected (`share_claim_player_deleted`).
+  stays pending. The deletion of an account closes its pending claim. One that is still pending, from a deletion by an older
+  version, can only be rejected (`share_claim_player_deleted`).
 - Nothing proves that the Instagram account is of the player: the admin compares the Story, which has the name of the player, with the claim.
 
 ### Upgrade of a database from before the claims

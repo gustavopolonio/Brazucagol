@@ -1,12 +1,21 @@
-import { DELETED_PLAYER_NAME } from "@/config/deletedPlayer";
-import { db } from "@/lib/drizzle";
+import {
+  DELETED_PLAYER_NAME,
+  DELETED_PLAYER_SHARE_CLAIM_REJECT_REASON,
+  getDeletedPlayerInstagramHandle,
+} from "@/config/deletedPlayer";
+import { db, type Transaction } from "@/lib/drizzle";
 import {
   getPlayerActiveClubMembershipForUpdate,
   markPlayerLeftClub,
 } from "@/repositories/clubMembersRepository";
 import { deleteCachedLeaderboardsWithPlayer } from "@/repositories/leaderboardRepository";
-import { anonymizePlayerByUserId } from "@/repositories/playerRepository";
+import { anonymizePlayerByUserId, getPlayerIdByUserId } from "@/repositories/playerRepository";
 import { deletePlayerSavedAvatars } from "@/repositories/playerSavedAvatarsRepository";
+import {
+  getCurrentShareClaim,
+  replaceShareClaimsInstagramHandle,
+  reviewPendingShareClaim,
+} from "@/repositories/playerShareClaimsRepository";
 import { anonymizeUser, deleteUserLogins } from "@/repositories/usersRepository";
 import { clearGameplayPresence } from "@/services/gameplayPresenceStore";
 import { disconnectPlayerSockets } from "@/sockets/emitter";
@@ -37,14 +46,20 @@ export async function deleteAccount({ userId }: DeleteAccountParams): Promise<bo
       return { isDeleted: false, playerId: null };
     }
 
-    const player = await anonymizePlayerByUserId({
-      db: transaction,
-      userId,
-      name: DELETED_PLAYER_NAME,
-      deletedAt,
-    });
+    const player = await getPlayerIdByUserId({ db: transaction, userId });
 
     if (player) {
+      // Before the player is locked: an approval locks the claim and then the player, and the other order here
+      // could make each one wait for the other.
+      await anonymizeShareClaims({ transaction, playerId: player.id, deletedAt });
+
+      await anonymizePlayerByUserId({
+        db: transaction,
+        userId,
+        name: DELETED_PLAYER_NAME,
+        deletedAt,
+      });
+
       await deletePlayerSavedAvatars({ db: transaction, playerId: player.id });
 
       const clubMembership = await getPlayerActiveClubMembershipForUpdate({
@@ -73,6 +88,43 @@ export async function deleteAccount({ userId }: DeleteAccountParams): Promise<bo
   }
 
   return isDeleted;
+}
+
+interface AnonymizeShareClaimsParams {
+  transaction: Transaction;
+  playerId: string;
+  deletedAt: Date;
+}
+
+// No claim is created in the meantime: the creation waits for the lock of the user, which the deletion has.
+async function anonymizeShareClaims({
+  transaction,
+  playerId,
+  deletedAt,
+}: AnonymizeShareClaimsParams): Promise<void> {
+  const currentClaim = await getCurrentShareClaim({ db: transaction, playerId });
+
+  if (!currentClaim) {
+    return;
+  }
+
+  // When an approval is running, waits for it. If it gave the reward, the claim stays approved.
+  if (currentClaim.status === "pending") {
+    await reviewPendingShareClaim({
+      db: transaction,
+      shareClaimId: currentClaim.id,
+      adminUserId: null,
+      status: "rejected",
+      rejectReason: DELETED_PLAYER_SHARE_CLAIM_REJECT_REASON,
+      reviewedAt: deletedAt,
+    });
+  }
+
+  await replaceShareClaimsInstagramHandle({
+    db: transaction,
+    playerId,
+    instagramHandle: getDeletedPlayerInstagramHandle(playerId),
+  });
 }
 
 // The account is already deleted, so a failure here is only logged: the presence cleanup worker and the next

@@ -92,9 +92,12 @@ export async function getShareClaimStatus({
 type ReviewPendingShareClaimProps = {
   db: Transaction | DbClient;
   shareClaimId: string;
-  adminUserId: string;
   reviewedAt: Date;
-} & ({ status: "approved"; rejectReason: null } | { status: "rejected"; rejectReason: string });
+} & (
+  | { status: "approved"; adminUserId: string; rejectReason: null }
+  // Without an admin when the account of the player was deleted
+  | { status: "rejected"; adminUserId: string | null; rejectReason: string }
+);
 
 /**
  * Every change of status goes through here. Returns null when the claim is not pending. A concurrent review of
@@ -113,6 +116,24 @@ export async function reviewPendingShareClaim({
     .returning({ id: playerShareClaims.id, playerId: playerShareClaims.playerId });
 
   return rows[0] ?? null;
+}
+
+interface ReplaceShareClaimsInstagramHandleProps {
+  db: Transaction;
+  playerId: string;
+  instagramHandle: string;
+}
+
+/** In every claim of the player, whatever its status. */
+export async function replaceShareClaimsInstagramHandle({
+  db,
+  playerId,
+  instagramHandle,
+}: ReplaceShareClaimsInstagramHandleProps): Promise<void> {
+  await db
+    .update(playerShareClaims)
+    .set({ instagramHandle })
+    .where(eq(playerShareClaims.playerId, playerId));
 }
 
 export type AdminShareClaimRow = PlayerShareClaimRow & {

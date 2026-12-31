@@ -59,6 +59,9 @@ before(async () => {
   mockModule("../repositories/playerNotificationsRepository.ts", {
     createPlayerNotification: record("notify", () => NOTIFICATION),
   });
+  mockModule("../repositories/usersRepository.ts", {
+    lockUserAgainstDeletion: record("lockUser"),
+  });
   mockModule("../services/notification.ts", { publishPlayerNotification: record("publish") });
   mock.timers.enable({ apis: ["Date"], now: NOW });
   mock.method(console, "log", () => {});
@@ -167,14 +170,14 @@ test("only a pending claim is rejected, and nothing is given", async () => {
   }
 });
 
-test("a claim is created only without a pending or approved one, with the player locked", async () => {
+test("a claim is created only without a pending or approved one, with the user and then the player locked", async () => {
   const createClaim = () =>
     playerShareClaims.createLoggedPlayerShareClaim({ userId: "user", instagramHandle: "craque" });
 
   for (status of [null, "rejected"] as const) {
     calls = [];
     assert.deepEqual(await createClaim(), { claim: CLAIM });
-    assert.deepEqual(getCallNames(), ["lockPlayer", "read", "create", "commit"]);
+    assert.deepEqual(getCallNames(), ["lockUser", "lockPlayer", "read", "create", "commit"]);
   }
 
   isHandleInUse = true;
