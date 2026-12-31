@@ -1,4 +1,5 @@
 import { getCupRules } from "@/config/cupRules";
+import { CLUBS_MOVED_PER_BOUNDARY } from "@/config/league";
 import { seasonRecordTypeEnum, type NewClubDivisionMovement } from "@/db/schema";
 import { type Transaction } from "@/lib/drizzle";
 import { runPreviewableTransaction } from "@/lib/previewTransaction";
@@ -28,8 +29,6 @@ import { createSeason, getNextSeasonName } from "@/services/season";
 import { scheduleSeasonMatches } from "@/services/season/schedule";
 import { SeasonAdministrationError } from "@/services/seasonAdministrationError";
 import { addDaysKeepingRoundStart, toRoundStartDate } from "@/utils";
-
-const CLUBS_MOVED_PER_BOUNDARY = 4;
 
 export type SeasonRolloverNotReadyReason =
   | "season_not_ended"

@@ -6,7 +6,7 @@ import {
 } from "./brasiliaTime.ts";
 import { isDateText, type Unverified } from "./game-data-api.ts";
 
-const EXPIRY_TYPES = ["never", "fixed_date", "end_of_next_season"] as const;
+export const EXPIRY_TYPES = ["never", "fixed_date", "end_of_next_season"] as const;
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 /** Items of one kind that expire together, in the inventories and in the notifications. */

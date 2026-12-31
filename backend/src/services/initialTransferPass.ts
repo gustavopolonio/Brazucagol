@@ -1,8 +1,7 @@
+import { INITIAL_TRANSFER_PASS_QUANTITY } from "@/config/transfers";
 import { Transaction } from "@/lib/drizzle";
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
-
-const INITIAL_TRANSFER_PASS_QUANTITY = 1;
 
 interface GrantInitialTransferPassParams {
   transaction: Transaction;

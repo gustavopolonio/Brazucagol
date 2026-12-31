@@ -1,4 +1,4 @@
-import { getCupRules } from "@/config/cupRules";
+import { EMPTY_SQUAD_ADDS_CLUB_GOALS, getCupRules, MAX_CUP_SQUAD_PLAYERS } from "@/config/cupRules";
 import { db, type Transaction } from "@/lib/drizzle";
 import {
   getClubMembershipByPlayerAndClub,
@@ -20,11 +20,6 @@ import { assertClubMembershipAccess, getActorMembershipForClub } from "@/service
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
 
 const CUP_SQUAD_MANAGER_ROLES: ClubRoleValue[] = ["president", "vice_president"];
-const MAX_CUP_SQUAD_PLAYERS = 11;
-
-// What happens to the goals of a club with an empty squad, which includes clubs that never picked
-// one: false = they do not add to the club score, true = every goal does.
-const EMPTY_SQUAD_ADDS_CLUB_GOALS = false;
 
 export type ClubCupSquad = {
   clubId: string;

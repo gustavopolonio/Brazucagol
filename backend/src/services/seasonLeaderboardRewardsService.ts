@@ -1,3 +1,4 @@
+import { SEASON_LEADERBOARD_REWARDS } from "@/config/playerPrizes";
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
@@ -9,73 +10,14 @@ import { evaluateRankAchievements } from "@/services/achievements";
 import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
-type SeasonLeaderboardReward = {
-  vipDurationSeconds: number;
-  vipQuantity: number;
-  coinReward: number;
-};
-
 type SeasonLeaderboardWinner = {
   playerId: string;
   placement: number;
   goals: number;
 };
 
-const SEASON_LEADERBOARD_REWARDS: Record<number, SeasonLeaderboardReward> = {
-  1: {
-    vipDurationSeconds: 24 * 60 * 60,
-    vipQuantity: 3,
-    coinReward: 40000,
-  },
-  2: {
-    vipDurationSeconds: 24 * 60 * 60,
-    vipQuantity: 2,
-    coinReward: 30000,
-  },
-  3: {
-    vipDurationSeconds: 24 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 22000,
-  },
-  4: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 16000,
-  },
-  5: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 13000,
-  },
-  6: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 10000,
-  },
-  7: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 8000,
-  },
-  8: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 6500,
-  },
-  9: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 5500,
-  },
-  10: {
-    vipDurationSeconds: 12 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 4500,
-  },
-};
-
 export const SEASON_LEADERBOARD_REWARD_REASON = "season_leaderboard_reward";
-const MAX_REWARDED_SEASON_PLACEMENT = 10;
+const MAX_REWARDED_SEASON_PLACEMENT = Object.keys(SEASON_LEADERBOARD_REWARDS).length;
 
 function buildLeaderboardEntriesFromZset(
   rawEntries: string[]

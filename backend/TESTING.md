@@ -54,6 +54,12 @@ code, so their queries do not belong in the `repositories` layer.
   skipped and logged once (U, I)
 - A failed payout is rolled back and can be paid later (I)
 
+### Rules and prizes (`GET /game-rules`)
+
+- Every value, a changed constant, the stored rules of each cup, old cups, no season, cache, a failure without details (U)
+- What is shown is what is paid: every placement of the rankings and of the divisions, a changed constant, a cup edited by the
+  admin, and how the VIPs expire (I)
+
 ### Rounds
 
 - Start at the round date and finish 24 hours later; day and hour keys in São Paulo time (U, I)
@@ -136,7 +142,7 @@ code, so their queries do not belong in the `repositories` layer.
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
+- HTTP routes, except `GET /players/me/cooldowns`, `GET /game-rules`, `POST /players` (the success and the 409 of requests at the same
   time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
   login and the return from Google; session and roles in the other routes
 - Payments: checkout, and the refusals of the webhook
