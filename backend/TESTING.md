@@ -135,6 +135,17 @@ The provider is a fake that follows its public documentation. No test calls the 
 - Ignored without stopping the creation: unknown, malformed, own code, deleted inviter; an admin cannot be invited (U, I)
 - Without the VIP item in the store the invite is recorded without a reward (U, I)
 
+### Share on Instagram
+
+- Claim: handle with or without `@`, wrong ones refused; one pending claim for each player and none after the reward, also when
+  they are sent at the same time or during the approval; an Instagram account in the claim of only one player, in any case (U, I)
+- Approval: one VIP of 24 hours that never expires, one notification delivered after the commit, and the admin that approved (U, I)
+- One reward under many approvals at the same time, a second one that starts before the commit of the first, and a repeated one (I)
+- An approval and a rejection at the same time: only one counts; a reviewed claim cannot be rejected, nor a rejected one approved (U, I)
+- Without the VIP item in the store, or when the commit fails, nothing changes and the admin can try again; deleted player (U, I)
+- Rejection: required reason, which the player reads before sending another claim (I)
+- List of the admin: pending first, filter, pages; 401, 403 for the wrong role, 400 and 404 (I)
+
 ### Public player profile
 
 - `GET /players/:playerId/profile`: only public fields, also when the player has email, coins, items, VIP and a mute; 404
@@ -190,7 +201,7 @@ The provider is a fake that follows its public documentation. No test calls the 
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /game/status`, `GET /seasons/:seasonId/records`, `GET /players/me`,
-  `GET /players/me/cooldowns`, `GET /players/me/invite`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
+  `GET /players/me/cooldowns`, `GET /players/me/invite`, `/players/me/share-claims`, `/admin/share-claims`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
   login and the return from Google; session and roles in the other routes
 - Payments: the real provider, which has no test environment; the `setInterval` of the worker
 - Store purchases with coins

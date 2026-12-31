@@ -2,6 +2,7 @@ import { protectedAchievementsRoutes } from "@/routes/achievements";
 import { protectedPaymentsRoutes } from "@/routes/payments";
 import { protectedPlayersRoutes } from "@/routes/players";
 import { protectedPlayerAvatarsRoutes } from "@/routes/playerAvatars";
+import { protectedPlayerShareClaimsRoutes } from "@/routes/playerShareClaims";
 import { protectedStoreRoutes } from "@/routes/store";
 import { protectedTransferMarketRoutes } from "@/routes/transferMarket";
 import { protectedTransferProposalRoutes } from "@/routes/transferProposals";
@@ -26,6 +27,7 @@ export async function protectedRoutes(fastify: FastifyInstance) {
 
       gameplayScope.register(protectedPlayersRoutes);
       gameplayScope.register(protectedPlayerAvatarsRoutes);
+      gameplayScope.register(protectedPlayerShareClaimsRoutes);
       gameplayScope.register(protectedClubsRoutes);
       gameplayScope.register(protectedMatchesRoutes);
       gameplayScope.register(protectedTransferProposalRoutes);
