@@ -4,13 +4,16 @@ import { useState } from "react";
 import { ArrowLeftRight, CircleDollarSign, Trophy } from "lucide-react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
+import { CoinPurchaseModal } from "@/components/store/CoinPurchaseModal";
 import {
   getRoleLossText,
   getSwitchClubBlockText,
+  getTransferPassBlockText,
   type ClubOption,
   type SwitchClubData,
+  type TransferPassOffer,
 } from "@/components/switch-club/switch-club-view";
-import { useSwitchClub } from "@/components/switch-club/useSwitchClub";
+import { BUY_PASS_ACTION_ID, SWITCH_CLUB_ACTION_ID, useSwitchClub } from "@/components/switch-club/useSwitchClub";
 import { ActionFeedbackBox } from "@/components/ui/ActionFeedbackBox";
 import { Button } from "@/components/ui/Button";
 import { ClubCrest } from "@/components/ui/ClubCrest";
@@ -18,9 +21,10 @@ import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { Select } from "@/components/ui/Select";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
+import type { CoinStoreItem } from "@/lib/store-api";
 
 export function SwitchClubPage() {
-  const { content, feedback, isSwitching, reload, switchClub } = useSwitchClub();
+  const { buyTransferPass, content, feedback, reload, runningActionId, switchClub } = useSwitchClub();
 
   return (
     <PanelCard
@@ -45,7 +49,13 @@ export function SwitchClubPage() {
             <ServerDataContent content={content} onReload={reload}>
               {(switchClubData) =>
                 switchClubData.clubs.length > 0 ? (
-                  <SwitchClubForm {...switchClubData} isSwitching={isSwitching} onSwitchClub={switchClub} />
+                  <SwitchClubForm
+                    {...switchClubData}
+                    onBuyTransferPass={buyTransferPass}
+                    onReload={reload}
+                    onSwitchClub={switchClub}
+                    runningActionId={runningActionId}
+                  />
                 ) : (
                   <InfoBox>Nenhum clube disponível.</InfoBox>
                 )
@@ -62,20 +72,26 @@ function SwitchClubForm({
   clubs,
   currentClub,
   currentClubRole,
-  isSwitching,
   nextClubName,
+  onBuyTransferPass,
+  onReload,
   onSwitchClub,
+  runningActionId,
   transferPassesCount,
+  transferPassOffer,
 }: Readonly<
   SwitchClubData & {
-    isSwitching: boolean;
+    onBuyTransferPass: (item: CoinStoreItem, quantity: number) => void;
+    onReload: () => void;
     onSwitchClub: (club: ClubOption) => void;
+    runningActionId: string | null;
   }
 >) {
   const [chosenClubId, setChosenClubId] = useState<string | null>(null);
   const [isTransferConfirmationOpen, setIsTransferConfirmationOpen] = useState(false);
   const selectedClubId = chosenClubId ?? currentClub?.id ?? "";
   const selectedClub = clubs.find((club) => club.id === selectedClubId);
+  const isBusy = runningActionId !== null;
   const blockText = getSwitchClubBlockText({ currentClub, nextClubName });
   const roleLossText = getRoleLossText(currentClubRole);
   const canSwitchClub =
@@ -83,7 +99,7 @@ function SwitchClubForm({
     selectedClubId !== currentClub?.id &&
     transferPassesCount > 0 &&
     !blockText &&
-    !isSwitching;
+    !isBusy;
 
   function handleConfirmTransfer() {
     setIsTransferConfirmationOpen(false);
@@ -104,7 +120,7 @@ function SwitchClubForm({
           </span>
           <Select
             aria-label="Selecionar novo clube"
-            disabled={isSwitching}
+            disabled={isBusy}
             onValueChange={setChosenClubId}
             options={clubs.map((club) => ({
               description: [club.description, club.id === currentClub?.id ? "Clube atual" : null]
@@ -125,7 +141,7 @@ function SwitchClubForm({
           variant="primary"
         >
           <Trophy className="h-4 w-4" strokeWidth={3} />
-          {isSwitching ? "Trocando..." : "Confirmar troca"}
+          {runningActionId === SWITCH_CLUB_ACTION_ID ? "Trocando..." : "Confirmar troca"}
         </Button>
       </div>
 
@@ -145,10 +161,13 @@ function SwitchClubForm({
               {transferPassesCount}
             </p>
           </div>
-          <Button className="h-fit gap-2 rounded-full px-5 py-3 text-sm font-black" variant="secondary">
-            <CircleDollarSign className="h-4 w-4" strokeWidth={3} />
-            Comprar passe
-          </Button>
+          <BuyTransferPass
+            isBusy={isBusy}
+            isBuying={runningActionId === BUY_PASS_ACTION_ID}
+            offer={transferPassOffer}
+            onBuy={onBuyTransferPass}
+            onReload={onReload}
+          />
         </div>
       </div>
 
@@ -163,5 +182,63 @@ function SwitchClubForm({
         {roleLossText ? <InfoBox>{roleLossText}</InfoBox> : null}
       </ConfirmationModal>
     </div>
+  );
+}
+
+/** With the coins of the player. In real money it is not in the app yet (#153). */
+function BuyTransferPass({
+  isBusy,
+  isBuying,
+  offer,
+  onBuy,
+  onReload,
+}: Readonly<{
+  isBusy: boolean;
+  isBuying: boolean;
+  offer: TransferPassOffer;
+  onBuy: (item: CoinStoreItem, quantity: number) => void;
+  onReload: () => void;
+}>) {
+  const [isPurchaseOpen, setIsPurchaseOpen] = useState(false);
+  const blockText = getTransferPassBlockText(offer);
+
+  return (
+    <>
+      {offer.status === "unavailable" ? (
+        <Button
+          className="h-fit rounded-full px-5 py-3 text-sm font-black"
+          disabled={isBusy}
+          onClick={onReload}
+          variant="secondary"
+        >
+          Tentar novamente
+        </Button>
+      ) : (
+        <Button
+          className="h-fit gap-2 rounded-full px-5 py-3 text-sm font-black"
+          disabled={blockText !== null || isBusy}
+          onClick={() => setIsPurchaseOpen(true)}
+          variant="secondary"
+        >
+          <CircleDollarSign className="h-4 w-4" strokeWidth={3} />
+          {isBuying ? "Comprando..." : "Comprar passe"}
+        </Button>
+      )}
+      {blockText ? (
+        <p className="text-center text-sm font-bold text-[var(--homepage-panel-text-muted)] sm:max-w-48">{blockText}</p>
+      ) : null}
+
+      {isPurchaseOpen && offer.status === "onSale" ? (
+        <CoinPurchaseModal
+          coins={offer.coins}
+          item={offer.item}
+          onCancel={() => setIsPurchaseOpen(false)}
+          onConfirm={(quantity) => {
+            setIsPurchaseOpen(false);
+            onBuy(offer.item, quantity);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
