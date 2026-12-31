@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AchievementUnlockNotice } from "@/components/achievements/AchievementUnlockNotice";
+import { InviteCodeKeeper } from "@/components/invite/InviteCodeKeeper";
 import { PlayerSessionProvider } from "@/components/session/PlayerSessionProvider";
 import { RealtimeSubscriber } from "@/components/session/RealtimeSubscriber";
 import "./globals.css";
@@ -17,6 +18,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body>
+        <InviteCodeKeeper />
         <PlayerSessionProvider>
           <RealtimeSubscriber />
           <AchievementUnlockNotice />

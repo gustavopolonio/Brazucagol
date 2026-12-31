@@ -143,6 +143,12 @@ player sees "Crie seu jogador" (#181).
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
   a player. `SessionGuard` shows it in any address, and opens the game there when the session has a player. With mock
   data it is only in `/criar-jogador`.
+- `lib/invite-code.ts` and `components/invite/InviteCodeKeeper.tsx`: an invite link (`?ref=<code>`) opened in any screen. The code
+  goes to `localStorage`, so it survives the login with Google, and leaves the address. The last link is the one that counts.
+  `useCreatePlayer.ts` sends it as `inviteCode` and forgets it when the account has a player. The server ignores a wrong code
+  without saying so, and a `ref` that is not a code is never kept. Without `localStorage` the code stays in the address.
+- `components/invite/InvitePage.tsx`: `/convidar`, with the link of the player and how many rewards it already gave
+  (`GET /players/me/invite`). "Compartilhar" is only in the browsers that have it. See "Invite a friend" in `backend/README.md`.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -278,6 +284,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
   charges the new one.
 - `GET /players/purchases` has no pages: `/loja` gets every purchase and shows 20 at a time. It has only what the player
   bought, not the free transfer pass nor the prizes.
+- `/convidar` does not change by itself when a friend creates a player: the reward shows up when the screen is opened again. The
+  notification arrives at once. The copy button needs https or localhost: in another address the player copies the link by hand.
 - Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
   there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.

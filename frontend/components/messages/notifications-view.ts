@@ -244,7 +244,12 @@ export function getNotificationText({ payload, type }: PlayerNotification): Noti
   }
 
   case "vip_received":
-    return getItemText(payload, "VIP");
+    return getText(payload, "reason") === "invite_reward"
+      ? {
+        authorName: "Sistema",
+        body: `Um amigo criou um jogador pelo seu convite.${getPrizeText(payload)} Já está no seu inventário.`,
+      }
+      : getItemText(payload, "VIP");
 
   default:
     return { authorName: "Sistema", body: "Você recebeu um novo aviso." };

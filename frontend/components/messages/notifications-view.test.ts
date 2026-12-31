@@ -12,6 +12,12 @@ test("writes each notification of the server in Portuguese", () => {
   const cases: [string, PlayerNotification["payload"], string, string][] = [
     ["vip_received", { quantity: 2, reason: "store_purchase_real_money" }, "Loja", "Compra registrada: VIP (2 unidades). Já está no seu inventário."],
     ["vip_received", { quantity: 1, reason: "hour_leaderboard_reward" }, "Sistema", "Você recebeu: VIP. Já está no seu inventário."],
+    [
+      "vip_received",
+      { lots: [{ expiresAt: null, expiryType: "never", quantity: 1 }], quantity: 1, reason: "invite_reward", vipDurationSeconds: 86_400 },
+      "Sistema",
+      "Um amigo criou um jogador pelo seu convite. Prêmio: VIP de 1 dia. Vencimento do VIP: não expira. Já está no seu inventário.",
+    ],
     ["transfer_pass_received", { quantity: 1, reason: "store_purchase_player_coins" }, "Loja", "Compra registrada: passe de transferência. Já está no seu inventário."],
     ["transfer_pass_received", { reason: "transfer_proposal_expired" }, "Sistema", "O passe de transferência de uma proposta encerrada voltou para o inventário do clube."],
     ["transfer_proposal_received", { expiresAt: new Date(2026, 4, 3, 14, 30).toISOString() }, "Sistema", "Um clube quer contratar você. A proposta vale até 03/05/2026 às 14:30."],

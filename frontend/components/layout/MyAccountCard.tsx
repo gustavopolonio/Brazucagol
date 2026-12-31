@@ -10,13 +10,14 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { SERVER_URL } from "@/lib/server-url";
 import { usePlayerProfileStore } from "@/stores/playerProfileStore";
-import { ArrowLeftRight, Mail, Settings, Backpack, User } from "lucide-react";
+import { ArrowLeftRight, Mail, Settings, Backpack, User, UserPlus } from "lucide-react";
 
 const accountOptionIcons = {
   mail: Mail,
   user: User,
   "arrow-left-right": ArrowLeftRight,
   backpack: Backpack,
+  "user-plus": UserPlus,
   settings: Settings,
 } as const;
 
@@ -25,6 +26,7 @@ const accountOptions: AccountOption[] = [
   { label: "Perfil", href: "/perfil", iconName: "user", primaryColor: "var(--account-profile-primary)", secondaryColor: "var(--account-profile-secondary)" },
   { label: "Inventário", href: "/inventario", iconName: "backpack", primaryColor: "var(--account-vips-primary)", secondaryColor: "var(--account-vips-secondary)" },
   { label: "Trocar Time", href: "/trocar-time", iconName: "arrow-left-right", primaryColor: "var(--account-switch-club-primary)", secondaryColor: "var(--account-switch-club-secondary)" },
+  { label: "Convidar Amigos", href: "/convidar", iconName: "user-plus", primaryColor: "var(--account-invite-primary)", secondaryColor: "var(--account-invite-secondary)" },
   { label: "Configurações", href: "/configuracoes", iconName: "settings", primaryColor: "var(--account-settings-primary)", secondaryColor: "var(--account-settings-secondary)" },
 ];
 

@@ -195,6 +195,8 @@ export const players = pgTable(
     chatMuteReason: varchar("chat_mute_reason", { length: 300 }),
     // The admin's user: admins have no player.
     chatMutedBy: uuid("chat_muted_by").references(() => users.id, { onDelete: "set null" }),
+    // Null until the player opens the invite screen for the first time. See `utils/inviteCode.ts`.
+    inviteCode: varchar("invite_code", { length: 12 }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -204,6 +206,35 @@ export const players = pgTable(
     uniqueIndex("players_name_lower_unique")
       .on(sql`lower(${table.name})`)
       .where(isNull(table.deletedAt)),
+    uniqueIndex("players_invite_code_unique").on(table.inviteCode),
+  ]
+);
+
+// One row for each e-mail that created a player with the invite code of another one.
+export const playerInvites = pgTable(
+  "player_invites",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    inviterPlayerId: uuid("inviter_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    // The row stays when the invited player is erased, because it counts for the limit of rewards.
+    invitedPlayerId: uuid("invited_player_id").references(() => players.id, {
+      onDelete: "set null",
+    }),
+    // Of the invited account: an e-mail is invited only once, by anybody, also after its account is deleted
+    // and created again. The e-mail itself is never here. See `utils/emailFingerprint.ts`.
+    invitedEmailFingerprint: varchar("invited_email_fingerprint", { length: 64 }),
+    // Null when the invite gave nothing, usually because the inviter already had every reward.
+    rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("player_invites_inviter_player_id_idx").on(table.inviterPlayerId),
+    uniqueIndex("player_invites_invited_player_id_unique").on(table.invitedPlayerId),
+    uniqueIndex("player_invites_invited_email_fingerprint_unique").on(
+      table.invitedEmailFingerprint
+    ),
   ]
 );
 
@@ -1125,6 +1156,8 @@ export type Player = typeof players.$inferSelect;
 export type NewPlayer = typeof players.$inferInsert;
 export type PlayerSavedAvatar = typeof playerSavedAvatars.$inferSelect;
 export type NewPlayerSavedAvatar = typeof playerSavedAvatars.$inferInsert;
+export type PlayerInvite = typeof playerInvites.$inferSelect;
+export type NewPlayerInvite = typeof playerInvites.$inferInsert;
 export type AuthUser = typeof users.$inferSelect;
 export type NewAuthUser = typeof users.$inferInsert;
 export type AuthSession = typeof sessions.$inferSelect;
@@ -1220,6 +1253,7 @@ export const schema = {
   verifications,
   players,
   playerSavedAvatars,
+  playerInvites,
   clubs,
   clubMembers,
   levels,

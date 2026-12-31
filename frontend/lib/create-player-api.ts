@@ -39,6 +39,8 @@ export type ClubDetails = {
 export type NewPlayer = {
   avatar: Avatar3dConfig;
   clubId: string;
+  /** Of the player that sent the link. The server ignores a wrong one. `null` when nobody did. */
+  inviteCode: string | null;
   playerName: string;
 };
 
@@ -121,9 +123,11 @@ export function createCreatePlayerApi(client: ApiClient) {
     },
 
     /** The server puts the player in the club. Returns if it also gave the free transfer pass, or `null` if unknown. */
-    async createPlayer({ avatar, clubId, playerName }: NewPlayer): Promise<boolean | null> {
+    async createPlayer({ avatar, clubId, inviteCode, playerName }: NewPlayer): Promise<boolean | null> {
       return readIsFreeTransferPassGranted(
-        await client.post<unknown>("/players", { body: { avatar: toAvatarPayload(avatar), clubId, playerName } }),
+        await client.post<unknown>("/players", {
+          body: { avatar: toAvatarPayload(avatar), clubId, inviteCode: inviteCode ?? undefined, playerName },
+        }),
       );
     },
   };

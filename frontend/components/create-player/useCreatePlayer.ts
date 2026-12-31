@@ -15,15 +15,19 @@ import { useServerAction } from "@/components/session/useServerAction";
 import { useServerData } from "@/components/session/useServerData";
 import { useServerList } from "@/components/session/useServerList";
 import { createPlayerApi, type ClubDetails, type NewPlayer } from "@/lib/create-player-api";
+import { findInviteCode, forgetInviteCode } from "@/lib/invite-code";
 import type { ServerData, ServerList } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 import type { ActionFeedback } from "@/lib/transfer-messages";
 import { useAvatarDraftStore } from "@/stores/avatarDraftStore";
 
+/** What the player chooses. The invite code comes from the link that was opened before. */
+type ChosenPlayer = Omit<NewPlayer, "inviteCode">;
+
 type CreatePlayer = {
   clubList: ServerList<ClubChoice>;
   /** `onAnswer` receives the step where the player goes. Does nothing while another request is running. */
-  createPlayer: (newPlayer: NewPlayer, onAnswer: (step: CreatePlayerStep) => void) => void;
+  createPlayer: (newPlayer: ChosenPlayer, onAnswer: (step: CreatePlayerStep) => void) => void;
   /** About the last answer of the server. */
   feedback: ActionFeedback | null;
   isCreating: boolean;
@@ -34,6 +38,8 @@ type LoadedClubDetails = {
   content: ServerData<ClubDetails>;
   reload: () => void;
 };
+
+const getInviteStorage = () => window.localStorage;
 
 async function loadClubChoices(signal: AbortSignal): Promise<ClubChoice[]> {
   return (await createPlayerApi.getClubs(signal)).map(toClubChoice);
@@ -50,7 +56,8 @@ function useServerCreatePlayer(): CreatePlayer {
     createPlayer: (newPlayer, onAnswer) =>
       run("createPlayer", async () => {
         // A new player reads about the free pass, and opens the game with the button of the "created" step.
-        const { step, text } = await createPlayerApi.createPlayer(newPlayer).then(
+        const inviteCode = findInviteCode(window.location.href, getInviteStorage);
+        const { step, text } = await createPlayerApi.createPlayer({ ...newPlayer, inviteCode }).then(
           (isFreeTransferPassGranted) => {
             // The player has this look now. Kept, the draft would open the editor in `/perfil`.
             useAvatarDraftStore.getState().clearDraft();
@@ -62,6 +69,11 @@ function useServerCreatePlayer(): CreatePlayer {
             return getCreatePlayerRefusal(error);
           },
         );
+
+        if (step === "created") {
+          // The account has a player, now or from before, so the invite cannot be used anymore.
+          forgetInviteCode(getInviteStorage);
+        }
 
         onAnswer(step);
         return { text, tone: step === "created" ? "success" : "error" };

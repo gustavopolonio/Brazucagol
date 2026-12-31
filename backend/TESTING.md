@@ -122,6 +122,19 @@ The provider is a fake that follows its public documentation. No test calls the 
 - `PATCH /players/:playerId`: players that ask for the same name at the same time or one after the other, only one
   gets it, the other is a 409 and keeps its name (I)
 
+### Invite a friend
+
+- Code: random, valid, one for each player, also when it is asked for at the same time; 401, 403 for an admin and 404 without a
+  player (U, I)
+- Reward: one VIP of 24 hours that never expires and one notification, delivered after the commit; nothing for the invited
+  player (U, I)
+- Limit of 10 for each inviter, also with many players created at the same time; the others are recorded (U, I)
+- An e-mail gives one reward: account deleted and created again with the code of the same inviter or of another one, creations
+  at the same time, upper case; the e-mail is not stored with the invite (U, I)
+- Once: the same creation at the same time or repeated, a creation that is refused or that fails after the reward (I)
+- Ignored without stopping the creation: unknown, malformed, own code, deleted inviter; an admin cannot be invited (U, I)
+- Without the VIP item in the store the invite is recorded without a reward (U, I)
+
 ### Public player profile
 
 - `GET /players/:playerId/profile`: only public fields, also when the player has email, coins, items, VIP and a mute; 404
@@ -177,7 +190,7 @@ The provider is a fake that follows its public documentation. No test calls the 
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /game/status`, `GET /seasons/:seasonId/records`, `GET /players/me`,
-  `GET /players/me/cooldowns`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
+  `GET /players/me/cooldowns`, `GET /players/me/invite`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
   login and the return from Google; session and roles in the other routes
 - Payments: the real provider, which has no test environment; the `setInterval` of the worker
 - Store purchases with coins

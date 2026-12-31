@@ -18,6 +18,8 @@ import { buildContainsPattern } from "@/utils/searchPattern";
 
 export type PlayerRow = Pick<Player, "id" | "level" | "vipExpiresAt" | "createdAt">;
 export type PlayerIdRow = Pick<Player, "id">;
+export type PlayerInviteCodeRow = Pick<Player, "id" | "inviteCode">;
+export type PlayerInviterRow = Pick<Player, "id" | "userId">;
 export type PlayerCoinsRow = Pick<Player, "id" | "coins">;
 export type PlayerVipRow = Pick<Player, "id" | "vipExpiresAt">;
 export type PlayerAvatarRow = Pick<Player, "id" | "avatar">;
@@ -141,6 +143,65 @@ export async function getPlayerIdByUserIdForUpdate({
     .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
     .limit(1)
     .for("update");
+
+  return rows[0] ?? null;
+}
+
+interface GetPlayerInviteCodeByUserIdProps {
+  db: Transaction | DbClient;
+  userId: string;
+}
+
+export async function getPlayerInviteCodeByUserId({
+  db,
+  userId,
+}: GetPlayerInviteCodeByUserIdProps): Promise<PlayerInviteCodeRow | null> {
+  const rows = await db
+    .select({ id: players.id, inviteCode: players.inviteCode })
+    .from(players)
+    .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+interface AssignPlayerInviteCodeProps {
+  db: Transaction | DbClient;
+  playerId: string;
+  inviteCode: string;
+}
+
+/** Returns the code of the player, which is the one from before when another request already gave it one. */
+export async function assignPlayerInviteCode({
+  db,
+  playerId,
+  inviteCode,
+}: AssignPlayerInviteCodeProps): Promise<string | null> {
+  const rows = await db
+    .update(players)
+    .set({ inviteCode: sql`coalesce(${players.inviteCode}, ${inviteCode})` })
+    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
+    .returning({ inviteCode: players.inviteCode });
+
+  return rows[0]?.inviteCode ?? null;
+}
+
+interface GetPlayerByInviteCodeForUpdateProps {
+  db: Transaction;
+  inviteCode: string;
+}
+
+// "no key" for the same reason as in `getPlayerVipForUpdate`.
+export async function getPlayerByInviteCodeForUpdate({
+  db,
+  inviteCode,
+}: GetPlayerByInviteCodeForUpdateProps): Promise<PlayerInviterRow | null> {
+  const rows = await db
+    .select({ id: players.id, userId: players.userId })
+    .from(players)
+    .where(and(eq(players.inviteCode, inviteCode), isNull(players.deletedAt)))
+    .limit(1)
+    .for("no key update");
 
   return rows[0] ?? null;
 }
