@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSession } from "@/lib/auth-client";
 import { getAvatarClient } from "@/lib/avatar";
@@ -32,10 +32,31 @@ export function usePlayerSession(): PlayerSessionContextValue {
   return useContext(PlayerSessionContext);
 }
 
+function subscribeToNothing() {
+  return () => {};
+}
+
+/**
+ * False on the server and in the first render of the browser, which has to match it, and true after that. The
+ * session of the browser can be loaded before React hydrates the page, and a screen that already showed the player
+ * then would not match the HTML of the server, where the session is always loading.
+ */
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+}
+
 function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { data, error, isPending, refetch } = useSession();
+  const isHydrated = useIsHydrated();
   const [session, setSession] = useState(LOADING_PLAYER_SESSION);
-  const currentSession = resolvePlayerSession(session, { data, error, isPending });
+  const currentSession = resolvePlayerSession(
+    session,
+    isHydrated ? { data, error, isPending } : { data: null, error: null, isPending: true },
+  );
   const { status, userId } = currentSession;
 
   if (status !== session.status || userId !== session.userId) {
