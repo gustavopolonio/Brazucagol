@@ -1,5 +1,4 @@
 import type { PlayerProfile } from "@/lib/player-profile-api";
-import type { PlayerProfileState } from "@/stores/playerProfileStore";
 
 import { brasiliaTimeLabel, formatBrasiliaDateTime } from "../../lib/brasiliaTime.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
@@ -17,6 +16,14 @@ type HeaderValues = {
   playerLevel: number | null;
   profile: PlayerProfile | null;
   totalGoals: number | null;
+};
+
+/** What `playerProfileStore` knows about the active VIP. */
+export type ActiveVipState = {
+  /** `null` when the last request did not fail. */
+  failure: object | null;
+  /** `null` until it is loaded. */
+  profile: Pick<PlayerProfile, "isVipActive" | "vipExpiresAt"> | null;
 };
 
 const UNKNOWN_TEXT = "–";
@@ -52,7 +59,7 @@ function getPercent(value: number | null, total: number | undefined): number {
 }
 
 /** The server says if the VIP is active, because the clock of this device can be wrong. */
-export function getVipText({ failure, profile }: PlayerProfileState): string {
+export function getVipText({ failure, profile }: ActiveVipState): string {
   if (!profile) {
     return failure ? "VIP indisponível" : "Carregando VIP...";
   }

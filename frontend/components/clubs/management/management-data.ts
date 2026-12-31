@@ -1,4 +1,4 @@
-import { mockClubCupSquad, mockClubItems, mockClubMembers } from "@/components/clubs/clubs-data";
+import { mockClubCupSquad, mockClubInventory, mockClubMembers } from "@/components/clubs/clubs-data";
 import type { ManagementLoaders } from "@/components/clubs/management/management-loaders";
 import { sortMembersByName, toClubMovements } from "@/components/clubs/management/management-view";
 
@@ -13,7 +13,7 @@ const mockMembers = sortMembersByName(mockClubMembers);
 /** The player of the mock data is the president. */
 export const mockManagementLoaders: ManagementLoaders = {
   loadCupSquad: async () => ({ candidates: mockMembers, isLocked: false, squad: mockClubCupSquad }),
-  loadGifts: async () => ({ items: mockClubItems, members: mockMembers }),
+  loadGifts: async () => ({ items: mockClubInventory.items, members: mockMembers }),
   loadMovements: async () =>
     toClubMovements(
       [

@@ -28,6 +28,13 @@ const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: BRASILIA_TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
 const dateTimeFormatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: BRASILIA_TIME_ZONE,
   day: "2-digit",
@@ -89,6 +96,10 @@ export function toBrasiliaRoundStart(date: Date) {
 
 export function formatBrasiliaTime(date: Date) {
   return timeFormatter.format(date);
+}
+
+export function formatBrasiliaDate(date: Date) {
+  return dateFormatter.format(date);
 }
 
 export function formatBrasiliaDateTime(date: Date) {

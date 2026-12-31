@@ -5,11 +5,16 @@ import { useRouter } from "next/navigation";
 import { Backpack, Clock3, Crown, Minus, Plus, Shirt, Ticket } from "lucide-react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
-import type { InventoryItem, InventoryItemType } from "@/components/inventory/inventory-data";
-import { useInventory } from "@/components/inventory/useInventory";
+import type { InventoryItem } from "@/components/inventory/inventory-data";
+import { getActiveVipLimitText } from "@/components/inventory/inventory-view";
+import { ItemLots, ItemLotsGrid } from "@/components/inventory/ItemLots";
+import { useActiveVip, useInventory } from "@/components/inventory/useInventory";
+import { getVipText } from "@/components/layout/player-summary-view";
 import { Button } from "@/components/ui/Button";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { InfoBox } from "@/components/ui/InfoBox";
+
+type InventoryItemType = InventoryItem["type"];
 
 const inventoryTypeDetails: Record<
   InventoryItemType,
@@ -137,17 +142,30 @@ export function InventoryPage() {
                 </div>
               ) : null}
 
-              {content.status === "ready"
-                ? groupInventoryItemsByType(content.items).map(({ inventoryItemType, items }) => (
-                  <InventoryTypeSection
-                    inventoryItemType={inventoryItemType}
-                    itemIdInUse={itemIdInUse}
-                    items={items}
-                    key={inventoryItemType}
-                    onItemAction={handleItemAction}
-                  />
-                ))
-                : null}
+              {content.status === "ready" ? (
+                <>
+                  <ActiveVipSection currentDate={content.loadedAt} />
+                  {groupInventoryItemsByType(content.items).map(({ inventoryItemType, items }) => (
+                    <InventoryTypeSection
+                      currentDate={content.loadedAt}
+                      inventoryItemType={inventoryItemType}
+                      itemIdInUse={itemIdInUse}
+                      items={items}
+                      key={inventoryItemType}
+                      onItemAction={handleItemAction}
+                    />
+                  ))}
+                  {content.expiredItems.length > 0 ? (
+                    <section className="rounded-[22px] border border-[var(--homepage-panel-divider)] bg-white/82 p-4 shadow-[0_10px_24px_rgba(73,54,20,0.08)]">
+                      <h2 className="text-lg font-black text-[var(--homepage-panel-text-strong)]">Itens vencidos</h2>
+                      <p className="mb-4 text-sm font-semibold text-[var(--homepage-panel-text-muted)]">
+                        Não podem mais ser usados.
+                      </p>
+                      <ItemLotsGrid currentDate={content.loadedAt} isExpired items={content.expiredItems} />
+                    </section>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           </section>
         </main>
@@ -200,6 +218,12 @@ export function InventoryPage() {
               </div>
             </div>
 
+            {vipItemToUse.lots.length > 1 ? (
+              <p className="mt-4 text-sm font-bold text-[var(--homepage-panel-text)]">
+                Os que vencem primeiro são usados primeiro.
+              </p>
+            ) : null}
+
             {vipItemToUse.durationSeconds ? (
               <p className="mt-4 rounded-full bg-white/78 px-4 py-2 text-center text-sm font-black text-[var(--homepage-panel-text-strong)]">
                 Vai ativar {formatVipDuration(vipItemToUse.durationSeconds * vipQuantityToUse)} de VIP.
@@ -212,12 +236,28 @@ export function InventoryPage() {
   );
 }
 
+function ActiveVipSection({ currentDate }: Readonly<{ currentDate: Date }>) {
+  const activeVip = useActiveVip();
+
+  return (
+    <section className="flex items-center gap-3 rounded-[22px] border border-[var(--homepage-vip-border)] bg-[linear-gradient(180deg,var(--homepage-vip-start)_0%,var(--homepage-vip-end)_100%)] p-4 text-[var(--homepage-vip-text)] shadow-[0_6px_14px_var(--homepage-vip-shadow)]">
+      <Clock3 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+      <div className="min-w-0">
+        <h2 className="text-lg font-black">{getVipText(activeVip)}</h2>
+        <p className="text-sm font-bold">{getActiveVipLimitText(activeVip.profile, currentDate)}</p>
+      </div>
+    </section>
+  );
+}
+
 function InventoryTypeSection({
+  currentDate,
   inventoryItemType,
   itemIdInUse,
   items,
   onItemAction,
 }: Readonly<{
+  currentDate: Date;
   inventoryItemType: InventoryItemType;
   itemIdInUse: string | null;
   items: InventoryItem[];
@@ -262,6 +302,7 @@ function InventoryTypeSection({
         <div className="grid gap-3 lg:grid-cols-2">
           {items.map((inventoryItem) => (
             <InventoryItemCard
+              currentDate={currentDate}
               inventoryItem={inventoryItem}
               itemIdInUse={itemIdInUse}
               key={inventoryItem.id}
@@ -279,10 +320,12 @@ function InventoryTypeSection({
 }
 
 function InventoryItemCard({
+  currentDate,
   inventoryItem,
   itemIdInUse,
   onItemAction,
 }: Readonly<{
+  currentDate: Date;
   inventoryItem: InventoryItem;
   itemIdInUse: string | null;
   onItemAction: (inventoryItem: InventoryItem) => void;
@@ -304,6 +347,8 @@ function InventoryItemCard({
             x{inventoryItem.quantity}
         </span>
       </div>
+
+      <ItemLots currentDate={currentDate} lots={inventoryItem.lots} />
 
       {inventoryTypeDetail.actionLabel ? (
         <Button

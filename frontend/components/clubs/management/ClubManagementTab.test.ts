@@ -36,8 +36,23 @@ registerComponentLoader({
     export const useClubRoles = () => (load("roles"), toContent(globalThis.testRoles));
     export const useClubGifts = () => (load("gifts"), toContent({
       items: [
-        { id: "vip", name: "VIP 7 dias", quantity: 12, type: "vip" },
-        { id: "pass", name: "Passe guardado", quantity: 3, type: "transfer_pass" },
+        {
+          id: "vip",
+          lots: [
+            { expiresAt: null, expiryType: "end_of_next_season", quantity: 4 },
+            { expiresAt: null, expiryType: "never", quantity: 8 },
+          ],
+          name: "VIP 7 dias",
+          quantity: 12,
+          type: "vip",
+        },
+        {
+          id: "pass",
+          lots: [{ expiresAt: null, expiryType: "never", quantity: 3 }],
+          name: "Passe guardado",
+          quantity: 3,
+          type: "transfer_pass",
+        },
       ],
       members: globalThis.testRoles.members,
     }));
@@ -62,7 +77,8 @@ registerComponentLoader({
   `,
   "@/components/ui/Select": `
     export const Select = ({ options, ...props }) =>
-      props["aria-label"] + ": " + options.map(({ label }) => label).join("; ") + ".";
+      props["aria-label"] + ": " + options.map(({ label }) => label).join("; ") + "." +
+      options.map(({ description }) => "[" + description + "]").join("");
   `,
   "@/components/ui/Tabs": `
     export const Tabs = ({ tabs }) => {
@@ -189,6 +205,12 @@ test("only the president and the vice-president give and buy VIPs", () => {
   const { html } = renderTab("gifts", "director");
   assert.match(html, /Item do clube: Passe guardado\./);
   assert.match(html, /Item da loja: Passe à venda\./);
+});
+
+test("each item that can be given shows when its first lot expires", () => {
+  const { html } = renderTab("gifts", "president");
+
+  assert.match(html, /\[12 no clube · x4 vence no fim da próxima temporada\]\[3 no clube · não expira\]/);
 });
 
 test("the squad shows its rules, and is locked while the club plays the cup", () => {

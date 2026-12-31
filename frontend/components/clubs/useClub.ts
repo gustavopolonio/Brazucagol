@@ -6,7 +6,7 @@ import {
   getMockClub,
   getMockClubSeason,
   mockClubCupSquad,
-  mockClubItems,
+  mockClubInventory,
   mockClubMembers,
   mockCups,
 } from "@/components/clubs/clubs-data";
@@ -24,15 +24,21 @@ import { toRoundSchedules } from "@/components/rounds/rounds-view";
 import { usePlayerProfile } from "@/components/session/usePlayerProfile";
 import { useServerData } from "@/components/session/useServerData";
 import { useServerList } from "@/components/session/useServerList";
-import { clubsApi, type ClubCupSquad, type ClubDetails, type ClubItem } from "@/lib/clubs-api";
+import { clubsApi, type ClubCupSquad, type ClubDetails } from "@/lib/clubs-api";
 import { competitionsApi, type Cup } from "@/lib/competitions-api";
 import { gameDataApi } from "@/lib/game-data-api";
+import type { ItemInventory } from "@/lib/inventory-api";
 import { keepLastData } from "@/lib/keep-last-data";
 import type { ServerData, ServerList } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 
 type LoadedList<Item> = {
   list: ServerList<Item>;
+  reload: () => void;
+};
+
+type LoadedData<Data> = {
+  content: ServerData<Data>;
   reload: () => void;
 };
 
@@ -152,13 +158,15 @@ function useMockClubSeason({ id }: ClubSummary): LoadedList<ClubSeason> {
 
 export const useClubSeason = SERVER_URL ? useServerClubSeason : useMockClubSeason;
 
-function useServerClubItems(clubId: string): LoadedList<ClubItem> {
+function useServerClubItems(clubId: string): LoadedData<ItemInventory> {
   const loadItems = useCallback((signal: AbortSignal) => clubsApi.getItems(clubId, signal), [clubId]);
 
-  return useServerList(loadItems, "Não foi possível carregar os itens do clube.");
+  return useServerData(loadItems, "Não foi possível carregar os itens do clube.");
 }
 
-export const useClubItems = SERVER_URL ? useServerClubItems : () => toMockList(mockClubItems);
+export const useClubItems: (clubId: string) => LoadedData<ItemInventory> = SERVER_URL
+  ? useServerClubItems
+  : () => ({ content: { data: mockClubInventory, status: "ready" }, reload: () => {} });
 
 function useServerSquadCups(loadSeasonCompetitions: LoadSeasonCompetitions): LoadedList<Cup> {
   const loadSquadCups = useCallback(
@@ -172,12 +180,7 @@ function useServerSquadCups(loadSeasonCompetitions: LoadSeasonCompetitions): Loa
 /** The cups with squads of the current season. */
 export const useSquadCups = SERVER_URL ? useServerSquadCups : () => toMockList(getSquadCups(mockCups));
 
-type LoadedCupSquad = {
-  content: ServerData<ClubCupSquad>;
-  reload: () => void;
-};
-
-function useServerClubCupSquad(clubId: string, cupId: string): LoadedCupSquad {
+function useServerClubCupSquad(clubId: string, cupId: string): LoadedData<ClubCupSquad> {
   const loadSquad = useCallback(
     (signal: AbortSignal) => clubsApi.getCupSquad(clubId, cupId, signal),
     [clubId, cupId],
@@ -186,6 +189,6 @@ function useServerClubCupSquad(clubId: string, cupId: string): LoadedCupSquad {
   return useServerData(loadSquad, "Não foi possível carregar a escalação da copa.");
 }
 
-export const useClubCupSquad: (clubId: string, cupId: string) => LoadedCupSquad = SERVER_URL
+export const useClubCupSquad: (clubId: string, cupId: string) => LoadedData<ClubCupSquad> = SERVER_URL
   ? useServerClubCupSquad
   : () => ({ content: { data: mockClubCupSquad, status: "ready" }, reload: () => {} });

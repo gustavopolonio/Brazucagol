@@ -1,6 +1,6 @@
 import { apiClient, ApiError, type createApiClient } from "./api-client.ts";
 import { readList, type Unverified } from "./game-data-api.ts";
-import { isPlayerItem, type PlayerItem } from "./inventory-api.ts";
+import { isPlayerItem, type ItemInventory } from "./inventory-api.ts";
 import { isClubPlayer, type ClubPlayer } from "./transfer-api.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "get">;
@@ -24,9 +24,6 @@ export type ClubDetails = {
 
 /** One player of `GET /clubs/:clubId/players`, which has the icon of the level but not its number. */
 export type ClubMember = ClubPlayer & { levelIconUrl: string | null };
-
-/** One item of `GET /clubs/:clubId/items`, equal to the ones of a player. */
-export type ClubItem = PlayerItem;
 
 export type ClubCupSquad = {
   maxPlayers: number;
@@ -102,10 +99,13 @@ export function createClubsApi(client: ApiClient) {
     },
 
     /** Only for the president, the vice-president and the directors of the club. */
-    async getItems(clubId: string, signal?: AbortSignal): Promise<ClubItem[]> {
-      const response = await client.get<Unverified<{ items: unknown }>>(`${getClubPath(clubId)}/items`, { signal });
+    async getItems(clubId: string, signal?: AbortSignal): Promise<ItemInventory> {
+      const response = await client.get<Unverified<ItemInventory>>(`${getClubPath(clubId)}/items`, { signal });
 
-      return readList(response?.items, isPlayerItem);
+      return {
+        expiredItems: readList(response?.expiredItems, isPlayerItem),
+        items: readList(response?.items, isPlayerItem),
+      };
     },
 
     /** Only for the members of the club. */

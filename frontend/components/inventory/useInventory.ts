@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { loggedInPlayerInventoryItems, type InventoryItem } from "@/components/inventory/inventory-data";
+import { mockInventoryApi, useMockActiveVip, type InventoryItem } from "@/components/inventory/inventory-data";
 import {
   getInventoryLoadFailure,
   getVipUsedFeedback,
@@ -11,14 +11,24 @@ import {
   type InventoryFeedback,
   type InventoryLoadFailure,
 } from "@/components/inventory/inventory-view";
+import type { ActiveVipState } from "@/components/layout/player-summary-view";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { inventoryApi } from "@/lib/inventory-api";
 import { getPlayerProfileClient } from "@/lib/player-profile";
 import { SERVER_URL } from "@/lib/server-url";
+import { usePlayerProfileStore } from "@/stores/playerProfileStore";
+
+const currentInventoryApi = SERVER_URL ? inventoryApi : mockInventoryApi;
 
 type InventoryContent =
   | { failure: InventoryLoadFailure; status: "failed" }
-  | { items: InventoryItem[]; status: "ready" }
+  | {
+    expiredItems: InventoryItem[];
+    items: InventoryItem[];
+    /** The time that is left of each item is the one of this moment. */
+    loadedAt: Date;
+    status: "ready";
+  }
   | { status: "loading" };
 
 type Inventory = {
@@ -32,13 +42,20 @@ type Inventory = {
 
 async function fetchContent(signal: AbortSignal): Promise<InventoryContent> {
   try {
-    return { items: toInventoryItems(await inventoryApi.getPlayerItems(signal)), status: "ready" };
+    const { expiredItems, items } = await currentInventoryApi.getPlayerItems(signal);
+
+    return {
+      expiredItems: toInventoryItems(expiredItems),
+      items: toInventoryItems(items),
+      loadedAt: new Date(),
+      status: "ready",
+    };
   } catch (error) {
     return { failure: getInventoryLoadFailure(error), status: "failed" };
   }
 }
 
-function useServerInventory(): Inventory {
+export function useInventory(): Inventory {
   const { reloadSession } = usePlayerSession();
   const [content, setContent] = useState<InventoryContent>({ status: "loading" });
   const [feedback, setFeedback] = useState<InventoryFeedback | null>(null);
@@ -84,7 +101,7 @@ function useServerInventory(): Inventory {
     setItemIdInUse(itemId);
     setFeedback(null);
 
-    setFeedback(await inventoryApi.consumeVip(itemId, quantity).then(getVipUsedFeedback, getVipUseErrorFeedback));
+    setFeedback(await currentInventoryApi.consumeVip(itemId, quantity).then(getVipUsedFeedback, getVipUseErrorFeedback));
     // After an error too: the VIP may have been used, or the items on the screen may be old.
     await loadItems();
     // "Minha conta" shows when the VIP ends.
@@ -106,12 +123,5 @@ function useServerInventory(): Inventory {
   };
 }
 
-const MOCK_INVENTORY: Inventory = {
-  consumeVip: () => {},
-  content: { items: loggedInPlayerInventoryItems, status: "ready" },
-  feedback: null,
-  itemIdInUse: null,
-  reload: () => {},
-};
-
-export const useInventory = SERVER_URL ? useServerInventory : () => MOCK_INVENTORY;
+/** The VIP that is active now, loaded again after one is used. */
+export const useActiveVip: () => ActiveVipState = SERVER_URL ? () => usePlayerProfileStore() : useMockActiveVip;

@@ -90,7 +90,7 @@ const messageThreadsWithoutDates: MessageThread[] = [
       },
       {
         authorName: "Sistema",
-        body: "Você recebeu 1 VIP do presidente do clube.",
+        body: "Você recebeu: VIP. Já está no seu inventário. Vencimento do VIP: fim da próxima temporada.",
         id: "system-club-1",
         sentAt: "07:48",
       },

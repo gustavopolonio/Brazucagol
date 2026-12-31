@@ -12,11 +12,16 @@ import {
   type ClubSentProposalsPage,
   type StoreItem,
 } from "@/lib/club-management-api";
-import { clubsApi, type ClubItem } from "@/lib/clubs-api";
+import { clubsApi } from "@/lib/clubs-api";
 import { competitionsApi } from "@/lib/competitions-api";
+import type { PlayerItem } from "@/lib/inventory-api";
 import type { ClubPlayer } from "@/lib/transfer-api";
 
-export type ClubGiftsData = { items: ClubItem[]; members: ClubPlayer[] };
+export type ClubGiftsData = {
+  /** Without the ones that expired, which cannot be given. */
+  items: PlayerItem[];
+  members: ClubPlayer[];
+};
 
 export type SentProposalsData = {
   loadedPagesCount: number;
@@ -51,7 +56,7 @@ export const serverManagementLoaders: ManagementLoaders = {
   },
 
   async loadGifts(clubId, signal) {
-    const [items, members] = await Promise.all([clubsApi.getItems(clubId, signal), loadMembers(clubId, signal)]);
+    const [{ items }, members] = await Promise.all([clubsApi.getItems(clubId, signal), loadMembers(clubId, signal)]);
 
     return { items, members };
   },

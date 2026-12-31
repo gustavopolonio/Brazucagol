@@ -13,12 +13,14 @@ import {
   type ManagementAction,
 } from "@/components/clubs/management/useClubManagement";
 import { useConfirmation } from "@/components/clubs/management/useConfirmation";
+import { ItemLots } from "@/components/inventory/ItemLots";
 import { CLUB_ROLE_LABELS } from "@/components/switch-club/switch-club-view";
 import { Button } from "@/components/ui/Button";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { Select } from "@/components/ui/Select";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
 import { clubManagementApi, GIVE_REASON_MAX_LENGTH } from "@/lib/club-management-api";
+import { getLotExpiryText } from "@/lib/item-lots";
 
 /** For who manages the items of the club: gives them to the members, and buys more with the coins of the club. */
 export function ClubGiftsTab({
@@ -69,6 +71,7 @@ function GiftForm({
   viewerRole: string;
 }>) {
   const { askConfirmation, confirmationModal } = useConfirmation();
+  const [currentDate] = useState(() => new Date());
   const [itemId, setItemId] = useState("");
   const [targetPlayerId, setTargetPlayerId] = useState("");
   const [quantityText, setQuantityText] = useState("1");
@@ -84,7 +87,7 @@ function GiftForm({
     return (
       <InfoBox>
         {items.length === 0
-          ? "O clube não tem itens guardados."
+          ? "O clube não tem itens para dar."
           : "O clube só tem VIPs guardados, e só o presidente e o vice-presidente podem dar VIPs."}
       </InfoBox>
     );
@@ -121,14 +124,30 @@ function GiftForm({
         aria-label="Item do clube"
         disabled={isBusy}
         onValueChange={setItemId}
-        options={manageableItems.map(({ id, name, quantity: storedQuantity }) => ({
-          description: `${storedQuantity.toLocaleString("pt-BR")} no clube`,
+        options={manageableItems.map(({ id, lots, name, quantity: storedQuantity }) => ({
+          // The first lot is the one that expires first.
+          description: [
+            `${storedQuantity.toLocaleString("pt-BR")} no clube`,
+            ...lots
+              .slice(0, 1)
+              .map((lot) => `${lots.length > 1 ? `x${lot.quantity.toLocaleString("pt-BR")} ` : ""}${getLotExpiryText(lot, { currentDate })}`),
+          ].join(" · "),
           label: name,
           value: id,
         }))}
         placeholder="Escolha o item"
         value={itemId}
       />
+      {item ? (
+        <div className="space-y-1 rounded-[14px] border border-[var(--homepage-panel-divider)] bg-white px-3 py-2">
+          <ItemLots currentDate={currentDate} lots={item.lots} />
+          {item.type === "vip" ? (
+            <p className="text-sm font-semibold text-[var(--homepage-panel-text)]">
+              Os que vencem primeiro são dados primeiro. O vencimento não muda quando o jogador recebe.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <Select
         aria-label="Jogador que recebe o item"
         disabled={isBusy}
