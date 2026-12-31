@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ShirtPattern } from "../../lib/club-kit.ts";
-import { FRONT_U, getDiagonalCoordinate, getStripesOffset } from "./avatar3dTextures.ts";
+import { FRONT_U, getDiagonalCoordinate, getFadingHoopStops, getStripesOffset } from "./avatar3dTextures.ts";
 
 const STRIPES = [
   { color: "#ffffff", width: 3 },
@@ -39,7 +39,25 @@ test("the diagonal stripes go down from the shoulders and rise to the right of w
   assert.ok(Math.abs(getPlace(DIAGONAL_STRIPES, 0, 1.44)) < 1e-9);
 });
 
+test("the fading hoops start under different arms and are closed around the body", () => {
+  const pattern = { type: "fadingHoops" as const, color: "#ffdd00", hoopColor: "#006600", repeats: 4 };
+  const firstHoop = getFadingHoopStops(pattern, true);
+  const secondHoop = getFadingHoopStops(pattern, false);
+
+  // The right arm is at 0 and 1, the left one at 0.5.
+  assert.deepEqual(firstHoop.filter(([, color]) => color === "#006600"), [[0.5, "#006600"]]);
+  assert.deepEqual(secondHoop.filter(([, color]) => color === "#006600"), [[0, "#006600"], [1, "#006600"]]);
+  for (const stops of [firstHoop, secondHoop]) {
+    const places = stops.map(([place]) => place);
+    assert.deepEqual(places, [...places].sort((place, otherPlace) => place - otherPlace));
+    assert.ok(places.every((place) => place >= 0 && place <= 1));
+    // Without a cut where the turn ends
+    assert.equal(stops[0][1], stops.at(-1)![1]);
+  }
+});
+
 test("the other patterns use the texture coordinates of the model", () => {
   assert.equal(getDiagonalCoordinate({ type: "solid", color: "#ffffff" }), null);
   assert.equal(getDiagonalCoordinate({ type: "hoops", stripes: STRIPES, repeats: 2 }), null);
+  assert.equal(getDiagonalCoordinate({ type: "fadingHoops", color: "#ffffff", hoopColor: "#000000", repeats: 4 }), null);
 });
