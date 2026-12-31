@@ -15,9 +15,12 @@ export type SeasonAction =
 
 export type PaymentAction = "creditPayment" | "resolvePaymentReview";
 
+export type ShareClaimAction = "approveShareClaim" | "rejectShareClaim";
+
 export type AdminAction =
   | PaymentAction
   | SeasonAction
+  | ShareClaimAction
   | "deleteMessage"
   | "deleteNews"
   | "mute"
@@ -27,6 +30,7 @@ export type AdminAction =
 const SEASON_NOT_FOUND_TEXT = "Esta temporada não existe mais.";
 
 const NOT_FOUND_TEXTS: Record<AdminAction, string> = {
+  approveShareClaim: "Este compartilhamento não existe mais.",
   cancelSeasonStart: SEASON_NOT_FOUND_TEXT,
   createCup: SEASON_NOT_FOUND_TEXT,
   createLeague: SEASON_NOT_FOUND_TEXT,
@@ -39,6 +43,7 @@ const NOT_FOUND_TEXTS: Record<AdminAction, string> = {
   deleteSeason: "Esta temporada já tinha sido apagada.",
   editCup: "Esta copa foi apagada, então não pode ser alterada.",
   mute: "Este jogador não existe mais.",
+  rejectShareClaim: "Este compartilhamento não existe mais.",
   resolvePaymentReview: "Este pagamento não existe mais.",
   rolloverSeason: SEASON_NOT_FOUND_TEXT,
   saveNews: "Esta notícia foi apagada, então não pode ser alterada.",
@@ -48,6 +53,8 @@ const NOT_FOUND_TEXTS: Record<AdminAction, string> = {
 
 /** Without a clear answer the action may have been done, so the admin must not just try again. */
 const UNKNOWN_RESULT_TEXTS: Record<AdminAction, string> = {
+  approveShareClaim:
+    "Não foi possível confirmar se o VIP foi entregue. Se o compartilhamento ainda estiver na lista, tente de novo: o VIP nunca é entregue duas vezes.",
   cancelSeasonStart: "Não foi possível confirmar se o início foi cancelado. Confira a lista antes de tentar de novo.",
   createCup: "Não foi possível confirmar se a copa foi criada. Confira a lista antes de tentar de novo.",
   createLeague: "Não foi possível confirmar se a liga foi criada. Confira a lista antes de tentar de novo.",
@@ -61,6 +68,8 @@ const UNKNOWN_RESULT_TEXTS: Record<AdminAction, string> = {
   deleteSeason: "Não foi possível confirmar se a temporada foi apagada. Confira a lista antes de tentar de novo.",
   editCup: "Não foi possível confirmar se as regras foram salvas. Confira a lista antes de tentar de novo.",
   mute: "Não foi possível confirmar se o jogador foi silenciado. Tente novamente.",
+  rejectShareClaim:
+    "Não foi possível confirmar se o compartilhamento foi recusado. Confira a lista antes de tentar de novo.",
   resolvePaymentReview:
     "Não foi possível confirmar se o pagamento foi marcado como resolvido. Confira a lista antes de tentar de novo.",
   rolloverSeason: "Não foi possível confirmar se a próxima temporada foi criada. Confira a lista antes de tentar de novo.",

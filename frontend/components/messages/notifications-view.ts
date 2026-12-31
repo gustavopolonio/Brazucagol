@@ -52,6 +52,11 @@ const DENIED_PROPOSAL_BY_REASON: Record<string, string> = {
   target_player_self_transferred: "O jogador trocou de clube, e a proposta do seu clube foi encerrada.",
 };
 
+const VIP_ORIGIN_BY_REASON: Record<string, string> = {
+  invite_reward: "Um amigo criou um jogador pelo seu convite.",
+  share_reward: "O seu Story no Instagram foi aprovado.",
+};
+
 /** The payload is not checked by the API client: anything that is not the expected type counts as missing. */
 function getText(payload: Payload, field: string): string | null {
   const value = payload[field];
@@ -191,6 +196,14 @@ function getSystemText(payload: Payload): NotificationText {
   return { authorName: "Sistema", body: "Você recebeu um novo aviso." };
 }
 
+function getVipText(payload: Payload): NotificationText {
+  const originText = getByReason(VIP_ORIGIN_BY_REASON, getText(payload, "reason"));
+
+  return originText
+    ? { authorName: "Sistema", body: `${originText}${getPrizeText(payload)} Já está no seu inventário.` }
+    : getItemText(payload, "VIP");
+}
+
 /** Never shows the text of the server, which is in English. */
 export function getNotificationText({ payload, type }: PlayerNotification): NotificationText {
   switch (type) {
@@ -244,12 +257,7 @@ export function getNotificationText({ payload, type }: PlayerNotification): Noti
   }
 
   case "vip_received":
-    return getText(payload, "reason") === "invite_reward"
-      ? {
-        authorName: "Sistema",
-        body: `Um amigo criou um jogador pelo seu convite.${getPrizeText(payload)} Já está no seu inventário.`,
-      }
-      : getItemText(payload, "VIP");
+    return getVipText(payload);
 
   default:
     return { authorName: "Sistema", body: "Você recebeu um novo aviso." };

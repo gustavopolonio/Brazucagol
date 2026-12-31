@@ -6,6 +6,7 @@ import {
   buildHourlyLeaderboardKey,
   buildLeaderboardCacheRoundKey,
   LEADERBOARD_CACHE_HOUR_KEY,
+  LEADERBOARD_CACHE_KEY_PATTERN,
   LEADERBOARD_CACHE_SEASON_KEY,
 } from "@/redis/keys/leaderboard";
 import { LeaderboardSnapshot } from "@/types/leaderboard.types";
@@ -75,6 +76,34 @@ export async function getCachedRoundLeaderboard(
 
 export async function deleteCachedSeasonLeaderboard(): Promise<void> {
   await redisClient.del(LEADERBOARD_CACHE_SEASON_KEY);
+}
+
+/**
+ * The snapshots have the names of the players, and the ones of finished rounds never expire. The worker
+ * creates again the ones in progress.
+ */
+export async function deleteCachedLeaderboardsWithPlayer(playerId: string): Promise<void> {
+  let cursor = "0";
+
+  do {
+    const [nextCursor, cacheKeys] = await redisClient.scan(
+      cursor,
+      "MATCH",
+      LEADERBOARD_CACHE_KEY_PATTERN,
+      "COUNT",
+      1000
+    );
+
+    for (const cacheKey of cacheKeys) {
+      const snapshot = await loadCachedLeaderboard(cacheKey);
+
+      if (snapshot?.some((entry) => entry.playerId === playerId)) {
+        await redisClient.del(cacheKey);
+      }
+    }
+
+    cursor = nextCursor;
+  } while (cursor !== "0");
 }
 
 interface GetPlayerHourGoalsProps {

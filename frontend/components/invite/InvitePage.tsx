@@ -1,6 +1,7 @@
 "use client";
 
 import { Copy, Share2, UserPlus } from "lucide-react";
+import Link from "next/link";
 
 import { getInvitedText } from "@/components/invite/invite-view";
 import { useInvite, useInviteLink } from "@/components/invite/useInvite";
@@ -38,6 +39,13 @@ export function InvitePage() {
                 </p>
                 <InviteLinkBox code={invite.code} />
                 <InviteProgress invite={invite} />
+                <p className="text-sm font-semibold">
+                  Quer mais um VIP?{" "}
+                  <Link className="font-black text-[var(--homepage-highlight-label)] underline" href="/compartilhar">
+                    Compartilhe o seu jogador no Instagram
+                  </Link>
+                  .
+                </p>
               </div>
             )}
           </ServerDataContent>

@@ -185,6 +185,7 @@ Each row of `player_items` and `club_items` is a lot: items of one kind that exp
 | Given by the club to a player                     | With the lot of the club: giving it does not renew it           | The one of the lot   |
 | Purchased                                         | Never. Items that are not a VIP do not expire either            | `never`              |
 | Reward of an invited friend                       | Never                                                           | `never`              |
+| Reward of a Story on Instagram                    | Never                                                           | `never`              |
 
 - The end of the next season is read from its dates, so it follows a pause or a new start. While that season has no
   dates, `expiresAt` is null and the VIP can be used.
@@ -324,7 +325,8 @@ tab with the previous frontend cannot save the avatar until it is reloaded.
 `GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,
 club and role, stats, achievements, titles and history. The response has a strict schema, in
 `src/services/publicPlayerProfile.ts`: a private field (user, email, coins, items, VIP, mute of the chat) makes the request
-fail instead of being sent. An unknown or deleted player is a 404, and an id that is not a UUID is a 400.
+fail instead of being sent. An unknown player is a 404, and an id that is not a UUID is a 400. A deleted player has
+`isDeleted: true`, no avatar, no club and no position, and "Jogador aposentado" as the name. The rest of the history stays.
 
 - `stats.rankingPosition` is the position in `GET /rankings/all-time`, which counts only finished matches. The goals and the
   attempts also have the match in progress, like in `GET /players/me`.
@@ -336,6 +338,39 @@ fail instead of being sent. An unknown or deleted player is a 404, and an id tha
 - `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
   match of the competition started.
 - `transfers` are the last 50 completed ones, newest first.
+
+## Account deletion
+
+`DELETE /users` deletes the account of the session (`services/accountDeletion.ts`). It is a soft delete that takes out what tells
+who the person is, in one transaction. It cannot be undone.
+
+| Data                                                                   | What happens                                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `users`: name, e-mail, image                                           | "Jogador aposentado", `deleted-<user id>@deleted.invalid`, null   |
+| `players`: name, avatar, reason of a mute                              | "Jogador aposentado", null, null                                 |
+| Sessions (IP address and browser), linked accounts, saved avatars      | Deleted                                                          |
+| Instagram account in the share claims                                  | `del-<player id in base 36>`; a pending claim is rejected         |
+| Club membership and cup squads                                         | The player leaves; the row of the membership stays as history     |
+| Ids, matches, goals, rankings, achievements, items, transfers, invites | Kept. The invites only have the hash of the e-mail               |
+| Notifications                                                          | Kept: they have no name nor e-mail, and count the past placements |
+| Chat messages, also the private ones                                   | Kept as they were written, under "Jogador aposentado"            |
+| `payment_orders` and `payment_transactions`                            | Kept as they are, **with the e-mail of the buyer** (`buyer_email`) |
+
+- The nickname, the e-mail of Google and the Instagram account are free at once. The new account of the same person starts from zero.
+- A president or vice-president can delete the account. The club has no president until a member claims it, as after a transfer.
+- The pending share claim is rejected with the reason `account deleted` and without an admin (`reviewed_by` is null), and never pays.
+  The other claims keep the status and the review. The "-" of `del-...` cannot be in a real Instagram account.
+- Locks: the user, then the share claims, then the player. The approval of a claim locks the claim and then the player, so there
+  is no deadlock: the reward is paid before the deletion, or not at all. The creation of a claim locks the user
+  first, so none is created while the account is being deleted.
+- Rankings by hour, round and season keep the place of the player as "Jogador aposentado". The all-time ranking leaves the
+  player out. After the commit, the sockets are disconnected, the presence is cleared and the cached leaderboards with the
+  player are deleted from Redis. A failure there is only logged (`[account_deletion]`).
+- Answers: 204, 401 without a session (also the second time), 403 for an admin, 404 when another request is deleting it. The
+  account of an admin can only be deleted after its `role` is changed back in the database.
+- There is no change of the schema. Accounts deleted by a version from before this one still have the name and the e-mail
+  in the database, but no route shows the name in the profile, the chat or the rankings. The ones deleted by a version from
+  before the share claims were cleaned still have the Instagram account there.
 
 ## Invite a friend
 
@@ -361,6 +396,39 @@ that never expires, up to 10 times. The invited player gets nothing. The numbers
    unique indexes on the invited player and on the fingerprint of the e-mail. No row is changed or deleted, and the previous
    version keeps working.
 2. Start the API and the workers with the new version. It does not work without the first step.
+
+## Share on Instagram
+
+A player posts a Story that tags the official account of the game, and then sends the `@` of the Instagram account. A Story ends in 24
+hours and we do not use the API of Instagram, so an admin looks for the mention in the official account and approves or
+rejects the claim. An approved claim gives 1 VIP of 24 hours that never expires, once for each player (`config/shareRewards.ts`).
+
+| Endpoint                                         | Who    | Body                  | What it does                                                          |
+| ------------------------------------------------ | ------ | --------------------- | --------------------------------------------------------------------- |
+| `GET /players/me/share-claims`                   | Player |                       | `{ claim }`: the pending or approved one, or the last that was rejected with its `rejectReason`. `null` without any |
+| `POST /players/me/share-claims`                  | Player | `{ instagramHandle }` | Sends a claim. The handle has 1 to 30 letters, numbers, `.` and `_`, with or without `@` |
+| `GET /admin/share-claims?status&page&limit`      | Admin  |                       | `{ claims, page, limit, total }`: first the pending ones, from the oldest |
+| `POST /admin/share-claims/:shareClaimId/approve` | Admin  |                       | Gives the reward. `{ isRepeated: true }` when it was already given     |
+| `POST /admin/share-claims/:shareClaimId/reject`  | Admin  | `{ reason }`          | The reason is required, and the player reads it                        |
+
+Refusals answer `{ error, message }`, where `error` is a code of `services/shareClaimError.ts`.
+
+- A player has one pending claim at a time, and none after the reward. After a rejection another one can be sent. An Instagram account, in
+  any case, is in the pending or approved claim of only one player, and is free after that player is deleted (see "Account
+  deletion"). Unique indexes of `player_share_claims` guarantee all of it.
+- The approval saves the status, the admin (`reviewed_by`), the VIP and the `vip_received` notification (`reason: "share_reward"`) in one
+  transaction. Only the one that takes the claim out of `pending` gives the VIP, so two approvals at the same time, or a
+  repeated one, never give two. An approved claim cannot be rejected, nor a rejected one approved: the player sends another.
+- Without a VIP of 24 hours in the store (`pnpm seed:store-items`) the approval is refused (`share_reward_item_missing`) and the claim
+  stays pending. The deletion of an account closes its pending claim. One that is still pending, from a deletion by an older
+  version, can only be rejected (`share_claim_player_deleted`).
+- Nothing proves that the Instagram account is of the player: the admin compares the Story, which has the name of the player, with the claim.
+
+### Upgrade of a database from before the claims
+
+1. `pnpm db:push` adds the table `player_share_claims`, empty, with its indexes, and the types `share_network` and `share_claim_status`. No
+   row is changed or deleted, and the previous version keeps working.
+2. Start the API with the new version. It does not work without the first step.
 
 ## Rules and prizes
 

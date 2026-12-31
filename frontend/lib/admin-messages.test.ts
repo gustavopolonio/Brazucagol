@@ -5,6 +5,7 @@ import { getAdminErrorFeedback, type AdminAction } from "./admin-messages.ts";
 import { ApiError, NO_RESPONSE_STATUS } from "./api-client.ts";
 
 const ACTIONS: AdminAction[] = [
+  "approveShareClaim",
   "cancelSeasonStart",
   "createCup",
   "createLeague",
@@ -17,6 +18,7 @@ const ACTIONS: AdminAction[] = [
   "deleteSeason",
   "editCup",
   "mute",
+  "rejectShareClaim",
   "resolvePaymentReview",
   "rolloverSeason",
   "saveNews",

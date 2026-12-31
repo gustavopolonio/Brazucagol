@@ -46,6 +46,8 @@ export type PublicPlayerProfile = {
   club: (ProfileClub & { role: string }) | null;
   clubTitles: ClubTitle[];
   id: string;
+  /** The account was deleted. `name` is a placeholder, and there is no avatar and no club. */
+  isDeleted: boolean;
   level: { iconUrl: string | null; id: number; name: string | null };
   name: string;
   /** Only the positions that the player already had, from the best one. */
@@ -144,7 +146,7 @@ function readProfile(response: unknown): PublicPlayerProfile {
     throw new Error("The API answered with a profile that cannot be read");
   }
 
-  const { achievements, avatar, clubTitles, rankingPlacements, seasonPlacements, transfers } =
+  const { achievements, avatar, clubTitles, isDeleted, rankingPlacements, seasonPlacements, transfers } =
     response as Unverified<PublicPlayerProfile> & object;
   const placements = rankingPlacements as Unverified<PublicPlayerProfile["rankingPlacements"]>;
   const { club, id, level, name, stats } = response;
@@ -155,6 +157,8 @@ function readProfile(response: unknown): PublicPlayerProfile {
     club,
     clubTitles: readList(clubTitles, isClubTitle),
     id,
+    // Missing in an older backend, which has no profile of deleted players.
+    isDeleted: isDeleted === true,
     level,
     name,
     rankingPlacements: {
@@ -170,7 +174,7 @@ function readProfile(response: unknown): PublicPlayerProfile {
 
 export function createPublicProfileApi(client: ApiClient) {
   return {
-    /** `null` when the player does not exist or was deleted. Does not ask for a session. */
+    /** `null` when the player does not exist. Does not ask for a session. */
     async getPublicProfile(playerId: string, signal?: AbortSignal): Promise<PublicPlayerProfile | null> {
       let response: unknown;
 

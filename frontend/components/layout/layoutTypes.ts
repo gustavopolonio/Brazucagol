@@ -16,7 +16,7 @@ export type MenuItem = {
 export type AccountOption = {
   label: string;
   href?: string;
-  iconName: "mail" | "user" | "arrow-left-right" | "backpack" | "user-plus" | "settings";
+  iconName: "mail" | "user" | "arrow-left-right" | "backpack" | "user-plus" | "share" | "settings";
   primaryColor: string;
   secondaryColor: string;
   unreadCount?: number;

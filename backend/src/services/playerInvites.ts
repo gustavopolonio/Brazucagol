@@ -5,20 +5,15 @@ import {
 } from "@/config/invites";
 import { type StoreItem } from "@/db/schema";
 import { db, type Transaction } from "@/lib/drizzle";
-import { NEVER_EXPIRES } from "@/repositories/itemLots";
 import { countPlayerInvites, tryCreatePlayerInvite } from "@/repositories/playerInvitesRepository";
-import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
-import {
-  createPlayerNotification,
-  type PlayerNotificationRow,
-} from "@/repositories/playerNotificationsRepository";
+import { type PlayerNotificationRow } from "@/repositories/playerNotificationsRepository";
 import {
   assignPlayerInviteCode,
   getPlayerByInviteCodeForUpdate,
   getPlayerInviteCodeByUserId,
 } from "@/repositories/playerRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
-import { toItemLot } from "@/services/itemLots";
+import { givePermanentVipReward } from "@/services/permanentVipReward";
 import { getEmailFingerprint } from "@/utils/emailFingerprint";
 import { generateInviteCode, isInviteCode } from "@/utils/inviteCode";
 
@@ -101,7 +96,14 @@ export async function registerPlayerInvite({
   });
 
   return isInviteCreated && vipItem
-    ? giveInviteReward({ transaction, playerId: inviter.id, vipItem })
+    ? givePermanentVipReward({
+        transaction,
+        playerId: inviter.id,
+        vipItemId: vipItem.id,
+        vipDurationSeconds: INVITE_REWARD_VIP_DURATION_SECONDS,
+        quantity: INVITE_REWARD_VIP_QUANTITY,
+        reason: INVITE_REWARD_REASON,
+      })
     : null;
 }
 
@@ -119,37 +121,4 @@ async function findRewardVipItem(transaction: Transaction): Promise<Pick<StoreIt
   }
 
   return vipItem;
-}
-
-interface GiveInviteRewardParams {
-  transaction: Transaction;
-  playerId: string;
-  vipItem: Pick<StoreItem, "id">;
-}
-
-async function giveInviteReward({
-  transaction,
-  playerId,
-  vipItem,
-}: GiveInviteRewardParams): Promise<PlayerNotificationRow> {
-  await upsertPlayerItemQuantityIncrease({
-    db: transaction,
-    playerId,
-    itemId: vipItem.id,
-    quantityToIncrease: INVITE_REWARD_VIP_QUANTITY,
-    expiry: NEVER_EXPIRES,
-  });
-
-  return createPlayerNotification({
-    db: transaction,
-    playerId,
-    type: "vip_received",
-    payload: {
-      itemId: vipItem.id,
-      quantity: INVITE_REWARD_VIP_QUANTITY,
-      lots: [toItemLot({ ...NEVER_EXPIRES, quantity: INVITE_REWARD_VIP_QUANTITY })],
-      vipDurationSeconds: INVITE_REWARD_VIP_DURATION_SECONDS,
-      reason: INVITE_REWARD_REASON,
-    },
-  });
 }

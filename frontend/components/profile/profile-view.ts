@@ -47,6 +47,7 @@ export function toPlayerProfileData({
   avatar,
   club,
   clubTitles,
+  isDeleted,
   level,
   name,
   rankingPlacements,
@@ -84,6 +85,7 @@ export function toPlayerProfileData({
       })),
     },
     isCaptain: club?.role === "captain",
+    isDeleted,
     kickSummaryStats: [
       { label: "Gols", value: formatCount(stats.totalGoals) },
       { label: "Temporada", value: formatCount(stats.seasonGoals) },

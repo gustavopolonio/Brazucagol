@@ -17,6 +17,9 @@ export function buildLeaderboardCacheRoundKey(roundId: string) {
   return `cache:v1:leaderboard:round:${roundId}`;
 }
 
+/** Every key above that starts with "cache", for SCAN. */
+export const LEADERBOARD_CACHE_KEY_PATTERN = "cache:v1:leaderboard:*";
+
 export function buildSeasonRecordHourProcessedKey(hourKey: string) {
   return `season_record:v1:hour_processed:${hourKey}`;
 }

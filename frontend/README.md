@@ -14,6 +14,7 @@ Copy `.env.example` to `.env.local`.
 | Variable | Meaning |
 | --- | --- |
 | `NEXT_PUBLIC_SERVER_URL` | Public origin of the API and of the socket, without a path. Read when the app is built. |
+| `NEXT_PUBLIC_INSTAGRAM_HANDLE` | Instagram account of the game, which the players tag in `/compartilhar`. Without it, `brazucagol`. Read when the app is built. |
 
 **Without `NEXT_PUBLIC_SERVER_URL` the app runs on mock data**: every screen opens without login, and there is
 no session, API request or socket. This is only for working on the screens without a backend. Always set it in
@@ -60,6 +61,10 @@ player sees "Crie seu jogador" (#181).
   `stores/playerProfileStore.ts` and loads again after each goal. `PlayerLink.tsx` is the link to it, in `/ranking`, in
   the members of a club and in the header of a private chat. "Mensagem privada" sends with the chat client, with the same
   draft of that chat. With mock data there is only one profile, so no name is a link.
+- `components/settings/DeleteAccountModal.tsx`: "Excluir conta" in `/configuracoes`. The nickname has to be typed as it is. It
+  calls `DELETE /users`, logs out and opens `/entrar` as a new page, so that nothing of the player stays in memory. A failure
+  keeps the window open with "Tentar novamente". With mock data it only closes the window. What the API deletes and keeps is
+  in "Account deletion" of the README of the backend.
 - `lib/game-status.ts`: `getGameStatusClient()` keeps `stores/gameStatusStore.ts` equal to `GET /game/status` (season, round
   and time of the server), for the top bar (`components/layout/RoundClock.tsx`). The clock counts to the end of the round, or
   to the start of the next one. How long is left comes only from the dates of the server, so a device with a wrong clock shows
@@ -91,7 +96,7 @@ player sees "Crie seu jogador" (#181).
   lines of quotes, 500 lines of `---` or `===`, or 4,500 marks of bold and italics. The title and the summary are always
   plain text. It uses `react-markdown`, which never renders HTML by default, and `remark-breaks`, for
   the single line breaks: about 37 KB (gzip), loaded only by `/noticias/[newsId]` and `/admin`.
-- `components/session/AdminGuard.tsx`: shows `/admin` and `/admin/pagamentos` only when the `role` of the session is `admin` (the `admin` status
+- `components/session/AdminGuard.tsx`: shows `/admin`, `/admin/pagamentos` and `/admin/compartilhamentos` only when the `role` of the session is `admin` (the `admin` status
   of `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
   `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
   a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`,
@@ -113,6 +118,9 @@ player sees "Crie seu jogador" (#181).
   screen then says that nothing was credited. "Resolvido" only takes the payment out of the list: never use it after a credit,
   which already does that. `lib/admin-payment-messages.ts` has the text of each refusal, in Portuguese. A test reads the
   reasons and the status of the orders from the backend: a new one without a text fails it.
+- `components/admin/share-claims`: `/admin/compartilhamentos`, the Stories that the players say to have posted and that wait for an
+  admin (`GET /admin/share-claims?status=pending`). "Aprovar" gives the VIP and is safe to repeat. "Recusar" needs a reason, which
+  the player reads. See "Share on Instagram" in `backend/README.md`.
 - `lib/item-lots.ts`: when the items expire (#227), for `/inventario`, "Cofre" and "Gestão" of a club. It needs a backend with
   the `lots` and `expiredItems` of `GET /players/items` and `GET /clubs/:clubId/items` (PR #230): without them these screens show
   an error. The server says what expired; the device only counts the days, in Brasília time. The notifications have their own
@@ -149,6 +157,12 @@ player sees "Crie seu jogador" (#181).
   without saying so, and a `ref` that is not a code is never kept. Without `localStorage` the code stays in the address.
 - `components/invite/InvitePage.tsx`: `/convidar`, with the link of the player and how many rewards it already gave
   (`GET /players/me/invite`). "Compartilhar" is only in the browsers that have it. See "Invite a friend" in `backend/README.md`.
+- `components/share/SharePage.tsx`: `/compartilhar`, with the image for the Story, the account to tag, and the `@` that the player
+  sends to an admin. `lib/instagram.ts` is the only place with the official account. The image (PNG, 1080x1920) is made in the browser:
+  `components/avatar3d/Avatar3dPicture.tsx` draws the avatar once in a hidden canvas, and `story-image.ts` puts it on the
+  background of the player with the texts. The crest comes through the image optimizer of Next, because the browser refuses to
+  save a canvas with an image of another site. A crest that does not load is left out. On a phone the button opens the share
+  sheet with the file; anywhere else, or if the browser refuses, it downloads the image.
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -191,7 +205,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The profile does not show the representative of the club nor the bio, which the backend does not have. The position is
   the one of `/ranking`, which counts only finished matches, and the goals include the match in progress. The profile of
   another player does not change by itself while it is open.
-- A deleted player has no profile: the screen says that the player was not found. The ranking of the home has no links.
+- The profile of a deleted player is "Jogador aposentado", with the history, the default avatar and no private message. The
+  ranking of the home has no links.
+- An account without a player cannot be deleted in the app, because `/configuracoes` asks for a player. An admin cannot either:
+  the API refuses it.
 - The options of the avatar that cost coins are not charged yet, and the API accepts them from everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
@@ -286,6 +303,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   bought, not the free transfer pass nor the prizes.
 - `/convidar` does not change by itself when a friend creates a player: the reward shows up when the screen is opened again. The
   notification arrives at once. The copy button needs https or localhost: in another address the player copies the link by hand.
+- `/compartilhar` does not change by itself when an admin decides: the player opens it again. An approval also sends a notification, a
+  rejection does not. The share sheet needs https, and nothing tells the app if the player really posted the image. The avatar
+  has the default kit, not the colors of the club, as in the other screens.
 - Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
   there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
