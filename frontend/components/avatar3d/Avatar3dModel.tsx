@@ -2,15 +2,15 @@
 
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 import type { Avatar3dQuality } from "@/stores/avatar3dQualityStore";
 
 import type { Avatar3dAnimation, Avatar3dConfig, Avatar3dKit } from "./avatar3dConfig";
-import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor } from "./avatar3dMaterials";
-import { createShirtNumberTexture, createStripeTexture } from "./avatar3dTextures";
+import { createAvatar3dMaterial, isAvatar3dMaterial, updateLipColor, updateShirtCrest } from "./avatar3dMaterials";
+import { createChestBandsTexture, createShirtNumberTexture, createStripeTexture, separateSleeves } from "./avatar3dTextures";
 
 export const AVATAR_3D_MODEL_URL = "/avatar/avatar.glb";
 // The model is packed with meshopt. drei would prepare the Draco decoder too, which comes from an external server.
@@ -86,6 +86,33 @@ function getMaterialColors(config: Avatar3dConfig, clubKit: Avatar3dKit): Record
   };
 }
 
+function createShirtTexture({ shirtPattern, shirtColor, shirtStripeColor, shirtBandColors = [], shirtSideColor }: Avatar3dKit) {
+  if (shirtPattern === "chestBands") return createChestBandsTexture(shirtColor, shirtBandColors, shirtSideColor);
+  return createStripeTexture(shirtPattern, shirtColor, shirtStripeColor);
+}
+
+/** The crest as a texture, or null while it loads and when it fails. */
+function useCrestTexture(crestUrl: string | undefined): THREE.Texture | null {
+  const [loadedCrest, setLoadedCrest] = useState<{ crestUrl: string; texture: THREE.Texture } | null>(null);
+
+  useEffect(() => {
+    if (!crestUrl) return;
+    let isCurrent = true;
+    // The loader asks for the picture with CORS: without it WebGL refuses pictures of other servers.
+    const texture = new THREE.TextureLoader().load(crestUrl, () => {
+      if (isCurrent) setLoadedCrest({ crestUrl, texture });
+    });
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 16;
+    return () => {
+      isCurrent = false;
+      texture.dispose();
+    };
+  }, [crestUrl]);
+
+  return loadedCrest?.crestUrl === crestUrl ? (loadedCrest?.texture ?? null) : null;
+}
+
 function isOptionVisible(slot: string, option: string, config: Avatar3dConfig, isCaptain: boolean): boolean {
   switch (slot) {
   case "hair":
@@ -134,8 +161,9 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
   const leadingWeightsRef = useRef(new Map<THREE.AnimationAction, number>());
   const clipName = animation === "idle" ? BUILD_IDLE_CLIPS[config.build] : animation;
 
-  const { shirtPattern, shirtColor, shirtStripeColor, shortsPattern, shortsColor, shortsStripeColor } = clubKit;
-  const shirtTexture = useMemo(() => createStripeTexture(shirtPattern, shirtColor, shirtStripeColor), [shirtPattern, shirtColor, shirtStripeColor]);
+  const { shortsPattern, shortsColor, shortsStripeColor } = clubKit;
+  const shirtTexture = useMemo(() => createShirtTexture(clubKit), [clubKit]);
+  const crestTexture = useCrestTexture(clubKit.crestUrl);
   const shortsTexture = useMemo(() => createStripeTexture(shortsPattern, shortsColor, shortsStripeColor), [shortsPattern, shortsColor, shortsStripeColor]);
   const numberTexture = useMemo(() => createShirtNumberTexture(config.shirtNumber), [config.shirtNumber]);
 
@@ -147,6 +175,7 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
       if (!object.geometry.hasAttribute("normal")) object.geometry.computeVertexNormals();
       const sourceMaterial = object.material as THREE.Material;
       object.userData.materialKey = sourceMaterial.name;
+      if (sourceMaterial.name === "shirt") separateSleeves(object.geometry);
       const material = createAvatar3dMaterial(sourceMaterial.name, object.name, object.geometry.hasAttribute("color"), quality);
       object.material = material;
       object.castShadow = !material.transparent;
@@ -195,7 +224,11 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
         const texture = textures[materialKey] ?? null;
         const isStriped = texture !== null && materialKey !== "number";
         object.material.color.set(isStriped ? "#ffffff" : (colors[materialKey] ?? "#ffffff"));
+        if (object.name.startsWith("SleeveCuff") && clubKit.shirtCuffColor) object.material.color.set(clubKit.shirtCuffColor);
         updateLipColor(object.material);
+        updateShirtCrest(object.material, crestTexture, clubKit.crestPosition ?? "left");
+        // The generic crest of the model gives its place to the real one.
+        if (materialKey === "crest" || materialKey === "crest_detail") object.visible = !clubKit.crestUrl;
         if (object.material.map !== texture) {
           object.material.map = texture;
           object.material.needsUpdate = true;
@@ -208,7 +241,7 @@ export function Avatar3dModel({ config, clubKit, isCaptain, animation, quality }
         }
       }
     });
-  }, [clonedScene, clubKit, config, isCaptain, numberTexture, shirtTexture, shortsTexture]);
+  }, [clonedScene, clubKit, config, crestTexture, isCaptain, numberTexture, shirtTexture, shortsTexture]);
 
   useEffect(() => {
     const action = clipName === null ? null : actions[clipName];

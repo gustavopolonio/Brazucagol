@@ -309,6 +309,78 @@ function addShadowRelief(material: Avatar3dMaterial) {
   material.customProgramCacheKey = () => "avatar-shadow-relief";
 }
 
+// The front and the back pieces of the shirt, without the loose sleeves.
+const SHIRT_BODY_PREFIX = "Torso";
+// Resting position in meters: middle of the crest, and the size of the square it fits in.
+const CREST_PLACES = {
+  left: { center: new THREE.Vector2(0.07, 1.322), size: 0.072 },
+  center: { center: new THREE.Vector2(0, 1.222), size: 0.13 },
+};
+
+type ShirtCrestUniforms = {
+  crestMap: { value: THREE.Texture | null };
+  crestCenter: { value: THREE.Vector2 };
+  crestSize: { value: THREE.Vector2 };
+  crestOpacity: { value: number };
+};
+
+/** Prints the crest on the cloth, straight from the front: it follows the folds, the builds and the animations. */
+function addShirtCrest(material: Avatar3dMaterial) {
+  const uniforms: ShirtCrestUniforms = {
+    crestMap: { value: null },
+    crestCenter: { value: new THREE.Vector2() },
+    crestSize: { value: new THREE.Vector2(1, 1) },
+    crestOpacity: { value: 0 },
+  };
+  material.userData.shirtCrest = uniforms;
+  const compileSurface = material.onBeforeCompile.bind(material);
+  const surfaceKey = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    compileSurface(shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCrestPosition;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCrestPosition = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vCrestPosition;
+        uniform sampler2D crestMap;
+        uniform vec2 crestCenter;
+        uniform vec2 crestSize;
+        uniform float crestOpacity;`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        {
+          vec2 crestUv = (vCrestPosition.xy - crestCenter) / crestSize + 0.5;
+          vec4 crestColor = texture2D(crestMap, crestUv);
+          bool isOnCrest = vCrestPosition.z > 0.0 && all(greaterThan(crestUv, vec2(0.0))) && all(lessThan(crestUv, vec2(1.0)));
+          #ifdef USE_COLOR
+            crestColor.rgb *= vColor.rgb;
+          #endif
+          diffuseColor.rgb = mix(diffuseColor.rgb, crestColor.rgb, isOnCrest ? crestColor.a * crestOpacity : 0.0);
+        }`,
+      );
+  };
+  material.customProgramCacheKey = () => `${surfaceKey}-crest`;
+}
+
+/** Null takes the crest away. The picture has to be loaded already. */
+export function updateShirtCrest(material: Avatar3dMaterial, crestTexture: THREE.Texture | null, position: "left" | "center") {
+  const uniforms = material.userData.shirtCrest as ShirtCrestUniforms | undefined;
+  if (!uniforms) return;
+  uniforms.crestMap.value = crestTexture;
+  uniforms.crestOpacity.value = crestTexture ? 1 : 0;
+  if (!crestTexture) return;
+  const { width, height } = crestTexture.image as { width: number; height: number };
+  const { center, size } = CREST_PLACES[position];
+  uniforms.crestCenter.value.copy(center);
+  uniforms.crestSize.value.set(width, height).multiplyScalar(size / Math.max(width, height));
+}
+
 export type Avatar3dMaterial = THREE.MeshPhysicalMaterial | THREE.MeshLambertMaterial;
 
 export function isAvatar3dMaterial(material: unknown): material is Avatar3dMaterial {
@@ -339,9 +411,11 @@ export function createAvatar3dMaterial(materialName: string, meshName: string, h
     emissive: meshName.startsWith("EyeShine") ? "#ffffff" : "#000000",
   };
   const hasLipGlow = hasVertexColors && meshName.startsWith(LIP_MESH_PREFIX);
+  const isShirtBody = materialName === "shirt" && meshName.startsWith(SHIRT_BODY_PREFIX);
   if (quality === "low") {
     const simpleMaterial = new THREE.MeshLambertMaterial(sharedSettings);
     if (hasLipGlow) addLipGlow(simpleMaterial);
+    if (isShirtBody) addShirtCrest(simpleMaterial);
     return simpleMaterial;
   }
   const material = new THREE.MeshPhysicalMaterial({
@@ -357,6 +431,7 @@ export function createAvatar3dMaterial(materialName: string, meshName: string, h
   });
   if (surface.detail) addSurfaceDetail(material, surface.detail);
   if (hasLipGlow) addLipGlow(material);
+  if (isShirtBody) addShirtCrest(material);
   if (EYE_MATERIALS.has(materialName)) addShadowRelief(material);
   return material;
 }

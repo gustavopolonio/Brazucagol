@@ -7,10 +7,21 @@ export type Avatar3dAnimation = "idle" | "run" | "celebrate";
 // The club's kit. Players do not choose it: it comes from the club they belong to.
 export type Avatar3dKit = {
   // "stripes" = vertical stripes, "hoops" = horizontal bands; both alternate shirtColor and shirtStripeColor.
-  shirtPattern: "solid" | "stripes" | "hoops";
+  // "chestBands" = a few bands across the chest (shirtBandColors) over a plain shirtColor.
+  shirtPattern: "solid" | "stripes" | "hoops" | "chestBands";
+  // From top to bottom. Only for "chestBands".
+  shirtBandColors?: string[];
+  // Thin lines down the sides of the shirt. Only for "chestBands".
+  shirtSideColor?: string;
   shirtStripeColor: string;
   shirtColor: string;
   shirtTrimColor: string;
+  // The end of the sleeves. Without it they take shirtTrimColor, like the collar.
+  shirtCuffColor?: string;
+  // Picture of the club crest (its server must allow CORS). Without it the shirt shows the generic crest of the model.
+  crestUrl?: string;
+  // "left" = over the heart, "center" = big, in the middle of the chest.
+  crestPosition?: "left" | "center";
   // Color of the shirt number (chest, back and shorts).
   numberColor: string;
   // "stripes" alternates shortsColor and shortsStripeColor, lined up with the shirt stripes.
