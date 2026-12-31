@@ -6,7 +6,7 @@ import { useServerList } from "@/components/session/useServerList";
 import { ServerListContent } from "@/components/ui/ServerListContent";
 import { competitionsApi } from "@/lib/competitions-api";
 
-async function loadSeasonRecordCards(signal: AbortSignal): Promise<SeasonRecordCard[]> {
+export async function loadSeasonRecordCards(signal: AbortSignal): Promise<SeasonRecordCard[]> {
   const currentSeason = await competitionsApi.getCurrentSeason(signal);
 
   return currentSeason ? toSeasonRecordCards(await competitionsApi.getSeasonRecords(currentSeason.id, signal)) : [];

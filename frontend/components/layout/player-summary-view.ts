@@ -2,6 +2,7 @@ import type { PlayerProfile } from "@/lib/player-profile-api";
 
 import { brasiliaTimeLabel, formatBrasiliaDateTime } from "../../lib/brasiliaTime.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
+import { isColor } from "../clubs/club-view.ts";
 
 export type HeaderSummary = {
   goalsText: string;
@@ -56,6 +57,13 @@ export function toHeaderSummary({ coins, playerLevel, profile, totalGoals }: Hea
 
 function getPercent(value: number | null, total: number | undefined): number {
   return value !== null && total ? Math.min(100, (value / total) * 100) : 0;
+}
+
+/** The main color of the club, or the color of the text around the shirt when there is none to show. */
+export function getShirtColor(profile: Pick<PlayerProfile, "club"> | null): string {
+  const primaryColor = profile?.club?.primaryColor;
+
+  return primaryColor && isColor(primaryColor) ? primaryColor : "currentColor";
 }
 
 /** The server says if the VIP is active, because the clock of this device can be wrong. */

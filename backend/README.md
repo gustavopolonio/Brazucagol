@@ -158,6 +158,22 @@ To add or delete a cup of the new season, send `cancel-start`, create or delete 
 5. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
    `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
 
+### Season and round for the clients
+
+These endpoints are public: they need no session.
+
+- `GET /game/status` answers `{ season, round, serverTime }`, for the clock of the header:
+  - `round` is the round in progress or, when there is none, the next one: `{ number, status, startsAt, endsAt }`. It is null
+    when no other round has a date. Clients count to `endsAt` when `status` is `in_progress`, and to `startsAt` when it is
+    `pending`.
+  - `season` is `{ id, name }` of that round. Without a round it is the current season, or null when no season has dates.
+  - `serverTime` is the time of the answer. Clients count from it, and not from the clock of the device.
+  - The status changes when the match lifecycle worker sees the time of the round
+    (`MATCH_LIFECYCLE_WORKER_INTERVAL_MS`), so for some seconds the round can be the previous one with its time over. No
+    socket event tells the change.
+- `GET /seasons/:seasonId/records` answers the hour and round records with `recordedAt`, when the value was saved: after the hour
+  or the round ended. A player who ties the record joins the `holders` and does not change the date.
+
 ## VIP expiry and active VIP limit
 
 Each row of `player_items` and `club_items` is a lot: items of one kind that expire together.

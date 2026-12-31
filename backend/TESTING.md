@@ -66,6 +66,9 @@ code, so their queries do not belong in the `repositories` layer.
 - Finish: winner, standings, total stats, club bonus, round prizes, next round started, once (I)
 - Cup draw: a winner is chosen and goes to the next match (I)
 - The last round makes the season ranking, records and league prizes payable (I)
+- `GET /game/status`: season, round and time of the server before, during and after the rounds, without a session (I)
+- `GET /seasons/:seasonId/records`: date of the record, kept when another player ties it (I)
+- `GET /players/me`: the color of the club (I)
 
 ### VIP
 
@@ -142,8 +145,8 @@ code, so their queries do not belong in the `repositories` layer.
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`, `GET /game-rules`, `POST /players` (the success and the 409 of requests at the same
-  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
+- HTTP routes, except `GET /game/status`, `GET /seasons/:seasonId/records`, `GET /players/me`,
+  `GET /players/me/cooldowns`, `GET /game-rules`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
   login and the return from Google; session and roles in the other routes
 - Payments: checkout, and the refusals of the webhook
 - Store purchases with coins

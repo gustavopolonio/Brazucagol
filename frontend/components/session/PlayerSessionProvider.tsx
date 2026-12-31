@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState
 import { useSession } from "@/lib/auth-client";
 import { getAvatarClient } from "@/lib/avatar";
 import { getGameSocketClient } from "@/lib/game-socket";
+import { getGameStatusClient } from "@/lib/game-status";
 import { getGameplayClient } from "@/lib/gameplay";
 import { startMessages } from "@/lib/messages";
 import { getPlayerProfileClient } from "@/lib/player-profile";
@@ -54,11 +55,13 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
     const gameplayClient = getGameplayClient();
     const playerProfileClient = getPlayerProfileClient();
     const avatarClient = getAvatarClient();
+    const gameStatusClient = getGameStatusClient();
     // Only one for all of them: a session that ended is refused to the profile, the avatar, the chat and the notifications.
     const reportSessionRefusal = limitSessionRefusals(() => handleSessionRefused());
     gameplayClient?.start();
     playerProfileClient?.start({ onSessionRefused: reportSessionRefusal });
     avatarClient?.start({ onSessionRefused: reportSessionRefusal });
+    gameStatusClient?.start({ onSessionRefused: reportSessionRefusal });
     const stopMessages = startMessages(reportSessionRefusal);
     gameSocketClient?.connect();
 
@@ -67,6 +70,7 @@ function ServerSessionProvider({ children }: Readonly<{ children: ReactNode }>) 
       gameplayClient?.stop();
       playerProfileClient?.stop();
       avatarClient?.stop();
+      gameStatusClient?.stop();
       gameSocketClient?.disconnect();
     };
   }, [status, userId]);

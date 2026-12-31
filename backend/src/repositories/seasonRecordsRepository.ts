@@ -117,7 +117,7 @@ export async function clearSeasonRecordHolders({
   await db.delete(seasonRecordHolders).where(eq(seasonRecordHolders.seasonRecordId, recordId));
 }
 
-export type SeasonRecordHolderRow = Pick<SeasonRecord, "type" | "recordValue"> & {
+export type SeasonRecordHolderRow = Pick<SeasonRecord, "type" | "recordValue" | "updatedAt"> & {
   player: Pick<Player, "id" | "name"> | null;
   club: Pick<Club, "id" | "name" | "logoUrl"> | null;
 };
@@ -147,6 +147,7 @@ export async function listSeasonRecordsWithHolders({
     .select({
       type: seasonRecords.type,
       recordValue: seasonRecords.recordValue,
+      updatedAt: seasonRecords.updatedAt,
       player: { id: players.id, name: players.name },
       club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
     })
