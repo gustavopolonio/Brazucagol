@@ -13,6 +13,7 @@ const NOW = Date.UTC(2026, 0, 1);
 const ONE_HOUR_MILLISECONDS = 60 * 60_000;
 const PROFILE: PlayerProfile = {
   club: null,
+  id: "player-id",
   isVipActive: false,
   level: { iconUrl: null, id: 2, name: "Sub-8", nextLevelRequiredTotalGoals: 280 },
   name: "Canhotinha10",

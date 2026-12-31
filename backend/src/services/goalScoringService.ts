@@ -1,3 +1,4 @@
+import { COIN_REWARD_BY_ACTION } from "@/config/goals";
 import { db } from "@/lib/drizzle";
 import { env } from "@/env";
 import { releaseCooldownIfTokenMatches, tryAcquireCooldown } from "@/services/cooldown";
@@ -26,7 +27,7 @@ import {
   incrementPlayerRoundStatsColumns,
 } from "@/repositories/playerRoundStatsRepository";
 import { getPlayerTotalStats } from "@/repositories/playerTotalStatsRepository";
-import { GoalActionType } from "@/types/goal.types";
+import { GoalActionType, ManualGoalActionType } from "@/types/goal.types";
 import { doesGoalCountForClub } from "@/services/cup/squad";
 import { resolveScoringSide } from "@/services/scoringSide";
 import { updateLeaderboardsForMatchGoal } from "@/services/leaderboardService";
@@ -94,26 +95,14 @@ function getPlayerRoundStatsColumns(actionType: GoalActionType): {
   throw new Error(`Unsupported action type: ${actionType}`);
 }
 
-type ManualGoalActionType = Exclude<GoalActionType, "auto">;
-
 const GOAL_PROBABILITY_BY_ACTION: Record<ManualGoalActionType, number> = {
   penalty: env.GOAL_PROBABILITY_PENALTY,
   free_kick: env.GOAL_PROBABILITY_FREE_KICK,
   trail: env.GOAL_PROBABILITY_TRAIL,
 };
 
-const COIN_REWARD_BY_ACTION: Partial<Record<GoalActionType, number>> = {
-  penalty: 10,
-  free_kick: 15,
-  trail: 25,
-};
-
 function rollGoalScoringChance(actionType: ManualGoalActionType) {
   return Math.random() < GOAL_PROBABILITY_BY_ACTION[actionType];
-}
-
-function resolveCoinReward(actionType: GoalActionType): number {
-  return COIN_REWARD_BY_ACTION[actionType] ?? 0;
 }
 
 export async function attemptGoalAction({
@@ -242,7 +231,7 @@ export async function attemptGoalAction({
           });
         }
 
-        const coinReward = resolveCoinReward(actionType);
+        const coinReward = COIN_REWARD_BY_ACTION[actionType];
 
         if (coinReward > 0) {
           const updatedPlayerCoins = await incrementPlayerCoins({

@@ -158,6 +158,22 @@ To add or delete a cup of the new season, send `cancel-start`, create or delete 
 5. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
    `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
 
+### Season and round for the clients
+
+These endpoints are public: they need no session.
+
+- `GET /game/status` answers `{ season, round, serverTime }`, for the clock of the header:
+  - `round` is the round in progress or, when there is none, the next one: `{ number, status, startsAt, endsAt }`. It is null
+    when no other round has a date. Clients count to `endsAt` when `status` is `in_progress`, and to `startsAt` when it is
+    `pending`.
+  - `season` is `{ id, name }` of that round. Without a round it is the current season, or null when no season has dates.
+  - `serverTime` is the time of the answer. Clients count from it, and not from the clock of the device.
+  - The status changes when the match lifecycle worker sees the time of the round
+    (`MATCH_LIFECYCLE_WORKER_INTERVAL_MS`), so for some seconds the round can be the previous one with its time over. No
+    socket event tells the change.
+- `GET /seasons/:seasonId/records` answers the hour and round records with `recordedAt`, when the value was saved: after the hour
+  or the round ended. A player who ties the record joins the `holders` and does not change the date.
+
 ## VIP expiry and active VIP limit
 
 Each row of `player_items` and `club_items` is a lot: items of one kind that expire together.
@@ -290,6 +306,46 @@ The endpoints need the session of an admin. The logs have the prefix `[payment]`
    or deleted, and the previous version keeps working. An enum value cannot be removed later.
 3. Start the API and the workers with the new version. The open orders older than one day expire. The webhook URLs of the old links have no
    token, so a late payment of one of them needs `reconcile`.
+
+## Public player profile
+
+`GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,
+club and role, stats, achievements, titles and history. The response has a strict schema, in
+`src/services/publicPlayerProfile.ts`: a private field (user, email, coins, items, VIP, mute of the chat) makes the request
+fail instead of being sent. An unknown or deleted player is a 404, and an id that is not a UUID is a 400.
+
+- `stats.rankingPosition` is the position in `GET /rankings/all-time`, which counts only finished matches. The goals and the
+  attempts also have the match in progress, like in `GET /players/me`.
+- `stats.seasonGoals` is null when no season has started, and `stats.roundGoals` when no round is in progress.
+  `stats.hourGoals` comes from the leaderboard of the hour in Redis. `stats.firstMatchAt` is the start of the first match in
+  which the player tried a goal.
+- `rankingPlacements` and `seasonPlacements` count the rankings that paid the player (top 3 of the hour, top 10 of the round
+  and of the season). They are read from the reward notifications, the only place that keeps them.
+- `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
+  match of the competition started.
+- `transfers` are the last 50 completed ones, newest first.
+
+## Rules and prizes
+
+`GET /game-rules` answers the rules and the prizes for `/regras` and `/premiacoes`. It is public, the same for everybody,
+and cached for one minute (`Cache-Control: public, max-age=60`), so a change can take that long to show up. Durations are in seconds.
+
+| Field           | What it has                                                                        | Where it is changed                              |
+| --------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `actions`       | Cooldowns, normal and with VIP, and the coins of each goal                         | `COOLDOWN_*` in the environment, `config/goals.ts` |
+| `vip`           | Limit of active VIP, durations of the VIP items and how each kind of VIP expires   | `config/vip.ts`, `store_items`                   |
+| `transfers`     | Free passes of a new player and time to answer a proposal                          | `config/transfers.ts`                            |
+| `rounds`        | Start hour, time zone and duration                                                 | `utils/index.ts`                                 |
+| `rankings`      | Prizes by placement of the hour, the round and the season                          | `config/playerPrizes.ts`                         |
+| `seasonRecords` | Prizes of the season records                                                       | `config/playerPrizes.ts`                         |
+| `league`        | Prizes by division and placement, win and draw bonus, clubs, promotions            | `config/clubPrizes.ts`, `config/league.ts`       |
+| `cupSquads`     | Limit of a squad, and what an empty one does                                       | `config/cupRules.ts`                             |
+| `currentSeason` | Cups of the season of `GET /seasons/current`, with their stored prizes and `usesSquads`. `null` without a season | `PATCH /admin/seasons/:seasonId/cups/:competitionId` |
+
+- These are the same constants and rows that the game uses to pay, so the screens follow a change without a change in the frontend.
+  A change in `config/` or in the environment needs a restart of the API **and** of the workers, which pay the prizes.
+- The prizes of a ranking have placements from 1, without gaps: the last one in the list is the last one that is paid. Each
+  VIP duration needs a VIP item in `seed-store-items.ts`, or nobody in that ranking is paid.
 
 ## Tests
 

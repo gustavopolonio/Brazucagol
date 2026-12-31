@@ -8,7 +8,15 @@ const REQUEST_TIMEOUT_MILLISECONDS = 8_000;
 /** The logged in player. Only the fields of `GET /players/me` that the app uses. */
 export type PlayerProfile = {
   /** `null` when the player has no club. */
-  club: { id: string; logoUrl: string | null; name: string; role: string | null } | null;
+  club: {
+    id: string;
+    logoUrl: string | null;
+    name: string;
+    /** Any text, or missing in an older backend: check it before it goes to a style. */
+    primaryColor?: string;
+    role: string | null;
+  } | null;
+  id: string;
   /** In the clock of the server, when it answered. */
   isVipActive: boolean;
   level: {
@@ -44,7 +52,8 @@ function isPlayerProfileResponse(value: unknown): value is PlayerProfileResponse
   const level = profile?.level as Unverified<PlayerProfileResponse["level"]>;
 
   return (
-    typeof profile?.name === "string" &&
+    typeof profile?.id === "string" &&
+    typeof profile.name === "string" &&
     Number.isInteger(profile.totalGoals) &&
     isIntegerOrNull(profile.seasonGoals) &&
     typeof profile.isVipActive === "boolean" &&
@@ -58,6 +67,7 @@ function isPlayerProfileResponse(value: unknown): value is PlayerProfileResponse
       (typeof club?.id === "string" &&
         typeof club.name === "string" &&
         isStringOrNull(club.logoUrl) &&
+        (club.primaryColor === undefined || typeof club.primaryColor === "string") &&
         isStringOrNull(club.role)))
   );
 }
@@ -74,10 +84,11 @@ export function createPlayerProfileApi(client: ApiClient) {
         throw new Error("The API answered with a profile that cannot be read");
       }
 
-      const { club, isVipActive, level, name, seasonGoals, totalGoals, vipExpiresAt } = response;
+      const { club, id, isVipActive, level, name, seasonGoals, totalGoals, vipExpiresAt } = response;
 
       return {
         club,
+        id,
         isVipActive,
         level,
         name,

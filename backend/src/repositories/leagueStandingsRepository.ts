@@ -1,9 +1,13 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lte, max, or, sql } from "drizzle-orm";
 import {
+  clubMembers,
   clubs,
+  competitions,
   leagueDivisions,
   leagueStandings,
+  matches,
   type Club,
+  type Competition,
   type LeagueDivision,
   type LeagueStanding,
 } from "@/db/schema";
@@ -95,4 +99,55 @@ export async function listLeagueFinalStandings({
     .innerJoin(leagueDivisions, eq(leagueStandings.divisionId, leagueDivisions.id))
     .where(eq(leagueStandings.competitionId, competitionId))
     .orderBy(asc(leagueDivisions.divisionNumber), ...STANDINGS_ORDER);
+}
+
+export type PlayerLeagueTitleRow = { competitionName: Competition["name"] };
+
+interface ListPlayerLeagueTitlesProps {
+  db: Transaction | DbClient;
+  playerId: string;
+}
+
+// One row per finished league whose first division was won by the club that the player was in when its
+// last round started.
+export async function listPlayerLeagueTitles({
+  db,
+  playerId,
+}: ListPlayerLeagueTitlesProps): Promise<PlayerLeagueTitleRow[]> {
+  const finishedLeagues = db
+    .select({
+      competitionId: matches.competitionId,
+      lastRoundDate: max(matches.date).as("last_round_date"),
+    })
+    .from(matches)
+    .where(eq(matches.type, "league"))
+    .groupBy(matches.competitionId)
+    .having(sql`bool_and(${matches.status} = 'finished')`)
+    .as("finished_leagues");
+  const champions = db
+    .selectDistinctOn([leagueStandings.competitionId], {
+      competitionId: leagueStandings.competitionId,
+      clubId: leagueStandings.clubId,
+    })
+    .from(leagueStandings)
+    .innerJoin(leagueDivisions, eq(leagueStandings.divisionId, leagueDivisions.id))
+    .where(eq(leagueDivisions.divisionNumber, 1))
+    .orderBy(leagueStandings.competitionId, ...STANDINGS_ORDER)
+    .as("champions");
+
+  return db
+    .select({ competitionName: competitions.name })
+    .from(finishedLeagues)
+    .innerJoin(champions, eq(champions.competitionId, finishedLeagues.competitionId))
+    .innerJoin(competitions, eq(competitions.id, finishedLeagues.competitionId))
+    .innerJoin(
+      clubMembers,
+      and(
+        eq(clubMembers.playerId, playerId),
+        eq(clubMembers.clubId, champions.clubId),
+        lte(clubMembers.joinedAt, finishedLeagues.lastRoundDate),
+        or(isNull(clubMembers.leftAt), gt(clubMembers.leftAt, finishedLeagues.lastRoundDate))
+      )
+    )
+    .orderBy(asc(competitions.name));
 }

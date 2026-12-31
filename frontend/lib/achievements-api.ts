@@ -18,7 +18,7 @@ type AchievementsResponse = {
   achievements: PlayerAchievement[];
 };
 
-function isPlayerAchievement(value: unknown): value is PlayerAchievement {
+export function isPlayerAchievement(value: unknown): value is PlayerAchievement {
   const achievement = value as Unverified<PlayerAchievement>;
 
   return (

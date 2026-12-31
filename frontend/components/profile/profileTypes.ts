@@ -1,5 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 
+import type { AchievementItem } from "@/components/achievements/achievements-view";
+import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
+
 export type LevelData = {
   /** Only in the mock data: the API sends `iconImageUrl`. */
   icon?: LucideIcon;
@@ -21,13 +24,13 @@ export type ConversionMetric = {
 
 export type SeasonalTopFinish = {
   placement: number;
-  seasonNumber: number;
+  seasonLabel: string;
 };
 
-export type ClubAchievementCounts = {
-  leagueTitles: number;
-  copaBrasilTitles: number;
-  copaBrazucagolTitles: number;
+export type ClubTitleCount = {
+  color: string;
+  competitionName: string;
+  titlesCount: number;
 };
 
 export type RankingHistoryEntry = {
@@ -41,14 +44,18 @@ export type PlayerRankingHistory = {
   topTemporada: RankingHistoryEntry[];
 };
 
+export type ProfileClubSummary = {
+  id?: string;
+  imageUrl?: string;
+  name: string;
+  /** Only in the mock data: the clubs of the API have no short name. */
+  shortName?: string;
+};
+
 export type PlayerTransferHistoryEntry = {
-  arrivedClubImageUrl?: string;
-  arrivedClubName: string;
-  arrivedClubShortName: string;
+  arrivedClub: ProfileClubSummary;
   movedAt: string;
-  previousClubImageUrl?: string;
-  previousClubName: string;
-  previousClubShortName: string;
+  previousClub: ProfileClubSummary;
 };
 
 export type RolePresentation = {
@@ -58,14 +65,19 @@ export type RolePresentation = {
 };
 
 export type PlayerHonors = {
+  /** From the newest season to the oldest one. */
   individualSeasonTopFinishes: SeasonalTopFinish[];
-  clubAchievementCounts: ClubAchievementCounts;
+  clubTitles: ClubTitleCount[];
   rankingHistory: PlayerRankingHistory;
   transferHistory: PlayerTransferHistoryEntry[];
 };
 
-/** The screen hides the optional fields that are missing and a `conversionMetrics` without items. */
+/** The screen hides the optional fields that are missing. */
 export type PlayerProfileData = {
+  /** Only in the real data. */
+  achievements?: AchievementItem[];
+  /** Only in the real data. The own profile shows the avatar of `usePlayerAvatar3dStore` instead. */
+  avatar3dConfig?: Avatar3dConfig;
   playerName: string;
   clubId?: string;
   /** `null` when the player has no club. */

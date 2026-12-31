@@ -1,3 +1,4 @@
+import { SEASON_RECORD_REWARD_BY_TYPE } from "@/config/playerPrizes";
 import { type SeasonRecordType } from "@/db/schema";
 import { db } from "@/lib/drizzle";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
@@ -12,25 +13,6 @@ import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsR
 import { unlockAchievementForPlayers } from "@/services/achievements";
 import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
-
-type SeasonRecordReward = {
-  vipDurationSeconds: number;
-  vipQuantity: number;
-  coinReward: number;
-};
-
-const SEASON_RECORD_REWARD_BY_TYPE: Record<SeasonRecordType, SeasonRecordReward> = {
-  hour_goals: {
-    vipDurationSeconds: 24 * 60 * 60,
-    vipQuantity: 1,
-    coinReward: 10000,
-  },
-  round_goals: {
-    vipDurationSeconds: 24 * 60 * 60,
-    vipQuantity: 2,
-    coinReward: 20000,
-  },
-};
 
 const SEASON_RECORD_REWARD_REASON: Record<SeasonRecordType, string> = {
   hour_goals: "season_hour_record_reward",

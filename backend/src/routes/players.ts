@@ -21,6 +21,7 @@ import {
 } from "@/services/playerNotifications";
 import { getLoggedPlayerProfile } from "@/services/playerProfile";
 import { getLoggedPlayerPurchaseHistory } from "@/services/playerPurchaseHistory";
+import { getPublicPlayerProfile } from "@/services/publicPlayerProfile";
 import { useTransferPassToJoinClub } from "@/services/playerTransfer";
 import {
   getLoggedPlayerPendingIncomingTransferProposals,
@@ -131,6 +132,27 @@ export const publicPlayersRoutes = async (fastify: FastifyInstance) => {
       });
     } catch (error) {
       request.log.error(error, "Failed to fetch player");
+      throw new Error(error);
+    }
+  });
+
+  fastify.get("/players/:playerId/profile", async (request, reply) => {
+    const paramsSchema = z.object({
+      playerId: z.uuid(),
+    });
+
+    const { playerId } = paramsSchema.parse(request.params);
+
+    try {
+      const profile = await getPublicPlayerProfile({ playerId });
+
+      if (!profile) {
+        return reply.status(404).send({ error: "Player not found." });
+      }
+
+      return reply.status(200).send(profile);
+    } catch (error) {
+      request.log.error(error, "Failed to fetch public player profile");
       throw new Error(error);
     }
   });

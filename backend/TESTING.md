@@ -54,12 +54,21 @@ code, so their queries do not belong in the `repositories` layer.
   skipped and logged once (U, I)
 - A failed payout is rolled back and can be paid later (I)
 
+### Rules and prizes (`GET /game-rules`)
+
+- Every value, a changed constant, the stored rules of each cup, old cups, no season, cache, a failure without details (U)
+- What is shown is what is paid: every placement of the rankings and of the divisions, a changed constant, a cup edited by the
+  admin, and how the VIPs expire (I)
+
 ### Rounds
 
 - Start at the round date and finish 24 hours later; day and hour keys in São Paulo time (U, I)
 - Finish: winner, standings, total stats, club bonus, round prizes, next round started, once (I)
 - Cup draw: a winner is chosen and goes to the next match (I)
 - The last round makes the season ranking, records and league prizes payable (I)
+- `GET /game/status`: season, round and time of the server before, during and after the rounds, without a session (I)
+- `GET /seasons/:seasonId/records`: date of the record, kept when another player ties it (I)
+- `GET /players/me`: the color of the club (I)
 
 ### VIP
 
@@ -113,6 +122,15 @@ The provider is a fake that follows its public documentation. No test calls the 
 - `PATCH /players/:playerId`: players that ask for the same name at the same time or one after the other, only one
   gets it, the other is a 409 and keeps its name (I)
 
+### Public player profile
+
+- `GET /players/:playerId/profile`: only public fields, also when the player has email, coins, items, VIP and a mute; 404
+  for an unknown or deleted player, 400 for an id that is not one (I)
+- Goals and attempts with the match in progress, goals of the round and of the hour, first match; same position as
+  `GET /rankings/all-time`, also in a tie (I)
+- Achievements, placements of the paid rankings, transfers of the player only; titles only for who was in the club when the
+  last match started, and never of a league in progress (I)
+
 ### Avatars
 
 - 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)
@@ -157,8 +175,8 @@ The provider is a fake that follows its public documentation. No test calls the 
 ## Not tested
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
-- HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
-  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
+- HTTP routes, except `GET /game/status`, `GET /seasons/:seasonId/records`, `GET /players/me`,
+  `GET /players/me/cooldowns`, `GET /game-rules`, `GET /players/:playerId/profile`, `POST /players` (the success and the 409 of requests at the same time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start
   login and the return from Google; session and roles in the other routes
 - Payments: the real provider, which has no test environment; the `setInterval` of the worker
 - Store purchases with coins
