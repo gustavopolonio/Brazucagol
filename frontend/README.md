@@ -307,8 +307,7 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - `/compartilhar` does not change by itself when an admin decides: the player opens it again. An approval also sends a notification, a
   rejection does not. The share sheet needs https, and nothing tells the app if the player really posted it. The avatar
   has the default kit, not the colors of the club, as in the other screens.
-- The video of `/compartilhar` was not tried on a real phone yet, nor posted on Instagram. Browsers write it as a fragmented MP4, which
-  video players open, but only Instagram can say that it accepts it.
+- The video of `/compartilhar` was not tried on a real phone nor posted on Instagram yet. See "Video for the Story".
 - Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
   there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
@@ -349,16 +348,22 @@ the player touches "Gravar vídeo".
   between the background and the texts, in the canvas that the player sees, and `MediaRecorder` records that canvas. A
   recorder follows the real time, so the pose does too: a slow device gives fewer pictures, never a slower player.
 - `story-video.ts` has the rules: formats, sizes, messages, and what happens after each event (`getNextVideoState`).
+  `story-video-store.ts` keeps the state and is the only place that revokes the address of a video.
 
 | | |
 | --- | --- |
-| Format | MP4 with H.264, no sound, 30 pictures per second. Instagram does not accept WebM |
-| Size | 1080x1920 at 8 Mbit/s (about 6 MB). 720x1280 at 5 Mbit/s when the full one does not work |
-| Expected to work | Chrome and Edge from about version 126, when the device can encode H.264, and Safari |
-| No video | Firefox, older versions of Chrome, Chromium without H.264: a text explains it, and the image is the way to share |
+| Format | MP4 with H.264, no sound, 30 pictures per second. Never WebM, which is not a format for a Story |
+| Full size | 1080x1920 at 8 Mbit/s: at most about 7 MB |
+| Smaller size | 720x1280 at 5 Mbit/s: at most about 4.5 MB |
 
-- The app never looks at the version: `MediaRecorder.isTypeSupported` decides. Tried in Chrome and in a WebKit view of macOS.
-- The browser is asked for `video/mp4` **with** the codec `avc1`. With only `video/mp4`, a browser may save VP9 or AV1 in the file.
+- **The avatar has the default kit, not the one of the club**, as in the image and in the other screens. The kits of the clubs are
+  a feature of their own.
+- The app never looks at the version of the browser: `MediaRecorder.isTypeSupported` decides. It is asked for `video/mp4` **with** the
+  codec `avc1`, because with only `video/mp4` the browser may save another codec in the file. A browser that says no gets a text
+  that explains it, and the image is the way to share.
+- Tried on a Mac, with mock data: Chrome 159 (headless) and a WebKit view of macOS 15.3 (`WKWebView`, not the Safari app). Both
+  recorded 1080x1920 with H.264. **Not tried: a real phone (Android or iPhone), the Safari app, Edge, Firefox, the share sheet of
+  a phone, and posting the video on Instagram.** Chrome writes a fragmented MP4, and nobody checked yet if Instagram accepts it.
 - 720x1280 is used from the start on a weak device (the `low` quality of `stores/avatar3dQualityStore.ts`), and in a second try when the
   device refuses 1080x1920 or draws fewer than 20 pictures per second. It also uses the simple lights of `low`. With
   fewer than 12 per second in this size too, there is no video.
