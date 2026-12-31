@@ -32,6 +32,9 @@ registerComponentLoader({
   "@/components/share/useStoryPlayer": `
     export const useStoryPlayer = () => ({ content: globalThis.testStory, reload: () => {} });
   `,
+  "@/components/share/useStoryVideo": `
+    export const useStoryVideo = () => ({ cancel: () => {}, feedback: null, mimeType: null, state: { status: "idle" } });
+  `,
   "next/dynamic": "export default () => ({ isCaptain }) => `[avatar${isCaptain ? ' with the armband' : ''}]`;",
   "next/image": "export default ({ alt, src }) => `[image ${alt}: ${src}]`;",
   "next/link": "export default ({ children, href }) => `${children} (${href})`;",
@@ -72,6 +75,7 @@ test("shows the image, how to share it, whom to tag and the form", () => {
   assert.match(html, /1 VIP de 24 horas, que não expira/);
   assert.match(html, /\[image Imagem para o Story de Craque: blob:story\].*Compartilhar no Instagram.*Baixar imagem/);
   assert.match(html, /href="https:\/\/www\.instagram\.com\/brazucagol\/"[^>]*>@brazucagol</);
+  assert.match(html, /role="tab"[^>]*>Imagem<.*role="tab"[^>]*>Vídeo</);
   assert.match(html, /perfil público/);
   assert.match(html, /O @ do seu Instagram.*>Já postei</);
   assert.doesNotMatch(html, /disabled=""|\[avatar/);

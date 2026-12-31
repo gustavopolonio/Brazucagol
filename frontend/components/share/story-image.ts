@@ -148,6 +148,11 @@ function drawCenteredText(
   context.fillText(text, CENTER, baseline, fontStyle.maxWidth ?? MAX_TEXT_WIDTH);
 }
 
+/** Everything is measured in the size of a Story, and the canvas may have another one. */
+function setStoryScale(context: CanvasRenderingContext2D): void {
+  context.setTransform(context.canvas.width / STORY_WIDTH, 0, 0, context.canvas.height / STORY_HEIGHT, 0, 0);
+}
+
 function drawBackground(context: CanvasRenderingContext2D, background: HTMLImageElement): void {
   const { height, left, top, width } = getCoverBox(background.naturalWidth, background.naturalHeight);
   context.drawImage(background, left, top, width, height);
@@ -177,7 +182,9 @@ function drawLogo(context: CanvasRenderingContext2D, fontFamily: string): void {
   context.textAlign = "center";
 }
 
-function drawAvatar(context: CanvasRenderingContext2D, avatar: HTMLCanvasElement): void {
+/** In the middle of the Story, whatever the size of the canvas. */
+export function drawStoryAvatar(context: CanvasRenderingContext2D, avatar: HTMLCanvasElement): void {
+  setStoryScale(context);
   const height = LAYOUT.avatarBottom - LAYOUT.avatarTop;
   const width = (avatar.width / avatar.height) * height;
 
@@ -212,33 +219,11 @@ function drawClub(
   context.textBaseline = "alphabetic";
 }
 
-/** Draws the Story and returns it as a PNG. Everything happens in the browser of the player. */
-export async function createStoryImage({
-  avatar,
-  backgroundUrl,
-  crestUrl,
-  texts,
-}: {
-  avatar: HTMLCanvasElement;
-  backgroundUrl: string;
-  crestUrl: string | undefined;
-  texts: StoryTexts;
-}): Promise<Blob> {
-  const [background, crest] = await Promise.all([loadImage(backgroundUrl), loadCrest(crestUrl)]);
-  const canvas = document.createElement("canvas");
-  canvas.width = STORY_WIDTH;
-  canvas.height = STORY_HEIGHT;
-  const context = canvas.getContext("2d");
-
-  if (!context) {
-    throw new Error("The browser cannot draw the image");
-  }
-
+function drawTexts(context: CanvasRenderingContext2D, texts: StoryTexts, crest: HTMLImageElement | null): void {
   const { fontFamily } = getComputedStyle(document.body);
   context.textAlign = "center";
-  drawBackground(context, background);
-  drawAvatar(context, avatar);
-  context.shadowBlur = 12;
+  // The scale of the canvas does not change a shadow.
+  context.shadowBlur = (12 * context.canvas.width) / STORY_WIDTH;
   context.shadowColor = "rgba(0, 0, 0, 0.75)";
   drawLogo(context, fontFamily);
   drawCenteredText(context, texts.name, fontFamily, { baseline: LAYOUT.nameBaseline, color: WHITE, maxFontSize: 92 });
@@ -251,8 +236,60 @@ export async function createStoryImage({
 
   drawCenteredText(context, texts.invite, fontFamily, { baseline: LAYOUT.inviteBaseline, color: WHITE, maxFontSize: 40 });
   drawCenteredText(context, texts.handle, fontFamily, { baseline: LAYOUT.handleBaseline, color: YELLOW, maxFontSize: 48 });
+}
+
+function createStoryCanvas(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    throw new Error("The browser cannot draw the image");
+  }
+
+  setStoryScale(context);
+
+  return { canvas, context };
+}
+
+/** Everything that the Story shows around the avatar. */
+export type StoryDrawing = {
+  backgroundUrl: string;
+  crestUrl: string | undefined;
+  texts: StoryTexts;
+};
+
+/** Draws the Story and returns it as a PNG. Everything happens in the browser of the player. */
+export async function createStoryImage({
+  avatar,
+  backgroundUrl,
+  crestUrl,
+  texts,
+}: StoryDrawing & { avatar: HTMLCanvasElement }): Promise<Blob> {
+  const [background, crest] = await Promise.all([loadImage(backgroundUrl), loadCrest(crestUrl)]);
+  const { canvas, context } = createStoryCanvas(STORY_WIDTH, STORY_HEIGHT);
+  drawBackground(context, background);
+  drawStoryAvatar(context, avatar);
+  drawTexts(context, texts, crest);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The image could not be saved"))), "image/png");
   });
+}
+
+/** What is behind and in front of the avatar. In a video they never change, so they are drawn only once. */
+export type StoryLayers = { background: HTMLCanvasElement; texts: HTMLCanvasElement };
+
+export async function createStoryLayers(
+  { backgroundUrl, crestUrl, texts }: StoryDrawing,
+  { height, width }: { height: number; width: number },
+): Promise<StoryLayers> {
+  const [background, crest] = await Promise.all([loadImage(backgroundUrl), loadCrest(crestUrl)]);
+  const backgroundLayer = createStoryCanvas(width, height);
+  const textsLayer = createStoryCanvas(width, height);
+  drawBackground(backgroundLayer.context, background);
+  drawTexts(textsLayer.context, texts, crest);
+
+  return { background: backgroundLayer.canvas, texts: textsLayer.canvas };
 }

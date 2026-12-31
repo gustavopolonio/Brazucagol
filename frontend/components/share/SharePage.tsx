@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import { ShareClaimBox } from "@/components/share/ShareClaimBox";
-import { StoryImageBox } from "@/components/share/StoryImageBox";
+import { StoryBox } from "@/components/share/StoryBox";
 import { useStoryPlayer } from "@/components/share/useStoryPlayer";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
 import { getInstagramProfileUrl, OFFICIAL_INSTAGRAM_HANDLE } from "@/lib/instagram";
@@ -33,7 +33,7 @@ export function SharePage() {
 
           <ShareBox title="1. Poste o Story">
             <ServerDataContent content={content} onReload={reload}>
-              {(player) => <StoryImageBox player={player} />}
+              {(player) => <StoryBox player={player} />}
             </ServerDataContent>
           </ShareBox>
 
@@ -49,7 +49,7 @@ export function SharePage() {
                 >
                   @{OFFICIAL_INSTAGRAM_HANDLE}
                 </a>
-                . O @ que já está na imagem não avisa a conta do jogo: sem a marcação, não vemos o seu Story.
+                . O @ que já está na imagem ou no vídeo não avisa a conta do jogo: sem a marcação, não vemos o seu Story.
               </li>
               <li>Deixe o seu perfil público até o fim da conferência.</li>
               <li>
