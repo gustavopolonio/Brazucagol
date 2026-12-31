@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
+import { DEFAULT_AVATAR_3D_CONFIG, type Avatar3dConfig } from "../avatar3d/avatar3dConfig.ts";
 import {
   filterClubs,
   getClubRegions,
@@ -10,6 +11,7 @@ import {
   getNicknameError,
   getPlayerCreatedAnswer,
   toClubChoice,
+  toNewPlayerAvatar,
   type ClubChoice,
 } from "./create-player-view.ts";
 
@@ -132,6 +134,43 @@ test("reads which field was not valid, also from an answer with another shape", 
   for (const responseBody of [null, undefined, "text", {}, { issues: "none" }, { issues: [null, {}] }]) {
     assert.equal(getStep(responseBody), "review");
   }
+});
+
+test("goes back to the avatar when the server refuses it, and tells that the changes are kept", () => {
+  for (const path of ["avatar", "avatar.hairId"]) {
+    const refusal = getCreatePlayerRefusal(
+      new ApiError({ responseBody: { issues: [{ message: "Invalid option", path }] }, serverMessage: "ValidationError", status: 400 }),
+    );
+
+    assert.equal(refusal.step, "avatar");
+    assert.match(refusal.text, /não aceitou este visual.*continuam aqui/);
+  }
+});
+
+test("a new player has the chosen look without the options that cost coins, or the default one", () => {
+  const freeConfig: Avatar3dConfig = {
+    ...DEFAULT_AVATAR_3D_CONFIG,
+    beardId: "beard_stubble",
+    dominantFoot: "left",
+    hairId: "hair_spiky",
+    shirtNumber: 0,
+    skinColor: "#4b2a1d",
+  };
+
+  assert.deepEqual(toNewPlayerAvatar(null), DEFAULT_AVATAR_3D_CONFIG);
+  assert.deepEqual(toNewPlayerAvatar(freeConfig), freeConfig);
+  assert.deepEqual(
+    toNewPlayerAvatar({
+      ...freeConfig,
+      beardId: "beard_full",
+      bootId: "boot_03",
+      eyesId: "eye_03",
+      hairId: "hair_afro",
+      shirtId: "tucked",
+      sockLengthId: "knee",
+    }),
+    { ...freeConfig, beardId: "none", hairId: "hair_curly" },
+  );
 });
 
 test("tells when the server did not answer or the answer cannot be read", () => {

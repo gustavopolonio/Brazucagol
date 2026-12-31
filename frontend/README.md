@@ -74,7 +74,7 @@ player sees "Crie seu jogador" (#181).
 - `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
   header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
   edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
-  opens again with it after a login. Every option, color and default of `components/avatar3d` is also in
+  opens again with it after a login. The look of a player that is not created yet is kept there too. Every option, color and default of `components/avatar3d` is also in
   `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
@@ -278,9 +278,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
   charges the new one.
 - `GET /players/purchases` has no pages: `/loja` gets every purchase and shows 20 at a time. It has only what the player
   bought, not the free transfer pass nor the prizes.
-- Create player: the avatar is not sent, because `POST /players` only accepts the 2D one (#152). The look stays in the
-  memory of the browser until the page is reloaded, with the default kit and not the colors of the club. The options with
-  a price cannot be chosen there, because a new player has no coins.
+- Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
+  there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
 - Create player: a store without the transfer pass item (`seed:store-items` not run) gives no free pass. Only the answer
   of `POST /players` says it (`freeTransferPass`), so the screen shows it after the creation and waits for "Entrar em
