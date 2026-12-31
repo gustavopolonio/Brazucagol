@@ -81,6 +81,8 @@ export const avatarConfigSchema = z.strictObject({
     "#f24db3",
   ]),
   shirtNumber: z.int().min(0).max(MAX_SHIRT_NUMBER),
+  // The picture behind the player. The avatars from before it do not have it: see `readStoredAvatarConfig`.
+  backgroundId: z.enum(["campo", "vestiario"]),
 });
 
 export type PlayerAvatarConfig = z.infer<typeof avatarConfigSchema>;
@@ -113,11 +115,13 @@ export const DEFAULT_AVATAR_CONFIG: PlayerAvatarConfig = {
   bootAccentColor: "#d4223a",
   guardColor: "#f4f4f4",
   shirtNumber: 7,
+  backgroundId: "campo",
 };
 
 /**
  * Every avatar read from the database goes through here, so the API only answers with the current version.
- * A 2D avatar becomes the default one. In a 3D avatar, a choice that does not exist anymore gets its default.
+ * A 2D avatar becomes the default one. In a 3D avatar, a choice that is missing or does not exist anymore gets its
+ * default, so a new choice needs neither a migration nor another version.
  */
 export function readStoredAvatarConfig(storedConfig: StoredAvatarConfig): PlayerAvatarConfig {
   if (storedConfig.version !== AVATAR_CONFIG_VERSION) {

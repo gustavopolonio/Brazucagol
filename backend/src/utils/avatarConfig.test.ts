@@ -31,6 +31,7 @@ const CUSTOM_AVATAR: PlayerAvatarConfig = {
   hairId: "hair_mohawk",
   hairColor: "#e667b0",
   shirtNumber: 0,
+  backgroundId: "vestiario",
 };
 
 function isValid(avatar: unknown): boolean {
@@ -67,6 +68,16 @@ test("reads a stored 3D avatar as it is", () => {
 
 test("reads a stored 2D avatar as the default one, without the ids that both have", () => {
   assert.deepEqual(readStoredAvatarConfig(LEGACY_AVATAR), DEFAULT_AVATAR_CONFIG);
+});
+
+test("a 3D avatar stored before the background existed gets the default one, the others stay", () => {
+  const { backgroundId, ...storedAvatar } = CUSTOM_AVATAR;
+
+  assert.notEqual(backgroundId, DEFAULT_AVATAR_CONFIG.backgroundId);
+  assert.deepEqual(readStoredAvatarConfig(storedAvatar as PlayerAvatarConfig), {
+    ...CUSTOM_AVATAR,
+    backgroundId: "campo",
+  });
 });
 
 test("a stored choice that does not exist anymore gets its default, the others stay", () => {
@@ -123,6 +134,7 @@ test("has the same choices, colors and default as the 3D editor of the frontend"
     bootColor: options.AVATAR_3D_BOOT_COLORS,
     bootAccentColor: options.AVATAR_3D_BOOT_ACCENT_COLORS,
     guardColor: options.AVATAR_3D_GUARD_COLORS,
+    backgroundId: getIds(options.AVATAR_3D_BACKGROUND_OPTIONS),
   };
   assert.deepEqual(
     backendChoices,
