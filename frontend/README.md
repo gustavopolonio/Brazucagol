@@ -93,6 +93,9 @@ player sees "Crie seu jogador" (#181).
   the `lots` and `expiredItems` of `GET /players/items` and `GET /clubs/:clubId/items` (PR #230): without them these screens show
   an error. The server says what expired; the device only counts the days, in Brasília time. The notifications have their own
   text, with the date in place of the days, because they are read later.
+- `components/inventory/useItemExpiry.ts`: when an item expires with one of these screens open, it loads the items again, so
+  the item leaves the ones that can be used or given. While the server still sends it as valid (its clock can be behind the
+  one of the device), it asks again after 5 seconds and later once a minute, and the item says "venceu em".
 - `components/inventory/vip-time.ts`: the 21 days of active VIP are a copy of `backend/src/config/vip.ts`, only to show how
   much still fits. The server refuses the VIP above it, with `active_vip_limit_exceeded`, and the message uses its numbers.
   With mock data, `/inventario` has 7 days of active VIP, so the VIP of 15 days shows that refusal, and an expired VIP.
@@ -146,9 +149,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
-- `/inventario` and the items of a club do not change by themselves: a VIP that expires with the screen open moves to the
-  expired ones when they are loaded again, and the server refuses it before that. "Minha conta" with mock data does not follow
-  the VIPs used in the inventory.
+- `/inventario` and the items of a club follow the items that expire, but not the ones that are received with the screen open.
+  Who cannot see the items of the club does not get their dates, so its "VIPs guardados" in "Cofre" only change when the club
+  is loaded again. "Minha conta" with mock data does not follow the VIPs used in the inventory.
 - With `NEXT_PUBLIC_SERVER_URL` set, every screen asks for login, even rules and news (product decision pending).
 - `/niveis` and `/ranking` need `GET /levels` and `GET /rankings/all-time`, which are only in PR #90. Without it
   both screens show an error with a "Tentar novamente" button. Merge #90 before this change (#139).

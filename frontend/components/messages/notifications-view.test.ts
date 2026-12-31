@@ -43,15 +43,16 @@ test("writes each notification of the server in Portuguese", () => {
 });
 
 test("tells when the VIPs of a prize or of a gift expire", () => {
-  const expiresAt = new Date(2026, 5, 3, 14, 30).toISOString();
+  // Already June 4 in UTC.
+  const expiresAt = "2026-06-04T01:30:00.000Z";
   const fixedLot = { expiresAt, expiryType: "fixed_date", quantity: 1 };
   const nextSeasonLot = { expiresAt: null, expiryType: "end_of_next_season", quantity: 2 };
   const cases: [unknown, string][] = [
-    [[fixedLot], " Vencimento do VIP: 03/06/2026 às 14:30."],
+    [[fixedLot], " Vencimento do VIP: 03/06/2026 às 22:30 (Brasília)."],
     [[nextSeasonLot], " Vencimento do VIP: fim da próxima temporada."],
-    [[{ ...nextSeasonLot, expiresAt }], " Vencimento do VIP: fim da temporada, previsto para 03/06/2026 às 14:30."],
+    [[{ ...nextSeasonLot, expiresAt }], " Vencimento do VIP: fim da temporada, previsto para 03/06/2026 às 22:30 (Brasília)."],
     [[{ expiresAt: null, expiryType: "never", quantity: 1 }], " Vencimento do VIP: não expira."],
-    [[fixedLot, nextSeasonLot], " Vencimento do VIP: 1 × 03/06/2026 às 14:30; 2 × fim da próxima temporada."],
+    [[fixedLot, nextSeasonLot], " Vencimento do VIP: 1 × 03/06/2026 às 22:30 (Brasília); 2 × fim da próxima temporada."],
     [[], ""],
     [[null, { ...fixedLot, expiryType: "unknown" }], ""],
     ["lots", ""],

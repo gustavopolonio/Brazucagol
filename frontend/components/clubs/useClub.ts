@@ -158,15 +158,20 @@ function useMockClubSeason({ id }: ClubSummary): LoadedList<ClubSeason> {
 
 export const useClubSeason = SERVER_URL ? useServerClubSeason : useMockClubSeason;
 
-function useServerClubItems(clubId: string): LoadedData<ItemInventory> {
+type LoadedClubItems = LoadedData<ItemInventory> & {
+  /** Loads them again and keeps the current ones on the screen until then. */
+  refresh: () => Promise<void>;
+};
+
+function useServerClubItems(clubId: string): LoadedClubItems {
   const loadItems = useCallback((signal: AbortSignal) => clubsApi.getItems(clubId, signal), [clubId]);
 
   return useServerData(loadItems, "Não foi possível carregar os itens do clube.");
 }
 
-export const useClubItems: (clubId: string) => LoadedData<ItemInventory> = SERVER_URL
+export const useClubItems: (clubId: string) => LoadedClubItems = SERVER_URL
   ? useServerClubItems
-  : () => ({ content: { data: mockClubInventory, status: "ready" }, reload: () => {} });
+  : () => ({ content: { data: mockClubInventory, status: "ready" }, refresh: async () => {}, reload: () => {} });
 
 function useServerSquadCups(loadSeasonCompetitions: LoadSeasonCompetitions): LoadedList<Cup> {
   const loadSquadCups = useCallback(

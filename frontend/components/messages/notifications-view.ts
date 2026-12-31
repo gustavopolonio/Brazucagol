@@ -1,5 +1,6 @@
 import type { PlayerNotification } from "@/lib/notifications-api";
 
+import { brasiliaTimeLabel, formatBrasiliaDate, formatBrasiliaTime } from "../../lib/brasiliaTime.ts";
 import { isItemLot, type ItemLot } from "../../lib/item-lots.ts";
 import { formatLocalDateTime, formatLocalTime, getLocalDateValue } from "./message-dates.ts";
 import type { MessageItemView, MessageLink, MessageThreadView } from "./messages-view.ts";
@@ -90,15 +91,22 @@ function getPrizeText(payload: Payload): string {
   return `${prizes.length > 0 ? ` Prêmio: ${prizes.join(" e ")}.` : ""}${getExpiryText(payload)}`;
 }
 
+/** In Brasília time, like in the inventory. The other dates of the notifications are in the one of the device. */
+function formatExpirationDate(expiresAt: string): string {
+  const expirationDate = new Date(expiresAt);
+
+  return `${formatBrasiliaDate(expirationDate)} às ${formatBrasiliaTime(expirationDate)} ${brasiliaTimeLabel}`;
+}
+
 /** The date of the season is the one that was known when the notification was sent: a pause can still change it. */
 function getLotExpiryText({ expiresAt, expiryType }: ItemLot): string {
   if (expiryType === "end_of_next_season") {
     return expiresAt === null
       ? "fim da próxima temporada"
-      : `fim da temporada, previsto para ${formatLocalDateTime(new Date(expiresAt))}`;
+      : `fim da temporada, previsto para ${formatExpirationDate(expiresAt)}`;
   }
 
-  return expiresAt === null ? "não expira" : formatLocalDateTime(new Date(expiresAt));
+  return expiresAt === null ? "não expira" : formatExpirationDate(expiresAt);
 }
 
 /** Only the VIPs have `lots`, and the notifications from before the expiry have none. */

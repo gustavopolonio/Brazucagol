@@ -9,6 +9,7 @@ import type { InventoryItem } from "@/components/inventory/inventory-data";
 import { getActiveVipLimitText } from "@/components/inventory/inventory-view";
 import { ItemLots, ItemLotsGrid } from "@/components/inventory/ItemLots";
 import { useActiveVip, useInventory } from "@/components/inventory/useInventory";
+import { useItemExpiry } from "@/components/inventory/useItemExpiry";
 import { getVipText } from "@/components/layout/player-summary-view";
 import { Button } from "@/components/ui/Button";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
@@ -54,14 +55,19 @@ const inventoryTypeOrder: InventoryItemType[] = ["vip", "transfer_pass", "avatar
 
 export function InventoryPage() {
   const router = useRouter();
-  const { consumeVip, content, feedback, itemIdInUse, reload } = useInventory();
-  const [vipItemToUse, setVipItemToUse] = useState<InventoryItem | null>(null);
-  const [vipQuantityToUse, setVipQuantityToUse] = useState(1);
+  const { consumeVip, content, feedback, itemIdInUse, refresh, reload } = useInventory();
+  const items = content.status === "ready" ? content.items : [];
+  const currentDate = useItemExpiry(items, refresh);
+  const [vipItemIdToUse, setVipItemIdToUse] = useState<string | null>(null);
+  const [chosenVipQuantity, setChosenVipQuantity] = useState(1);
+  // Found again in the current items, because a VIP can expire while the player confirms.
+  const vipItemToUse = items.find(({ id }) => id === vipItemIdToUse) ?? null;
+  const vipQuantityToUse = Math.min(chosenVipQuantity, vipItemToUse?.quantity ?? 1);
 
   function handleItemAction(inventoryItem: InventoryItem) {
     if (inventoryItem.type === "vip") {
-      setVipItemToUse(inventoryItem);
-      setVipQuantityToUse(1);
+      setVipItemIdToUse(inventoryItem.id);
+      setChosenVipQuantity(1);
       return;
     }
 
@@ -75,13 +81,13 @@ export function InventoryPage() {
       consumeVip(vipItemToUse.id, vipQuantityToUse);
     }
 
-    setVipItemToUse(null);
-    setVipQuantityToUse(1);
+    setVipItemIdToUse(null);
+    setChosenVipQuantity(1);
   }
 
   function handleCancelVipUse() {
-    setVipItemToUse(null);
-    setVipQuantityToUse(1);
+    setVipItemIdToUse(null);
+    setChosenVipQuantity(1);
   }
 
   function handleVipQuantityChange(nextQuantity: number) {
@@ -89,7 +95,7 @@ export function InventoryPage() {
       return;
     }
 
-    setVipQuantityToUse(Math.min(Math.max(nextQuantity, 1), vipItemToUse.quantity));
+    setChosenVipQuantity(Math.min(Math.max(nextQuantity, 1), vipItemToUse.quantity));
   }
 
   return (
@@ -144,10 +150,10 @@ export function InventoryPage() {
 
               {content.status === "ready" ? (
                 <>
-                  <ActiveVipSection currentDate={content.loadedAt} />
+                  <ActiveVipSection currentDate={currentDate} />
                   {groupInventoryItemsByType(content.items).map(({ inventoryItemType, items }) => (
                     <InventoryTypeSection
-                      currentDate={content.loadedAt}
+                      currentDate={currentDate}
                       inventoryItemType={inventoryItemType}
                       itemIdInUse={itemIdInUse}
                       items={items}
@@ -161,7 +167,7 @@ export function InventoryPage() {
                       <p className="mb-4 text-sm font-semibold text-[var(--homepage-panel-text-muted)]">
                         Não podem mais ser usados.
                       </p>
-                      <ItemLotsGrid currentDate={content.loadedAt} isExpired items={content.expiredItems} />
+                      <ItemLotsGrid currentDate={currentDate} isExpired items={content.expiredItems} />
                     </section>
                   ) : null}
                 </>

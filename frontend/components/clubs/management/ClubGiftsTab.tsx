@@ -14,6 +14,7 @@ import {
 } from "@/components/clubs/management/useClubManagement";
 import { useConfirmation } from "@/components/clubs/management/useConfirmation";
 import { ItemLots } from "@/components/inventory/ItemLots";
+import { useItemExpiry } from "@/components/inventory/useItemExpiry";
 import { CLUB_ROLE_LABELS } from "@/components/switch-club/switch-club-view";
 import { Button } from "@/components/ui/Button";
 import { InfoBox } from "@/components/ui/InfoBox";
@@ -27,22 +28,35 @@ export function ClubGiftsTab({
   clubCoins,
   clubId,
   getTabAction,
+  refreshClub,
   viewerRole,
 }: Readonly<{
   clubCoins: number;
   clubId: string;
   getTabAction: GetTabAction;
+  /** Loads the number of VIPs again. */
+  refreshClub: () => Promise<void>;
   viewerRole: string;
 }>) {
   const { content, refresh, reload } = useClubGifts(clubId);
   const managementAction = getTabAction(refresh);
+  const currentDate = useItemExpiry(content.status === "ready" ? content.data.items : [], () => {
+    void refresh();
+    void refreshClub();
+  });
 
   return (
     <div className="space-y-4">
       <ClubSection title="Dar um item a um jogador">
         <ServerDataContent content={content} onReload={reload}>
           {(data) => (
-            <GiftForm clubId={clubId} data={data} managementAction={managementAction} viewerRole={viewerRole} />
+            <GiftForm
+              clubId={clubId}
+              currentDate={currentDate}
+              data={data}
+              managementAction={managementAction}
+              viewerRole={viewerRole}
+            />
           )}
         </ServerDataContent>
       </ClubSection>
@@ -61,17 +75,18 @@ export function ClubGiftsTab({
 
 function GiftForm({
   clubId,
+  currentDate,
   data: { items, members },
   managementAction: { isBusy, runAction, runningActionId },
   viewerRole,
 }: Readonly<{
   clubId: string;
+  currentDate: Date;
   data: ClubGiftsData;
   managementAction: ManagementAction;
   viewerRole: string;
 }>) {
   const { askConfirmation, confirmationModal } = useConfirmation();
-  const [currentDate] = useState(() => new Date());
   const [itemId, setItemId] = useState("");
   const [targetPlayerId, setTargetPlayerId] = useState("");
   const [quantityText, setQuantityText] = useState("1");

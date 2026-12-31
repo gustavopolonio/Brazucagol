@@ -54,6 +54,7 @@ registerComponentLoader({
           },
           status: "ready",
         },
+        refresh: async () => {},
         reload: () => {},
       };
     };

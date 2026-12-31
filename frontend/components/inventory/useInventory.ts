@@ -25,8 +25,6 @@ type InventoryContent =
   | {
     expiredItems: InventoryItem[];
     items: InventoryItem[];
-    /** The time that is left of each item is the one of this moment. */
-    loadedAt: Date;
     status: "ready";
   }
   | { status: "loading" };
@@ -37,6 +35,8 @@ type Inventory = {
   feedback: InventoryFeedback | null;
   /** Nothing else can be used until the server answered and the items were loaded again. */
   itemIdInUse: string | null;
+  /** Loads the items again and keeps the current ones on the screen until then. */
+  refresh: () => void;
   reload: () => void;
 };
 
@@ -47,7 +47,6 @@ async function fetchContent(signal: AbortSignal): Promise<InventoryContent> {
     return {
       expiredItems: toInventoryItems(expiredItems),
       items: toInventoryItems(items),
-      loadedAt: new Date(),
       status: "ready",
     };
   } catch (error) {
@@ -116,6 +115,7 @@ export function useInventory(): Inventory {
     content,
     feedback,
     itemIdInUse,
+    refresh: () => void loadItems(),
     reload: () => {
       setContent({ status: "loading" });
       void loadItems();

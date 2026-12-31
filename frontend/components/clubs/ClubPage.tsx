@@ -73,7 +73,7 @@ function ClubContent({ club, refreshClub }: Readonly<{ club: ClubSummary; refres
     },
     {
       content: resources ? (
-        <ClubResourcesTab clubId={club.id} resources={resources} viewerRole={viewerRole} />
+        <ClubResourcesTab clubId={club.id} refreshClub={refreshClub} resources={resources} viewerRole={viewerRole} />
       ) : (
         <InfoBox>Só os jogadores do clube podem ver o cofre: as moedas, os VIPs e os itens.</InfoBox>
       ),

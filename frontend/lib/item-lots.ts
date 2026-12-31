@@ -38,7 +38,10 @@ function countBrasiliaDays(fromDate: Date, toDate: Date): number {
   return (toDay - fromDay) / DAY_MILLISECONDS;
 }
 
-/** The server says which lots expired, because the clock of this device can be wrong. */
+/**
+ * `isExpired` is what the server says. A date in the past is also shown as expired without it: the server may have
+ * answered before that moment.
+ */
 export function getLotExpiryText(
   { expiresAt, expiryType }: ItemLot,
   { currentDate, isExpired = false }: { currentDate: Date; isExpired?: boolean },
@@ -51,7 +54,7 @@ export function getLotExpiryText(
   // With a date, the season of the expiry can already be the current one, and not the next.
   const seasonText = expiryType === "end_of_next_season" ? ", no fim da temporada" : "";
 
-  if (isExpired) {
+  if (isExpired || expirationDate <= currentDate) {
     return `venceu em ${formatBrasiliaDate(expirationDate)}${seasonText}`;
   }
 

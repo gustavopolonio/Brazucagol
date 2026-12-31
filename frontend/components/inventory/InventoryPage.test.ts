@@ -36,13 +36,16 @@ registerComponentLoader({
             type: "transfer_pass",
           },
         ],
-        loadedAt: new Date("2026-12-30T12:00:00.000Z"),
         status: "ready",
       },
       feedback: null,
       itemIdInUse: null,
+      refresh: () => {},
       reload: () => {},
     });
+  `,
+  "@/components/inventory/useItemExpiry": `
+    export const useItemExpiry = () => new Date("2026-12-30T12:00:00.000Z");
   `,
   "next/navigation": "export const useRouter = () => ({ push: () => {} });",
 });
