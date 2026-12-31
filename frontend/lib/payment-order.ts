@@ -144,7 +144,11 @@ export async function watchPaymentOrder({
       return;
     }
 
-    const isChecking = paymentReturn !== null && lastOrder.status === "pending" && check < MAX_CHECKS;
+    const isChecking =
+      paymentReturn !== null &&
+      lastOrder.status === "pending" &&
+      !lastOrder.isPaymentInReview &&
+      check < MAX_CHECKS;
     onChange({ isChecking, order: lastOrder, status: "ready" });
 
     if (!isChecking) {

@@ -44,7 +44,7 @@ export function PaymentOrderNotice({
   }
 
   const { isChecking, order } = state;
-  const { text, title } = getPaymentOrderText(order.status, { hasReturned, isChecking });
+  const { text, title } = getPaymentOrderText(order, { hasReturned, isChecking });
 
   return (
     <section
@@ -65,7 +65,7 @@ export function PaymentOrderNotice({
         <div className="flex flex-wrap gap-2">
           {order.status === "pending" ? (
             <>
-              {order.checkoutUrl && !hasReturned ? (
+              {order.checkoutUrl && !hasReturned && !order.isPaymentInReview ? (
                 <a
                   className={`${actionClassName} inline-flex items-center bg-[var(--homepage-highlight-label)] text-white`}
                   href={order.checkoutUrl}

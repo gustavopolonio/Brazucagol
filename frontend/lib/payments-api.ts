@@ -11,6 +11,8 @@ export type PaymentOrder = {
   /** Only while it can be paid. */
   checkoutUrl: string | null;
   id: string;
+  /** A payment of it waits for a person of the team. */
+  isPaymentInReview: boolean;
   items: { name: string; quantity: number }[];
   status: (typeof PAYMENT_ORDER_STATUSES)[number];
 };
@@ -50,6 +52,7 @@ function readPaymentOrder(response: unknown): PaymentOrder {
     amountCents: Number(order.amountCents),
     checkoutUrl: readCheckoutUrl(order.checkoutUrl),
     id: order.paymentOrderId,
+    isPaymentInReview: order.isPaymentInReview === true,
     items: order.items.map(({ name, quantity }) => ({ name: String(name), quantity: Number(quantity) })),
     status,
   };

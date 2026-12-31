@@ -118,6 +118,7 @@ test("shows where the purchase with real money is, and only what can be done wit
     amountCents: 998,
     checkoutUrl: "https://checkout.test/1",
     id: "order-id",
+    isPaymentInReview: false,
     items: [{ name: "Passe", quantity: 2 }],
     status: "pending",
   };
@@ -154,6 +155,15 @@ test("shows where the purchase with real money is, and only what can be done wit
   ] as const) {
     assert.match(renderOrder({ checkoutUrl: null, status }), text);
   }
+
+  // Paid after it was closed: the player must not be told to buy again.
+  for (const status of ["pending", "failed", "cancelled", "expired"] as const) {
+    const reviewHtml = renderOrder({ isPaymentInReview: true, status });
+    assert.match(reviewHtml, /Pagamento em análise/);
+    assert.match(reviewHtml, /Não pague de novo/);
+    assert.doesNotMatch(reviewHtml, /Continuar pagamento|Faça a compra de novo|Nada foi cobrado/);
+  }
+  assert.match(renderOrder({ isPaymentInReview: true, status: "paid" }), /Pagamento confirmado!/);
 
   const failedHtml = renderStore({}, {
     paymentOrder: { hasReturned: true, state: { isSessionRefused: false, status: "failed" } },

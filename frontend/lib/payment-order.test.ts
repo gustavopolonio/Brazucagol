@@ -20,6 +20,7 @@ const PENDING_ORDER: PaymentOrder = {
   amountCents: 499,
   checkoutUrl: "https://checkout.test/1",
   id: "order-id",
+  isPaymentInReview: false,
   items: [],
   status: "pending",
 };
@@ -115,6 +116,11 @@ test("after the checkout it asks for the confirmation once, and then waits for t
   const never = await watch([PENDING_ORDER]);
   assert.equal(never.calls.get, 40);
   assert.deepEqual(never.states.at(-1), { isChecking: false, order: PENDING_ORDER, status: "ready" });
+
+  // A person decides, which takes longer than the player waits.
+  const reviewedOrder = { ...PENDING_ORDER, isPaymentInReview: true };
+  const inReview = await watch([], { confirmation: reviewedOrder });
+  assert.deepEqual(inReview.states, [{ isChecking: false, order: reviewedOrder, status: "ready" }]);
 });
 
 test("without the return from the checkout it only loads the order", async () => {

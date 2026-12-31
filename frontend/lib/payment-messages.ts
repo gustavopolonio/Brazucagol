@@ -47,9 +47,17 @@ type PaymentOrderText = { text: string; title: string };
 
 /** `hasReturned` is after the checkout, where the player may already have paid. */
 export function getPaymentOrderText(
-  status: PaymentOrder["status"],
+  { isPaymentInReview, status }: Pick<PaymentOrder, "isPaymentInReview" | "status">,
   { hasReturned, isChecking }: { hasReturned: boolean; isChecking: boolean },
 ): PaymentOrderText {
+  // As when it was paid after it expired: the other texts would ask the player to pay again.
+  if (isPaymentInReview && status !== "paid" && status !== "refunded") {
+    return {
+      text: "A nossa equipe vai conferir o pagamento desta compra. Não pague de novo.",
+      title: "Pagamento em análise",
+    };
+  }
+
   switch (status) {
   case "pending":
     if (isChecking) {

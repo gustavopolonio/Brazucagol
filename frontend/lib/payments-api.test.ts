@@ -18,6 +18,7 @@ const ORDER = {
   amountCents: 998,
   checkoutUrl: "https://checkout.test/1",
   id: "order-id",
+  isPaymentInReview: false,
   items: [{ name: "Passe", quantity: 2 }],
   status: "pending",
 };
@@ -78,6 +79,9 @@ test("reads, confirms and cancels an order", async () => {
   for (const responseBody of [null, {}, { ...ORDER_RESPONSE, status: "new" }, { ...ORDER_RESPONSE, items: null }]) {
     await assert.rejects(createTestApi(responseBody).paymentsApi.getOrder("order-id"), /cannot be read/);
   }
+  const reviewedApi = createTestApi({ ...ORDER_RESPONSE, isPaymentInReview: true });
+  assert.equal((await reviewedApi.paymentsApi.getOrder("order-id")).isPaymentInReview, true);
+
   const unsafeApi = createTestApi({ ...ORDER_RESPONSE, checkoutUrl: "javascript:alert(1)" });
   assert.equal((await unsafeApi.paymentsApi.getOrder("order-id")).checkoutUrl, null);
 });
