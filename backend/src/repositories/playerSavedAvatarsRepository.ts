@@ -150,3 +150,16 @@ export async function deletePlayerSavedAvatar({
 
   return rows.length > 0;
 }
+
+interface DeletePlayerSavedAvatarsProps {
+  db: Transaction;
+  playerId: string;
+}
+
+/** Deletes all of them. */
+export async function deletePlayerSavedAvatars({
+  db,
+  playerId,
+}: DeletePlayerSavedAvatarsProps): Promise<void> {
+  await db.delete(playerSavedAvatars).where(eq(playerSavedAvatars.playerId, playerId));
+}

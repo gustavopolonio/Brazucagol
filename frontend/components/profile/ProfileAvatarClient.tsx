@@ -29,6 +29,8 @@ type ProfileAvatarClientProps = {
   avatarClassName?: string;
   /** The captain wears an armband. */
   isCaptain: boolean;
+  /** A deleted player cannot receive messages. */
+  isDeleted: boolean;
   isViewingOwnProfile: boolean;
   playerId: string;
   playerName: string;
@@ -38,6 +40,7 @@ export function ProfileAvatarClient({
   avatar3dConfig: otherPlayerAvatar3dConfig = DEFAULT_AVATAR_3D_CONFIG,
   avatarClassName,
   isCaptain,
+  isDeleted,
   isViewingOwnProfile,
   playerId,
   playerName,
@@ -119,14 +122,16 @@ export function ProfileAvatarClient({
 
   return (
     <>
-      <ProfileAvatarActionMenu
-        isAvatarEditable={isLoaded}
-        isViewingOwnProfile={isViewingOwnProfile}
-        onEditBackground={() => setIsBackgroundEditorOpen(true)}
-        onEditPlayer={() => setIsEditorOpen(true)}
-        playerId={playerId}
-        playerName={playerName}
-      />
+      {isDeleted ? null : (
+        <ProfileAvatarActionMenu
+          isAvatarEditable={isLoaded}
+          isViewingOwnProfile={isViewingOwnProfile}
+          onEditBackground={() => setIsBackgroundEditorOpen(true)}
+          onEditPlayer={() => setIsEditorOpen(true)}
+          playerId={playerId}
+          playerName={playerName}
+        />
+      )}
 
       <div className={`relative aspect-square w-full overflow-hidden ${avatarClassName ?? ""}`}>
         <Image

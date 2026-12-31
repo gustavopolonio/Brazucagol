@@ -25,6 +25,7 @@ const RESPONSE = {
   club: { ...CLUB, role: "captain" },
   clubTitles: [{ competitionName: "Copa do Brasil", competitionType: "cup", titlesCount: 1 }],
   id: "player-id",
+  isDeleted: false,
   level: { iconUrl: "level-1", id: 1, name: "Peneira" },
   name: "Canhotinha10",
   rankingPlacements: { hour: [{ placement: 2, timesCount: 3 }], round: [], season: [] },
@@ -62,6 +63,16 @@ test("reads a player without avatar, club, season, round, match or position", as
   const profile = await publicProfileApi.getPublicProfile("player-id");
 
   assert.deepEqual([profile?.avatar, profile?.club, profile?.stats], [completeAvatar3dConfig(null), null, stats]);
+});
+
+test("a deleted player has a profile, and an older backend does not say who was deleted", async () => {
+  const cases: [unknown, boolean][] = [[true, true], [false, false], [undefined, false]];
+
+  for (const [isDeleted, expectedIsDeleted] of cases) {
+    const { publicProfileApi } = createTestApi({ ...RESPONSE, avatar: null, club: null, isDeleted });
+
+    assert.equal((await publicProfileApi.getPublicProfile("player-id"))?.isDeleted, expectedIsDeleted);
+  }
 });
 
 test("a player that does not exist, or an id that is not one, is not an error", async () => {
