@@ -18,6 +18,7 @@ import { createPlayerApi, type ClubDetails, type NewPlayer } from "@/lib/create-
 import type { ServerData, ServerList } from "@/lib/server-list";
 import { SERVER_URL } from "@/lib/server-url";
 import type { ActionFeedback } from "@/lib/transfer-messages";
+import { useAvatarDraftStore } from "@/stores/avatarDraftStore";
 
 type CreatePlayer = {
   clubList: ServerList<ClubChoice>;
@@ -49,11 +50,18 @@ function useServerCreatePlayer(): CreatePlayer {
     createPlayer: (newPlayer, onAnswer) =>
       run("createPlayer", async () => {
         // A new player reads about the free pass, and opens the game with the button of the "created" step.
-        const { step, text } = await createPlayerApi.createPlayer(newPlayer).then(getPlayerCreatedAnswer, (error) => {
-          // There may be a player anyway, for example when the answer did not arrive: `SessionGuard` then opens the game.
-          reloadSession();
-          return getCreatePlayerRefusal(error);
-        });
+        const { step, text } = await createPlayerApi.createPlayer(newPlayer).then(
+          (isFreeTransferPassGranted) => {
+            // The player has this look now. Kept, the draft would open the editor in `/perfil`.
+            useAvatarDraftStore.getState().clearDraft();
+            return getPlayerCreatedAnswer(isFreeTransferPassGranted);
+          },
+          (error) => {
+            // There may be a player anyway, for example when the answer did not arrive: `SessionGuard` then opens the game.
+            reloadSession();
+            return getCreatePlayerRefusal(error);
+          },
+        );
 
         onAnswer(step);
         return { text, tone: step === "created" ? "success" : "error" };

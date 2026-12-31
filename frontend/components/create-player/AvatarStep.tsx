@@ -2,15 +2,24 @@
 
 import { useState } from "react";
 
+import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
 import { Avatar3dEditor } from "@/components/avatar3d/Avatar3dEditor";
 import { Avatar3dViewer } from "@/components/avatar3d/Avatar3dViewer";
 import { StepButtons } from "@/components/create-player/StepButtons";
 import { Button } from "@/components/ui/Button";
-import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
-/** The look goes to the store that the game already uses. It is not saved in the server yet (#152). */
-export function AvatarStep({ onBack, onContinue }: Readonly<{ onBack: () => void; onContinue: () => void }>) {
-  const { avatar3dConfig, ownedOptionIds, setAvatar3dConfig } = usePlayerAvatar3dStore();
+/** The server only gets the look with the rest of the player, after the review. */
+export function AvatarStep({
+  avatar3dConfig,
+  onBack,
+  onChooseAvatar,
+  onContinue,
+}: Readonly<{
+  avatar3dConfig: Avatar3dConfig;
+  onBack: () => void;
+  onChooseAvatar: (avatar3dConfig: Avatar3dConfig) => void;
+  onContinue: () => void;
+}>) {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   return (
@@ -28,9 +37,6 @@ export function AvatarStep({ onBack, onContinue }: Readonly<{ onBack: () => void
         >
           Editar visual
         </Button>
-        <p className="text-center text-sm font-semibold text-[var(--homepage-panel-text)]">
-          Por enquanto o visual não fica salvo na sua conta: ele volta ao padrão quando a página é recarregada.
-        </p>
       </div>
 
       <StepButtons onBack={onBack} onContinue={onContinue} />
@@ -42,12 +48,12 @@ export function AvatarStep({ onBack, onContinue }: Readonly<{ onBack: () => void
           onDraftChange={() => {}}
           onEquipped={() => {}}
           onSave={(config) => {
-            setAvatar3dConfig(config);
+            onChooseAvatar(config);
 
             return Promise.resolve(null);
           }}
           open
-          ownedOptionIds={ownedOptionIds}
+          ownedOptionIds={[]}
           restoredDraft={null}
           showsSavedAvatars={false}
         />

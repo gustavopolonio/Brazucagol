@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_AVATAR_3D_CONFIG } from "../components/avatar3d/avatar3dConfig.ts";
 import { ApiError, createApiClient } from "./api-client.ts";
-import { createCreatePlayerApi } from "./create-player-api.ts";
+import { createCreatePlayerApi, type NewPlayer } from "./create-player-api.ts";
 
 const CLUB = {
   division: { name: "Série A", number: 1 },
@@ -15,6 +16,12 @@ const CLUB = {
   stadium: "Arena Aurora",
 };
 const CLUB_WITHOUT_EXTRAS = { ...CLUB, division: null, id: "estrela-id", logoUrl: null, name: "Estrela", region: null, stadium: null };
+
+const NEW_PLAYER: NewPlayer = {
+  avatar: { ...DEFAULT_AVATAR_3D_CONFIG, hairId: "hair_spiky", shirtNumber: 10 },
+  clubId: "aurora-id",
+  playerName: "Canhotinha10",
+};
 
 /** Answers the requests with these bodies, and repeats the last one. */
 function createTestApi(responseBodies: unknown[], status = 200) {
@@ -88,12 +95,16 @@ test("reads the details of a club, with and without president", async () => {
   }
 });
 
-test("creates the player with only the fields that the server accepts", async () => {
+test("creates the player with the chosen avatar, in the version that the server accepts", async () => {
   const { createPlayerApi, requests } = createTestApi([{ club: CLUB, player: { id: "player-id" } }], 201);
 
-  await createPlayerApi.createPlayer({ clubId: "aurora-id", playerName: "Canhotinha10" });
+  await createPlayerApi.createPlayer(NEW_PLAYER);
   assert.deepEqual(requests, [
-    { body: { clubId: "aurora-id", playerName: "Canhotinha10" }, method: "POST", path: "/players" },
+    {
+      body: { avatar: { ...NEW_PLAYER.avatar, version: 2 }, clubId: "aurora-id", playerName: "Canhotinha10" },
+      method: "POST",
+      path: "/players",
+    },
   ]);
 });
 
@@ -109,10 +120,7 @@ test("reads if the free transfer pass was given, also from an answer that does n
 
   for (const [responseBody, isFreeTransferPassGranted] of cases) {
     assert.equal(
-      await createTestApi([responseBody], 201).createPlayerApi.createPlayer({
-        clubId: "aurora-id",
-        playerName: "Canhotinha10",
-      }),
+      await createTestApi([responseBody], 201).createPlayerApi.createPlayer(NEW_PLAYER),
       isFreeTransferPassGranted,
     );
   }
@@ -120,10 +128,7 @@ test("reads if the free transfer pass was given, also from an answer that does n
 
 test("rejects with the refusal of the server", async () => {
   await assert.rejects(
-    createTestApi([{ error: "Player name already taken." }], 409).createPlayerApi.createPlayer({
-      clubId: "aurora-id",
-      playerName: "Canhotinha10",
-    }),
+    createTestApi([{ error: "Player name already taken." }], 409).createPlayerApi.createPlayer(NEW_PLAYER),
     (error) => error instanceof ApiError && error.status === 409 && error.serverMessage === "Player name already taken.",
   );
 });

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { registerComponentLoader } from "../../lib/component-test-loader.ts";
 import type { ActionFeedback } from "../../lib/transfer-messages.ts";
+import { DEFAULT_AVATAR_3D_CONFIG, type Avatar3dConfig } from "../avatar3d/avatar3dConfig.ts";
 
 type TestGlobal = {
   answerCreatePlayer?: () => Promise<boolean | null>;
@@ -11,6 +12,17 @@ type TestGlobal = {
 };
 
 const testGlobal = globalThis as unknown as TestGlobal;
+const AVATAR: Avatar3dConfig = { ...DEFAULT_AVATAR_3D_CONFIG, hairId: "hair_spiky" };
+const items = new Map<string, string>();
+// The store of the draft reads it when it is created.
+Object.defineProperty(globalThis, "sessionStorage", {
+  configurable: true,
+  value: {
+    getItem: (key: string) => items.get(key) ?? null,
+    removeItem: (key: string) => items.delete(key),
+    setItem: (key: string, value: string) => items.set(key, value),
+  },
+});
 
 // Before the imports below, because the server URL is only read once.
 process.env.NEXT_PUBLIC_SERVER_URL = "http://localhost:3311";
@@ -33,6 +45,7 @@ registerComponentLoader({
   `,
 });
 const { ApiError } = await import("../../lib/api-client.ts");
+const { useAvatarDraftStore } = await import("../../stores/avatarDraftStore.ts");
 const { useCreatePlayer } = await import("./useCreatePlayer.ts");
 const getCreatePlayer = useCreatePlayer;
 
@@ -48,11 +61,17 @@ async function createPlayer(answerCreatePlayer: () => Promise<boolean | null>) {
       return actionFeedback;
     });
   };
-  getCreatePlayer().createPlayer({ clubId: "aurora-id", playerName: "Canhotinha10" }, (answerStep) => {
+  useAvatarDraftStore.getState().keepDraft(AVATAR, "user-1");
+  getCreatePlayer().createPlayer({ avatar: AVATAR, clubId: "aurora-id", playerName: "Canhotinha10" }, (answerStep) => {
     step = answerStep;
   });
 
-  return { feedback: await feedback, reloadSessionCount: testGlobal.reloadSessionCount, step };
+  return {
+    feedback: await feedback,
+    keptAvatar: useAvatarDraftStore.getState().getDraft("user-1"),
+    reloadSessionCount: testGlobal.reloadSessionCount,
+    step,
+  };
 }
 
 test("tells a new player about the free pass, and waits for the player to open the game", async () => {
@@ -63,16 +82,17 @@ test("tells a new player about the free pass, and waits for the player to open t
   ];
 
   for (const [isFreeTransferPassGranted, text] of cases) {
-    const { feedback, reloadSessionCount, step } = await createPlayer(async () => isFreeTransferPassGranted);
+    const { feedback, keptAvatar, reloadSessionCount, step } = await createPlayer(async () => isFreeTransferPassGranted);
 
     assert.equal(step, "created");
     assert.equal(feedback?.tone, "success");
     assert.match(feedback?.text ?? "", text);
     assert.equal(reloadSessionCount, 0);
+    assert.equal(keptAvatar, null);
   }
 });
 
-test("loads the session again after a refusal, because the player may exist", async () => {
+test("loads the session again after a refusal, because the player may exist, and keeps the avatar", async () => {
   const cases: [string, number, string][] = [
     ["Player already created for this account.", 409, "created"],
     ["Player name already taken.", 409, "nickname"],
@@ -80,11 +100,12 @@ test("loads the session again after a refusal, because the player may exist", as
   ];
 
   for (const [serverMessage, status, expectedStep] of cases) {
-    const { reloadSessionCount, step } = await createPlayer(async () => {
+    const { keptAvatar, reloadSessionCount, step } = await createPlayer(async () => {
       throw new ApiError({ serverMessage, status });
     });
 
     assert.equal(step, expectedStep);
     assert.equal(reloadSessionCount, 1);
+    assert.deepEqual(keptAvatar, AVATAR);
   }
 });
