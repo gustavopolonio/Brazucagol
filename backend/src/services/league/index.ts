@@ -1,3 +1,4 @@
+import { CLUBS_PER_DIVISION } from "@/config/league";
 import { Transaction } from "@/lib/drizzle";
 import { NewLeagueDivision, NewMatch } from "@/db/schema";
 import {
@@ -14,7 +15,6 @@ import { shuffle } from "@/utils";
 
 const LEAGUE_NAME = "Liga Brazucagol";
 export const LEAGUE_DIVISION_LETTERS = ["A", "B", "C", "D"] as const;
-const CLUBS_PER_DIVISION = 20;
 
 interface ClubDivision {
   clubId: string;

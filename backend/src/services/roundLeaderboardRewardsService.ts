@@ -1,3 +1,4 @@
+import { ROUND_LEADERBOARD_REWARDS } from "@/config/playerPrizes";
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
@@ -9,62 +10,14 @@ import { evaluateRankAchievements } from "@/services/achievements";
 import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
-type RoundLeaderboardReward = {
-  vipDurationSeconds: number;
-  coinReward: number;
-};
-
 type RoundLeaderboardWinner = {
   playerId: string;
   placement: number;
   goals: number;
 };
 
-const ROUND_LEADERBOARD_REWARDS: Record<number, RoundLeaderboardReward> = {
-  1: {
-    vipDurationSeconds: 24 * 60 * 60,
-    coinReward: 2500,
-  },
-  2: {
-    vipDurationSeconds: 12 * 60 * 60,
-    coinReward: 1700,
-  },
-  3: {
-    vipDurationSeconds: 8 * 60 * 60,
-    coinReward: 1200,
-  },
-  4: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 1000,
-  },
-  5: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 800,
-  },
-  6: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 600,
-  },
-  7: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 500,
-  },
-  8: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 400,
-  },
-  9: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 300,
-  },
-  10: {
-    vipDurationSeconds: 4 * 60 * 60,
-    coinReward: 200,
-  },
-};
-
 export const ROUND_LEADERBOARD_REWARD_REASON = "round_leaderboard_reward";
-const MAX_REWARDED_ROUND_PLACEMENT = 10;
+const MAX_REWARDED_ROUND_PLACEMENT = Object.keys(ROUND_LEADERBOARD_REWARDS).length;
 
 function buildLeaderboardEntriesFromZset(
   rawEntries: string[]
@@ -213,7 +166,7 @@ export async function processRoundLeaderboardRewards({
         db: transaction,
         playerId: winner.playerId,
         itemId: vipItemId,
-        quantityToIncrease: 1,
+        quantityToIncrease: reward.vipQuantity,
         expiry: vipExpiry,
       });
 
@@ -228,6 +181,7 @@ export async function processRoundLeaderboardRewards({
         ...winner,
         vipItemId,
         vipDurationSeconds: reward.vipDurationSeconds,
+        vipQuantity: reward.vipQuantity,
         coinReward: reward.coinReward,
       };
     });
@@ -240,8 +194,8 @@ export async function processRoundLeaderboardRewards({
         type: "vip_received",
         payload: {
           itemId: rewardedPlayer.vipItemId,
-          quantity: 1,
-          lots: [toItemLot({ ...vipExpiry, quantity: 1 })],
+          quantity: rewardedPlayer.vipQuantity,
+          lots: [toItemLot({ ...vipExpiry, quantity: rewardedPlayer.vipQuantity })],
           reason: ROUND_LEADERBOARD_REWARD_REASON,
           roundId,
           placement: rewardedPlayer.placement,

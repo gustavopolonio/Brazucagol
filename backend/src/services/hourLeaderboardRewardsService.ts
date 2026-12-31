@@ -1,3 +1,4 @@
+import { HOUR_LEADERBOARD_REWARDS } from "@/config/playerPrizes";
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { evaluateRankAchievements } from "@/services/achievements";
@@ -9,37 +10,14 @@ import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepo
 import { tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 
-type HourLeaderboardReward = {
-  placement: 1 | 2 | 3;
-  vipDurationSeconds: number;
-  coinReward: number;
-};
-
 type HourLeaderboardWinner = {
   playerId: string;
-  placement: 1 | 2 | 3;
+  placement: number;
   goals: number;
 };
 
-const HOUR_LEADERBOARD_REWARDS: Record<1 | 2 | 3, HourLeaderboardReward> = {
-  1: {
-    placement: 1,
-    vipDurationSeconds: 60 * 60,
-    coinReward: 150,
-  },
-  2: {
-    placement: 2,
-    vipDurationSeconds: 30 * 60,
-    coinReward: 90,
-  },
-  3: {
-    placement: 3,
-    vipDurationSeconds: 15 * 60,
-    coinReward: 60,
-  },
-};
-
 export const HOUR_LEADERBOARD_REWARD_REASON = "hour_leaderboard_reward";
+const MAX_REWARDED_HOUR_PLACEMENT = Object.keys(HOUR_LEADERBOARD_REWARDS).length;
 
 function buildLeaderboardEntriesFromZset(
   rawEntries: string[]
@@ -73,7 +51,7 @@ function resolveHourLeaderboardWinners(
   leaderboardEntries: Array<{ playerId: string; goals: number }>
 ): HourLeaderboardWinner[] {
   const winners: HourLeaderboardWinner[] = [];
-  let currentPlacement: 1 | 2 | 3 | null = null;
+  let currentPlacement: number | null = null;
   let previousGoals: number | null = null;
 
   for (let index = 0; index < leaderboardEntries.length; index += 1) {
@@ -82,11 +60,11 @@ function resolveHourLeaderboardWinners(
     if (previousGoals === null || leaderboardEntry.goals !== previousGoals) {
       const nextPlacement = index + 1;
 
-      if (nextPlacement > 3) {
+      if (nextPlacement > MAX_REWARDED_HOUR_PLACEMENT) {
         break;
       }
 
-      currentPlacement = nextPlacement as 1 | 2 | 3;
+      currentPlacement = nextPlacement;
       previousGoals = leaderboardEntry.goals;
     }
 
@@ -140,10 +118,10 @@ export async function processHourLeaderboardRewards(
       return [];
     }
 
-    const rewardVipItemByPlacement = new Map<1 | 2 | 3, string>();
+    const rewardVipItemByPlacement = new Map<number, string>();
 
-    for (const placement of [1, 2, 3] as const) {
-      const reward = HOUR_LEADERBOARD_REWARDS[placement];
+    for (const [placementKey, reward] of Object.entries(HOUR_LEADERBOARD_REWARDS)) {
+      const placement = Number(placementKey);
       const vipItem = await getStoreItemByTypeAndDurationSeconds({
         db: transaction,
         itemType: "vip",
@@ -185,7 +163,7 @@ export async function processHourLeaderboardRewards(
         db: transaction,
         playerId: winner.playerId,
         itemId: vipItemId,
-        quantityToIncrease: 1,
+        quantityToIncrease: reward.vipQuantity,
         expiry: vipExpiry,
       });
 
@@ -200,6 +178,7 @@ export async function processHourLeaderboardRewards(
         ...winner,
         vipItemId,
         vipDurationSeconds: reward.vipDurationSeconds,
+        vipQuantity: reward.vipQuantity,
         coinReward: reward.coinReward,
       };
     });
@@ -212,8 +191,8 @@ export async function processHourLeaderboardRewards(
         type: "vip_received",
         payload: {
           itemId: rewardedPlayer.vipItemId,
-          quantity: 1,
-          lots: [toItemLot({ ...vipExpiry, quantity: 1 })],
+          quantity: rewardedPlayer.vipQuantity,
+          lots: [toItemLot({ ...vipExpiry, quantity: rewardedPlayer.vipQuantity })],
           reason: HOUR_LEADERBOARD_REWARD_REASON,
           hourKey,
           placement: rewardedPlayer.placement,

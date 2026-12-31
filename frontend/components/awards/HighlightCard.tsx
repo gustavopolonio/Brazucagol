@@ -1,6 +1,6 @@
 import { Coins, Crown } from "lucide-react";
 
-import type { AwardHighlight } from "@/components/awards/awards-data";
+import type { AwardHighlight } from "@/components/awards/awards-view";
 
 export function HighlightCard({
   coins,

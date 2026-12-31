@@ -116,6 +116,8 @@ player sees "Crie seu jogador" (#181).
   purchases of the player. The names with `coinPriceCents` are whole coins, not cents. `buy-store-item.ts` buys with coins,
   here and in "Comprar passe" of `/trocar-time`, and then updates the header and the profile. A type of item that the app
   does not know is shown in "Outros". The cart is only in the mock data (`MockStore.tsx`), for the purchase in real money.
+- `components/rules/useGameRules.ts`: the rules and the prizes of `GET /game-rules`, for `/regras` and `/premiacoes`. No value is
+  copied here: `game-rules-data.ts` is only the mock data. The server lets the browser keep the answer for one minute.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -238,9 +240,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
   itself when the match starts or ends, but the server refuses a late change.
 - The leaderboards of the home and the crest of the header do not open the page of the club. The members of a club
   have no link, because only the own profile exists.
-- No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
-  `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
-  `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
+- In `/regras` only the numbers and the cups come from the server. The sentences are of the app: a new kind of rule, and the 3
+  points of a win and the 1 of a draw, are changed in `components/rules/game-rules-view.ts`.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
   in the mock data, because no endpoint has them.
 - `/mercado` does not use `GET /clubs/:clubId/transfer-proposals`, the list of the proposals that a club sent (#160).
