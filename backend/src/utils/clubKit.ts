@@ -25,8 +25,19 @@ const shirtPatternSchema = z.discriminatedUnion("type", [
   verticalStripesPatternSchema,
   z.object({
     type: z.literal("hoops"),
-    // One group, from top to bottom, which is repeated from the shoulders to the hem.
-    stripes: z.array(stripeSchema).min(2).max(8),
+    // One group, from top to bottom, which is repeated from the shoulders to the hem. Uneven hoops are one long group.
+    stripes: z.array(stripeSchema).min(2).max(16),
+    repeats: z.int().min(1).max(12),
+  }),
+  z.object({
+    // Hoops that are strong under one arm and disappear on the way to the other one. They take turns, from top to bottom:
+    // the first one starts under the left arm of the player and the second one, right below it, under the right arm.
+    type: z.literal("fadingHoops"),
+    // Of the cloth, which is what is left where a hoop has disappeared
+    color: colorSchema,
+    // Of a hoop where it is strongest, under the arm
+    hoopColor: colorSchema,
+    // How many times the two hoops are repeated from the shoulders to the hem
     repeats: z.int().min(1).max(12),
   }),
   z.object({

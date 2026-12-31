@@ -173,7 +173,7 @@ The provider is a fake that follows its public documentation. No test calls the 
 ### Club kits
 
 - Schema: every pattern, wrong colors and patterns, an unknown field; same file as the frontend (U)
-- Every club of Série A and XV de Jaú have a valid kit with sources, and a number that can be read on the back (U)
+- Every club of Série A and Série B, and XV de Jaú, have a valid kit with sources, and a number that can be read on the back (U)
 - `GET /clubs`, `GET /clubs/:clubId`, `GET /players/me` and the public profile: the kit, or null without one that can be
   read (I)
 - `seed:clubs` fills the kits, keeps the rows of the clubs and changes nothing when it runs again (I)

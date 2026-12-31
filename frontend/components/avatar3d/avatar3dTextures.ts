@@ -5,6 +5,10 @@ import type { KitStripe, ShirtPattern } from "@/lib/club-kit";
 // Only the direction that changes color needs many pixels.
 const STRIPES_CANVAS_LENGTH = 1024;
 const STRIPES_CANVAS_THICKNESS = 16;
+// The fading hoops change color in both directions, but around the body it is slow.
+const FADING_HOOPS_CANVAS_WIDTH = 256;
+// How far a hoop goes before nothing is left of it, as a part of the turn around the body. Half a turn is the whole front.
+const HOOP_FADE_LENGTH = 0.3;
 export const TEXTURE_ANISOTROPY = 16;
 // Same proportion as the number panels of the model (NUMBER_ASPECT in avatar-source/build_avatar.py).
 const NUMBER_CANVAS_WIDTH = 1200;
@@ -14,6 +18,8 @@ const NUMBER_FONT_FAMILY = "Impact, 'Arial Black', 'Helvetica Neue', Arial, sans
 // U of the middle of the front, in the shirt and in the shorts (STRIPE_PERIODS in avatar-source/build_avatar.py).
 export const FRONT_U = 0.5 / 12;
 const SMALLEST_SLEEVE_DISTANCE = 0.05;
+
+type FadingHoopsPattern = Extract<ShirtPattern, { type: "fadingHoops" }>;
 
 // Diagonal patterns, in the resting position in meters: where the canvas starts or has its middle, the direction in which its
 // stripes follow each other (x: to the left of the player, y: up), and how much of the shirt the canvas covers.
@@ -51,12 +57,32 @@ function paintStripes(context: CanvasRenderingContext2D, stripes: KitStripe[], i
   }
 }
 
+/**
+ * The colors of one of the two fading hoops around the body: from the right arm of the player (0), over the chest to the left one
+ * (0.5) and over the back to the right one again (1).
+ */
+export function getFadingHoopStops({ color, hoopColor }: FadingHoopsPattern, isFirstHoop: boolean): [place: number, color: string][] {
+  if (isFirstHoop) return [[0.5 - HOOP_FADE_LENGTH, color], [0.5, hoopColor], [0.5 + HOOP_FADE_LENGTH, color]];
+  return [[0, hoopColor], [HOOP_FADE_LENGTH, color], [1 - HOOP_FADE_LENGTH, color], [1, hoopColor]];
+}
+
+function paintFadingHoops(context: CanvasRenderingContext2D, pattern: FadingHoopsPattern) {
+  const { width, height } = context.canvas;
+  for (const isFirstHoop of [true, false]) {
+    const gradient = context.createLinearGradient(0, 0, width, 0);
+    for (const [place, color] of getFadingHoopStops(pattern, isFirstHoop)) gradient.addColorStop(place, color);
+    context.fillStyle = gradient;
+    context.fillRect(0, isFirstHoop ? 0 : height / 2, width, height / 2);
+  }
+}
+
 /** The cloth of the shirt or of the shorts. Null when it has one color. */
 export function createPatternTexture(pattern: ShirtPattern) {
   if (pattern.type === "solid") return null;
   const isVertical = pattern.type === "verticalStripes";
+  const thickness = pattern.type === "fadingHoops" ? FADING_HOOPS_CANVAS_WIDTH : STRIPES_CANVAS_THICKNESS;
   const canvas = document.createElement("canvas");
-  canvas.width = isVertical ? STRIPES_CANVAS_LENGTH : STRIPES_CANVAS_THICKNESS;
+  canvas.width = isVertical ? STRIPES_CANVAS_LENGTH : thickness;
   canvas.height = isVertical ? STRIPES_CANVAS_THICKNESS : STRIPES_CANVAS_LENGTH;
   const context = canvas.getContext("2d");
   if (!context) return null;
@@ -73,6 +99,11 @@ export function createPatternTexture(pattern: ShirtPattern) {
       // There is only one sash.
       texture.wrapT = THREE.ClampToEdgeWrapping;
     }
+  } else if (pattern.type === "fadingHoops") {
+    paintFadingHoops(context, pattern);
+    texture.repeat.y = pattern.repeats;
+    // The canvas starts under the right arm.
+    texture.offset.x = 0.25 - FRONT_U;
   } else {
     // The canvas has one group of stripes and the texture repeats it.
     paintStripes(context, pattern.stripes, isVertical);
