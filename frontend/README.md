@@ -89,7 +89,7 @@ player sees "Crie seu jogador" (#181).
   lines of quotes, 500 lines of `---` or `===`, or 4,500 marks of bold and italics. The title and the summary are always
   plain text. It uses `react-markdown`, which never renders HTML by default, and `remark-breaks`, for
   the single line breaks: about 37 KB (gzip), loaded only by `/noticias/[newsId]` and `/admin`.
-- `components/session/AdminGuard.tsx`: shows `/admin` only when the `role` of the session is `admin` (the `admin` status
+- `components/session/AdminGuard.tsx`: shows `/admin` and `/admin/pagamentos` only when the `role` of the session is `admin` (the `admin` status
   of `usePlayerSession()`), and "Página não encontrada" to anyone else. It only hides the screen: the API checks
   `users.role` in every request (`backend/src/lib/authorization.ts`) and answers 403. No screen makes an admin: it is
   a change in the database. An admin cannot create a player nor play, so `/admin` does not use `GameLayout`,
@@ -105,6 +105,12 @@ player sees "Crie seu jogador" (#181).
   answers `season_would_block_rollover`, the screen explains it and sends `skipRollover: true` only if the admin insists.
   `lib/admin-season-messages.ts` has the text of each refusal, and a test reads the codes of the backend: a new 409 without
   a text fails it. The limits of the prizes and the names of the standard cups are copies in `admin-seasons-view.ts`.
+- `components/admin/payments`: `/admin/pagamentos`, the payments of `GET /admin/payments/reviews`, which were not credited and
+  wait for a person. See "Runbook" in `backend/README.md`. "Creditar" starts with the codes of the payment, which can be
+  changed, and only credits what InfinitePay confirms. The server can answer 200 without crediting (`needs_review`), and the
+  screen then says that nothing was credited. "Resolvido" only takes the payment out of the list: never use it after a credit,
+  which already does that. `lib/admin-payment-messages.ts` has the text of each refusal, in Portuguese. A test reads the
+  reasons and the status of the orders from the backend: a new one without a text fails it.
 - `lib/item-lots.ts`: when the items expire (#227), for `/inventario`, "Cofre" and "Gestão" of a club. It needs a backend with
   the `lots` and `expiredItems` of `GET /players/items` and `GET /clubs/:clubId/items` (PR #230): without them these screens show
   an error. The server says what expired; the device only counts the days, in Brasília time. The notifications have their own
@@ -205,6 +211,9 @@ Without PR #55 a player that the server took out of play only comes back with a 
   default one, the screen sends an edit right after the creation, and says so if only the edit fails.
 - "Temporadas" cannot choose the clubs of each division (they are drawn), nor change the pauses and the days before the next
   season (`/seasons/:seasonId/next-season-delay`).
+- `/admin/pagamentos` does not change by itself: it is loaded again after each action. It has no list of orders and does not record
+  a refund (`/admin/payments/orders` and `/refund`), so a payment whose webhook never arrived, which is not in the reviews,
+  still needs the request of the runbook.
 - "Publicar agora" uses the clock of the device: when it is ahead of the server, the post waits until that time.
 - An edited or deleted post is not announced by the server: the screen shows it as it was until it is loaded again.
 - `/conquistas` shows only the achievements of the logged in player. The ones of another player are in its profile, which
