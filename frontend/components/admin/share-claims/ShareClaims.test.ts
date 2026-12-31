@@ -120,9 +120,15 @@ test("shows the player, the profile to open and when it was sent, with the two a
   assert.doesNotMatch(html, /disabled=""/);
 });
 
-test("the claim of a deleted player can only be rejected", () => {
-  const html = renderClaims({ ...CLAIM, player: { ...CLAIM.player, isDeleted: true } });
+test("the claim of a deleted player has no profile to open, and can only be rejected", () => {
+  const html = renderClaims({
+    ...CLAIM,
+    instagramHandle: "del-3qk9z",
+    player: { ...CLAIM.player, isDeleted: true, name: "Jogador aposentado" },
+  });
 
+  assert.match(html, /Jogador aposentado.*@del-3qk9z/);
+  assert.doesNotMatch(html, /<a |href=|instagram\.com/);
   assert.match(html, /jogador foi apagado/);
   assert.match(html, /<button[^>]* disabled=""[^>]*>Aprovar</);
   assert.doesNotMatch(html, /<button[^>]* disabled=""[^>]*>Recusar</);

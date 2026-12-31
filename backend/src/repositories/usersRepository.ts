@@ -26,6 +26,22 @@ export async function anonymizeUser({
   return rows.length > 0;
 }
 
+interface LockUserAgainstDeletionProps {
+  db: Transaction;
+  userId: string;
+}
+
+/**
+ * Until the transaction ends, the account cannot be deleted. When a deletion is already running, waits here
+ * for its end. Must be called before the player is locked, because the deletion locks in this order.
+ */
+export async function lockUserAgainstDeletion({
+  db,
+  userId,
+}: LockUserAgainstDeletionProps): Promise<void> {
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
+}
+
 interface DeleteUserLoginsProps {
   db: Transaction;
   userId: string;

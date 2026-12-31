@@ -143,15 +143,19 @@ The provider is a fake that follows its public documentation. No test calls the 
 - One reward under many approvals at the same time, a second one that starts before the commit of the first, and a repeated one (I)
 - An approval and a rejection at the same time: only one counts; a reviewed claim cannot be rejected, nor a rejected one approved (U, I)
 - Without the VIP item in the store, or when the commit fails, nothing changes and the admin can try again; deleted player (U, I)
+- Deletion of the account: the pending claim is closed and never pays, the reviewed ones only lose the Instagram account, which is
+  free for another player (U, I)
+- An approval and the deletion at the same time, in both orders: paid before it, or closed and not paid; the deletion waits for the
+  claim without having locked the player; a claim sent during the deletion never keeps the Instagram account (I)
 - Rejection: required reason, which the player reads before sending another claim (I)
 - List of the admin: pending first, filter, pages; 401, 403 for the wrong role, 400 and 404 (I)
 
 ### Account deletion (`DELETE /users`)
 
-- No table has the name, the nickname, the e-mail, the account of Google or the IP address afterwards, except the e-mail of
+- No table has the name, the nickname, the e-mail, the accounts of Google and Instagram or the IP address afterwards, except the e-mail of
   the buyer in the payments; only the expected tables change, and the payments and the history stay (I)
 - The same e-mail and nickname create a new account without the old data (I)
-- Profile, chats, transfer proposals, payments and chat of the admin, and leaderboards show "Jogador aposentado" (I)
+- Profile, chats, transfer proposals, payments, chat and share claims of the admin, and leaderboards show "Jogador aposentado" (I)
 - Once: again is a 401, and at the same time only one is accepted; a failure in the middle changes nothing (I)
 - A rename or a creation of player that runs at the same time does not bring a name back (I)
 - President and vice-president leave the club, whose presidency can be claimed; cup squads (U, I)

@@ -20,10 +20,10 @@ let mockClaims: AdminShareClaim[] = [
     isDeleted: false,
     name: "Zagueirão",
   }),
-  createMockClaim("mock-share-claim-3", "2026-12-31T01:20:00.000Z", "craque_antigo", {
+  createMockClaim("mock-share-claim-3", "2026-12-31T01:20:00.000Z", "del-3qk9z", {
     id: "craque-antigo",
     isDeleted: true,
-    name: "Craque antigo",
+    name: "Jogador aposentado",
   }),
 ];
 

@@ -19,6 +19,7 @@ import {
   type PlayerShareClaimRow,
 } from "@/repositories/playerShareClaimsRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
+import { lockUserAgainstDeletion } from "@/repositories/usersRepository";
 import { publishPlayerNotification } from "@/services/notification";
 import { givePermanentVipReward } from "@/services/permanentVipReward";
 import { ShareClaimError } from "@/services/shareClaimError";
@@ -54,6 +55,9 @@ export async function createLoggedPlayerShareClaim({
   instagramHandle,
 }: CreateLoggedPlayerShareClaimParams): Promise<{ claim: PlayerShareClaimRow }> {
   return db.transaction(async (transaction) => {
+    // Without it, a claim could be created after the deletion cleaned the others, and keep the Instagram account
+    await lockUserAgainstDeletion({ db: transaction, userId });
+
     // The lock makes the claims of one player wait for each other, and for an approval in progress. So none is
     // created after the reward.
     const player = await getPlayerIdByUserIdForUpdate({ db: transaction, userId });

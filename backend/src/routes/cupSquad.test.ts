@@ -68,6 +68,10 @@ function runQuery(sql: string, params: unknown[]): unknown[][] {
     return [];
   }
 
+  if (sql.includes('from "player_share_claims"')) {
+    return [];
+  }
+
   if (sql.includes('from "cup_squad_players" inner join "players"')) {
     const isDeletedHidden = sql.includes('"players"."deleted_at" is null');
     return fakePlayers

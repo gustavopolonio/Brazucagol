@@ -17,6 +17,7 @@ import {
   playerPrivateMessages,
   players,
   playerSavedAvatars,
+  playerShareClaims,
   sessions,
   users,
 } from "@/db/schema";
@@ -194,6 +195,10 @@ async function createHistory(): Promise<void> {
     name: "Look do Fulano",
     config: DEFAULT_AVATAR_CONFIG,
   });
+  await db.insert(playerShareClaims).values([
+    { playerId, instagramHandle: "canhotinha10.velho", status: "rejected", reviewedAt: NOW },
+    { playerId, instagramHandle: "canhotinha10" },
+  ]);
   await givePlayerItem({ playerId, itemId: await getTransferPassItemId(), quantity: 1 });
   await unlockAchievements({ unlocks: [{ playerId, achievementCode: "joined_club" }] });
   await db.insert(globalChatMessages).values({ senderPlayerId: playerId, body: "global" });
@@ -219,6 +224,7 @@ test("nothing in the database tells who the person was, except the e-mail of the
   const before = await readWholeDatabase();
   assert.match(before.users, PERSONAL_DATA_PATTERN);
   assert.match(before.player_saved_avatars, PERSONAL_DATA_PATTERN);
+  assert.match(before.player_share_claims, PERSONAL_DATA_PATTERN);
 
   await deleteAccount();
 
@@ -236,6 +242,7 @@ test("nothing in the database tells who the person was, except the e-mail of the
     "accounts",
     "club_members",
     "player_saved_avatars",
+    "player_share_claims",
     "players",
     "sessions",
     "users",
@@ -310,6 +317,7 @@ test("everything that lists a deleted player hides the name, and the profile kee
     ["/admin/payments/orders", adminCookie],
     ["/admin/payments/reviews", adminCookie],
     ["/admin/chat/global", adminCookie],
+    ["/admin/share-claims", adminCookie],
   ];
 
   for (const [url, pageCookie] of pages) {
