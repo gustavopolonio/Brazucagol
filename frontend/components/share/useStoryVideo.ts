@@ -21,7 +21,7 @@ function getMimeTypeOfBrowser(): string | null {
 
 /** The video is only recorded when the player asks. The screen records it with `StoryVideoRecorder`, and says how it ended. */
 export function useStoryVideo() {
-  const [{ dispatch, getState, subscribe }] = useState(() => createStoryVideoStore());
+  const [{ dispatch, getState, hasVideo, subscribe }] = useState(() => createStoryVideoStore());
   const state = useSyncExternalStore(subscribe, getState, getState);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   // `undefined` on the server, which does not know the browser.
@@ -57,7 +57,7 @@ export function useStoryVideo() {
     share: async () => {
       if (video) {
         setFeedback(null);
-        setFeedback(await shareStoryFile(video, "video"));
+        setFeedback(await shareStoryFile(video, "video", () => hasVideo(video)));
       }
     },
     start: () => {

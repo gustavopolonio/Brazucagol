@@ -28,6 +28,8 @@ export function createStoryVideoStore(revokeUrl: (url: string) => void = (url) =
       listeners.forEach((listener) => listener());
     },
     getState: () => state,
+    /** The address of a video only works while this is true. */
+    hasVideo: (video: StoryFile) => getVideo() === video,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
 

@@ -19,14 +19,17 @@ test("the address of a video lives until another recording starts, or until the 
     changeCount += 1;
   });
   store.dispatch({ quality: "high", type: "start" });
-  store.dispatch({ type: "finished", video: createVideo("blob:first") });
+  const firstVideo = createVideo("blob:first");
+  store.dispatch({ type: "finished", video: firstVideo });
   store.dispatch({ type: "cancel" });
   assert.equal(store.getState().status, "ready");
+  assert.ok(store.hasVideo(firstVideo));
   assert.deepEqual(revokedUrls, []);
   assert.equal(changeCount, 3);
 
   store.dispatch({ quality: "high", type: "start" });
   assert.deepEqual(revokedUrls, ["blob:first"]);
+  assert.ok(!store.hasVideo(firstVideo));
 
   store.dispatch({ type: "finished", video: createVideo("blob:second") });
   unsubscribe();

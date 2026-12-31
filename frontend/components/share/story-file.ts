@@ -1,5 +1,6 @@
-import { shareStory, type StoryMedia } from "@/components/share/share-view";
 import type { ActionFeedback } from "@/lib/transfer-messages";
+
+import { shareStory, type StoryMedia } from "./share-view.ts";
 
 /** A file that the browser made, with the address that shows and downloads it. */
 export type StoryFile = { file: File; url: string };
@@ -20,13 +21,26 @@ export function downloadStoryFile({ file, url }: StoryFile): void {
   anchor.click();
 }
 
-export function shareStoryFile(storyFile: StoryFile, media: StoryMedia): Promise<ActionFeedback | null> {
+/**
+ * `isCurrent` tells if the screen still has this file: the player can replace it while the share sheet is open, and then
+ * there is nothing to download nor to say about it.
+ */
+export async function shareStoryFile(
+  storyFile: StoryFile,
+  media: StoryMedia,
+  isCurrent: () => boolean = () => true,
+): Promise<ActionFeedback | null> {
   const { file } = storyFile;
-
-  return shareStory({
+  const feedback = await shareStory({
     canShareFiles: canShareToPhoneApps(file),
-    download: () => downloadStoryFile(storyFile),
+    download: () => {
+      if (isCurrent()) {
+        downloadStoryFile(storyFile);
+      }
+    },
     media,
     share: () => navigator.share({ files: [file] }),
   });
+
+  return isCurrent() ? feedback : null;
 }
