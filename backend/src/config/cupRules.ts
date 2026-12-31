@@ -9,12 +9,18 @@ export type CupRules = {
   prizes: CupPlacementPrize[];
   // Only the goals of the players picked by the club add to its score (see services/cup/squad.ts)
   usesSquads: boolean;
+  // The season rollover creates the cup again in the next season, with the same name and rules
+  repeatInNextSeason: boolean;
 };
+
+// Cups saved before repeatInNextSeason existed do not have it (see getCupRules)
+export type StoredCupRules = Omit<CupRules, "repeatInNextSeason"> &
+  Partial<Pick<CupRules, "repeatInNextSeason">>;
 
 export const COPA_DO_BRASIL_NAME = "Copa do Brasil";
 export const COPA_BRAZUCA_NAME = "Copa Brazuca";
 
-// The cups that the season rollover creates. A new cup with one of these names always has these rules.
+// A new cup with one of these names always starts with these rules. The admin can edit them later.
 export const STANDARD_CUP_RULES: ReadonlyMap<string, CupRules> = new Map([
   [
     COPA_DO_BRASIL_NAME,
@@ -25,6 +31,7 @@ export const STANDARD_CUP_RULES: ReadonlyMap<string, CupRules> = new Map([
         { vipQuantity: 20, coins: 60000 },
       ],
       usesSquads: false,
+      repeatInNextSeason: true,
     },
   ],
   [
@@ -36,19 +43,26 @@ export const STANDARD_CUP_RULES: ReadonlyMap<string, CupRules> = new Map([
         { vipQuantity: 25, coins: 60000 },
       ],
       usesSquads: true,
+      repeatInNextSeason: true,
     },
   ],
 ]);
 
-const RULES_OF_OTHER_OLD_CUPS: CupRules = { prizes: [], usesSquads: false };
+const RULES_OF_OTHER_OLD_CUPS: StoredCupRules = { prizes: [], usesSquads: false };
 
 interface GetCupRulesProps {
   cupName: string;
-  cupRules: CupRules | null;
+  cupRules: StoredCupRules | null;
 }
 
 // Cups created before the rules were stored have none until `pnpm backfill-cup-rules` runs. Theirs came
-// from the name, so a cup that is played meanwhile keeps its prizes and squads.
+// from the name, so a cup that is played meanwhile keeps its prizes and squads. Without a choice of the
+// admin, only the standard cups are repeated in the next season.
 export function getCupRules({ cupName, cupRules }: GetCupRulesProps): CupRules {
-  return cupRules ?? STANDARD_CUP_RULES.get(cupName) ?? RULES_OF_OTHER_OLD_CUPS;
+  const rules = cupRules ?? STANDARD_CUP_RULES.get(cupName) ?? RULES_OF_OTHER_OLD_CUPS;
+
+  return {
+    ...rules,
+    repeatInNextSeason: rules.repeatInNextSeason ?? STANDARD_CUP_RULES.has(cupName),
+  };
 }

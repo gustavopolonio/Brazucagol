@@ -2,6 +2,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { rewardPayouts, type RewardPayoutType } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 
+type DbClient = (typeof import("@/lib/drizzle"))["db"];
+
 interface TryCreateRewardPayoutProps {
   db: Transaction;
   type: RewardPayoutType;
@@ -25,7 +27,7 @@ export async function tryCreateRewardPayout({
 }
 
 interface HasRewardPayoutProps {
-  db: Transaction;
+  db: Transaction | DbClient;
   type: RewardPayoutType;
   periodKey: string;
 }
@@ -46,17 +48,24 @@ export async function hasRewardPayout({
 interface HasRewardPayoutForAnyIdProps {
   db: Transaction;
   ids: string[]; // Season, competition or match ids
+  type?: RewardPayoutType; // Every type when omitted
 }
 
 // Except for the hour rewards, the period key starts with the id of what was rewarded.
 export async function hasRewardPayoutForAnyId({
   db,
   ids,
+  type,
 }: HasRewardPayoutForAnyIdProps): Promise<boolean> {
   const rows = await db
     .select({ id: rewardPayouts.id })
     .from(rewardPayouts)
-    .where(inArray(sql`split_part(${rewardPayouts.periodKey}, ':', 1)`, ids))
+    .where(
+      and(
+        inArray(sql`split_part(${rewardPayouts.periodKey}, ':', 1)`, ids),
+        type ? eq(rewardPayouts.type, type) : undefined
+      )
+    )
     .limit(1);
 
   return rows.length > 0;

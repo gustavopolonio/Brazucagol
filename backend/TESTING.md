@@ -110,6 +110,9 @@ code, so their queries do not belong in the `repositories` layer.
 - Drafts are deleted with everything in them, after a preview; refused with dates, started rounds, payouts, without a
   confirmation or when created by the rollover; a deleted season does not stop a rollover (I)
 - Cups with any name: prizes, squad rule and clubs; wrong ones are refused (I)
+- Edit of the rules of a cup: the edited prizes are the ones paid, also in Copa do Brasil and Copa Brazuca; refused after the
+  payout; an edit and a payout, or an edit and the start of a round, at the same time (I)
+- The rollover repeats only the cups with `repeatInNextSeason`, with their rules (I)
 - Requests at the same time, also with the rollover worker, create one season, league and cup; a start and a deletion
   at the same time (I)
 - 401 without a session, 403 for a player (I)

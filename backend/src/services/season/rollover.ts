@@ -1,8 +1,9 @@
-import { STANDARD_CUP_RULES } from "@/config/cupRules";
+import { getCupRules } from "@/config/cupRules";
 import { seasonRecordTypeEnum, type NewClubDivisionMovement } from "@/db/schema";
 import { type Transaction } from "@/lib/drizzle";
 import { runPreviewableTransaction } from "@/lib/previewTransaction";
 import { createClubDivisionMovements } from "@/repositories/clubDivisionMovementsRepository";
+import { listActiveClubs } from "@/repositories/clubRepository";
 import { deleteCachedSeasonLeaderboard } from "@/repositories/leaderboardRepository";
 import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
 import { hasRewardPayout } from "@/repositories/rewardPayoutsRepository";
@@ -161,6 +162,39 @@ function buildNextSeasonDivisions(finalDivisionClubIds: string[][]) {
   return { nextDivisionClubIds, movements };
 }
 
+interface RepeatCupsProps {
+  db: Transaction;
+  previousSeasonId: string;
+  nextSeasonId: string;
+}
+
+// Copies the cups that the admin wants again, with a new draw of all the active clubs.
+async function repeatCups({ db, previousSeasonId, nextSeasonId }: RepeatCupsProps): Promise<void> {
+  const previousCompetitions = await getSeasonCompetitionsBySeasonId({
+    db,
+    seasonId: previousSeasonId,
+  });
+  const activeClubs = await listActiveClubs({ db });
+
+  for (const { type, name, cupRules: storedCupRules } of previousCompetitions) {
+    if (type !== "cup") {
+      continue;
+    }
+
+    const cupRules = getCupRules({ cupName: name, cupRules: storedCupRules });
+
+    if (cupRules.repeatInNextSeason) {
+      await bootstrapCup({
+        db,
+        seasonId: nextSeasonId,
+        cupName: name,
+        cupRules,
+        clubIds: activeClubs.map((club) => club.id),
+      });
+    }
+  }
+}
+
 interface GetNextSeasonStartProps {
   previousSeasonEndsAt: Date;
   nextSeasonDelayDays: number;
@@ -278,15 +312,7 @@ export async function rolloverSeason(
       divisionClubIds: nextDivisionClubIds,
     });
 
-    for (const [cupName, cupRules] of STANDARD_CUP_RULES) {
-      await bootstrapCup({
-        db: transaction,
-        seasonId: nextSeason.id,
-        cupName,
-        cupRules,
-        clubIds: nextDivisionClubIds.flat(),
-      });
-    }
+    await repeatCups({ db: transaction, previousSeasonId, nextSeasonId: nextSeason.id });
 
     const nextSeasonStartsAt = getNextSeasonStart({
       previousSeasonEndsAt: previousSeason.endsAt,

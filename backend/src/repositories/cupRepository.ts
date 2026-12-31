@@ -94,6 +94,64 @@ export async function setMissingCupRules({
     .where(and(eq(competitions.id, cupId), isNull(competitions.cupRules)));
 }
 
+export type CupWithRulesRow = Pick<Competition, "id" | "name" | "cupRules">;
+
+interface GetCupForRulesUpdateProps {
+  db: Transaction;
+  seasonId: string;
+  cupId: string;
+}
+
+// The lock waits for a prize of the cup that is being paid, and the next ones wait for the update.
+export async function getCupForRulesUpdate({
+  db,
+  seasonId,
+  cupId,
+}: GetCupForRulesUpdateProps): Promise<CupWithRulesRow | null> {
+  const rows = await db
+    .select({ id: competitions.id, name: competitions.name, cupRules: competitions.cupRules })
+    .from(competitions)
+    .where(
+      and(
+        eq(competitions.id, cupId),
+        eq(competitions.seasonId, seasonId),
+        eq(competitions.type, "cup")
+      )
+    )
+    .for("no key update");
+
+  return rows[0] ?? null;
+}
+
+interface GetStoredCupRulesForPayoutProps {
+  db: Transaction;
+  cupId: string;
+}
+
+// The lock makes an update of the rules wait until the prize is paid (see getCupForRulesUpdate).
+export async function getStoredCupRulesForPayout({
+  db,
+  cupId,
+}: GetStoredCupRulesForPayoutProps): Promise<Competition["cupRules"]> {
+  const [cup] = await db
+    .select({ cupRules: competitions.cupRules })
+    .from(competitions)
+    .where(eq(competitions.id, cupId))
+    .for("share");
+
+  return cup.cupRules;
+}
+
+interface UpdateCupRulesProps {
+  db: Transaction;
+  cupId: string;
+  cupRules: CupRules;
+}
+
+export async function updateCupRules({ db, cupId, cupRules }: UpdateCupRulesProps): Promise<void> {
+  await db.update(competitions).set({ cupRules }).where(eq(competitions.id, cupId));
+}
+
 export type FinishedCupRow = Pick<
   Match,
   "competitionId" | "clubHomeId" | "clubAwayId" | "winnerClubId"

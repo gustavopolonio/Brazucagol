@@ -15,6 +15,9 @@ export type SeasonAdministrationErrorCode =
   | "season_not_scheduled"
   | "season_has_payouts"
   | "season_created_by_rollover"
+  | "season_already_rolled_over"
+  | "cup_already_started"
+  | "cup_prizes_already_paid"
   | "season_dates_overlap"
   | "unexpected_clubs_count";
 
@@ -35,6 +38,9 @@ const HTTP_STATUS_BY_CODE: Record<SeasonAdministrationErrorCode, number> = {
   season_not_scheduled: 409,
   season_has_payouts: 409,
   season_created_by_rollover: 409,
+  season_already_rolled_over: 409,
+  cup_already_started: 409,
+  cup_prizes_already_paid: 409,
   season_dates_overlap: 409,
   unexpected_clubs_count: 409,
 };

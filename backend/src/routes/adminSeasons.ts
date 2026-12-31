@@ -9,6 +9,7 @@ import {
   createDraftSeason,
   startSeason,
 } from "@/services/season/administration";
+import { editCupRules } from "@/services/season/cupRulesEdit";
 import { deleteDraftCompetition, deleteDraftSeason } from "@/services/season/draftDeletion";
 import { getSeasonsPageForAdmin } from "@/services/season/overview";
 import { rolloverSeason, type SeasonRolloverNotReadyReason } from "@/services/season/rollover";
@@ -63,15 +64,31 @@ const cupPrizeSchema = z
     message: "A prize needs coins or VIPs. Remove the placements without a prize",
   });
 
+const cupPrizesSchema = z.array(cupPrizeSchema).max(CUP_PRIZE_PLACEMENTS);
+
 const createCupBodySchema = confirmationSchema
   .extend({
     name: z.string().trim().min(1).max(100),
     // Both only for cups other than Copa do Brasil and Copa Brazuca. The first prize is the champion's
-    prizes: z.array(cupPrizeSchema).max(CUP_PRIZE_PLACEMENTS).optional(),
+    prizes: cupPrizesSchema.optional(),
     usesSquads: z.boolean().optional(),
     clubIds: z.array(z.uuid()).optional(),
   })
   .refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE);
+
+const editCupBodySchema = confirmationSchema
+  .extend({
+    // Only what is sent changes. The prizes are replaced as a whole
+    prizes: cupPrizesSchema.optional(),
+    usesSquads: z.boolean().optional(),
+    repeatInNextSeason: z.boolean().optional(),
+  })
+  .refine(isPreviewOrConfirmed, CONFIRMATION_ISSUE)
+  .refine(
+    ({ prizes, usesSquads, repeatInNextSeason }) =>
+      [prizes, usesSquads, repeatInNextSeason].some((rule) => rule !== undefined),
+    { message: "Send at least one of prizes, usesSquads and repeatInNextSeason" }
+  );
 
 const startSeasonBodySchema = confirmationSchema
   .extend({
@@ -195,6 +212,32 @@ export async function adminSeasonsRoutes(fastify: FastifyInstance) {
       });
 
       return reply.status(dryRun ? 200 : 201).send({ ...cup, id: dryRun ? null : cup.id, dryRun });
+    } catch (error) {
+      return replyWithSeasonAdministrationError(error, reply);
+    }
+  });
+
+  fastify.patch("/admin/seasons/:seasonId/cups/:competitionId", async (request, reply) => {
+    const { seasonId, competitionId } = competitionParamsSchema.parse(request.params);
+    const { prizes, usesSquads, repeatInNextSeason, dryRun } = editCupBodySchema.parse(
+      request.body
+    );
+
+    try {
+      const cup = await runPreviewableTransaction({
+        dryRun,
+        run: (transaction) =>
+          editCupRules({
+            db: transaction,
+            seasonId,
+            cupId: competitionId,
+            prizes,
+            usesSquads,
+            repeatInNextSeason,
+          }),
+      });
+
+      return reply.status(200).send({ ...cup, dryRun });
     } catch (error) {
       return replyWithSeasonAdministrationError(error, reply);
     }

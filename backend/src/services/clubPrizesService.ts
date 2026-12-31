@@ -11,7 +11,11 @@ import { db, type Transaction } from "@/lib/drizzle";
 import { upsertClubItemQuantityIncrease } from "@/repositories/clubItemsRepository";
 import { listActiveClubMembersByRoles } from "@/repositories/clubMembersRepository";
 import { incrementClubCoins } from "@/repositories/clubRepository";
-import { listFinishedCups, type FinishedCupRow } from "@/repositories/cupRepository";
+import {
+  getStoredCupRulesForPayout,
+  listFinishedCups,
+  type FinishedCupRow,
+} from "@/repositories/cupRepository";
 import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
 import { type FinalizableMatch } from "@/repositories/matchFinalizationRepository";
 import { hasRewardPayout, tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
@@ -128,14 +132,14 @@ export async function notifyClubLeadersOfPrizes(paidPrizes: PaidClubPrize[]): Pr
 
 // One transaction per prize, so each one locks a single club. If one fails, the others stay paid and
 // the next run pays only what is missing.
-async function payClubPrizes(payouts: ClubPrizePayout[]): Promise<PaidClubPrize[]> {
+async function payClubPrizes(
+  payPrizes: Array<(transaction: Transaction) => Promise<PaidClubPrize | null>>
+): Promise<PaidClubPrize[]> {
   const paidPrizes: PaidClubPrize[] = [];
 
   try {
-    for (const payout of payouts) {
-      const paidPrize = await db.transaction((transaction) =>
-        payClubPrize({ db: transaction, payout })
-      );
+    for (const payPrize of payPrizes) {
+      const paidPrize = await db.transaction(payPrize);
 
       if (paidPrize) {
         paidPrizes.push(paidPrize);
@@ -192,45 +196,72 @@ async function listLeaguePrizePayouts({
   return payouts;
 }
 
-function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
-  const { competitionId, cupName, clubHomeId, clubAwayId, winnerClubId, thirdPlaceClubId } =
-    finishedCup;
-  const { prizes } = getCupRules(finishedCup);
+// Champion, finalist and, when the cup has a third-place match, its winner
+function listCupPodiumClubIds({
+  clubHomeId,
+  clubAwayId,
+  winnerClubId,
+  thirdPlaceClubId,
+}: FinishedCupRow): string[] {
   const finalistClubId = winnerClubId === clubHomeId ? clubAwayId : clubHomeId;
 
-  const clubIdsByPlacement = [winnerClubId, finalistClubId];
+  return [winnerClubId, finalistClubId, ...(thirdPlaceClubId ? [thirdPlaceClubId] : [])];
+}
 
-  if (thirdPlaceClubId) {
-    clubIdsByPlacement.push(thirdPlaceClubId);
-  }
+function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
+  const { competitionId, cupName } = finishedCup;
+  const { prizes } = getCupRules(finishedCup);
 
   // The cup can have fewer prizes than placements.
-  return clubIdsByPlacement.slice(0, prizes.length).map((clubId, index) => {
-    const placement = index + 1;
+  return listCupPodiumClubIds(finishedCup)
+    .slice(0, prizes.length)
+    .map((clubId, index) => {
+      const placement = index + 1;
 
-    return {
-      type: "cup_prize",
-      periodKey: `${competitionId}:${placement}`,
-      clubId,
-      prize: {
-        ...prizes[index],
-        vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
-      },
-      context: { competitionId, cupName, placement },
-    };
-  });
+      return {
+        type: "cup_prize",
+        periodKey: `${competitionId}:${placement}`,
+        clubId,
+        prize: {
+          ...prizes[index],
+          vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
+        },
+        context: { competitionId, cupName, placement },
+      };
+    });
+}
+
+interface PayCupPrizeProps {
+  db: Transaction;
+  finishedCup: FinishedCupRow;
+  podiumIndex: number;
+}
+
+// The admin can edit the prizes until the first one is paid, also after finishedCup was read. So the
+// rules are read again here, with a lock that makes an edit wait for this payment and then be refused.
+async function payCupPrize({
+  db,
+  finishedCup,
+  podiumIndex,
+}: PayCupPrizeProps): Promise<PaidClubPrize | null> {
+  const cupRules = await getStoredCupRulesForPayout({ db, cupId: finishedCup.competitionId });
+  const payout = buildCupPrizePayouts({ ...finishedCup, cupRules })[podiumIndex];
+
+  return payout ? payClubPrize({ db, payout }) : null;
 }
 
 export interface ProcessClubPrizesResult {
   paidPrizesCount: number;
-  // False when there was nobody to reward, so no reward_payouts row exists.
+  // False when there was nothing to pay, so no reward_payouts row exists.
   isPaid: boolean;
 }
 
 // Only call it for ended seasons with every match finished.
 export async function processLeaguePrizes(seasonId: string): Promise<ProcessClubPrizesResult> {
   const payouts = await listLeaguePrizePayouts({ db, seasonId });
-  const paidPrizes = await payClubPrizes(payouts);
+  const paidPrizes = await payClubPrizes(
+    payouts.map((payout) => (transaction) => payClubPrize({ db: transaction, payout }))
+  );
 
   console.log(
     `[club_prize] processed league seasonId=${seasonId} paidPrizesCount=${paidPrizes.length}`
@@ -242,13 +273,30 @@ export async function processLeaguePrizes(seasonId: string): Promise<ProcessClub
 export async function processCupPrizes(
   finishedCup: FinishedCupRow
 ): Promise<ProcessClubPrizesResult> {
-  const paidPrizes = await payClubPrizes(buildCupPrizePayouts(finishedCup));
+  // The admin can still add prizes to a finished cup that has none, so it is never done.
+  if (buildCupPrizePayouts(finishedCup).length === 0) {
+    return { paidPrizesCount: 0, isPaid: false };
+  }
+
+  const paidPrizes = await payClubPrizes(
+    listCupPodiumClubIds(finishedCup).map(
+      (_, podiumIndex) => (transaction) =>
+        payCupPrize({ db: transaction, finishedCup, podiumIndex })
+    )
+  );
 
   console.log(
     `[club_prize] processed cup competitionId=${finishedCup.competitionId} paidPrizesCount=${paidPrizes.length}`
   );
 
-  return { paidPrizesCount: paidPrizes.length, isPaid: true };
+  // False if an edit took every prize away before the first one was paid.
+  const isPaid = await hasRewardPayout({
+    db,
+    type: "cup_prize",
+    periodKey: `${finishedCup.competitionId}:1`,
+  });
+
+  return { paidPrizesCount: paidPrizes.length, isPaid };
 }
 
 interface AreSeasonClubPrizesPaidProps {
