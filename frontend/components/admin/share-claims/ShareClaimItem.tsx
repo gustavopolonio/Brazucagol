@@ -33,14 +33,19 @@ export function ShareClaimItem({
     <li className="space-y-3 rounded-[18px] border border-[var(--homepage-panel-divider)] bg-white p-3">
       <div>
         <h3 className="font-black wrap-anywhere text-[var(--homepage-panel-text-strong)]">{player.name}</h3>
-        <a
-          className="font-black wrap-anywhere text-[var(--homepage-highlight-label)] underline"
-          href={getInstagramProfileUrl(instagramHandle)}
-          rel="noreferrer"
-          target="_blank"
-        >
-          @{instagramHandle}
-        </a>
+        {player.isDeleted ? (
+          // The deletion of the account replaced the profile with a text that is not one
+          <p className="font-black wrap-anywhere text-[var(--homepage-panel-text)]">@{instagramHandle}</p>
+        ) : (
+          <a
+            className="font-black wrap-anywhere text-[var(--homepage-highlight-label)] underline"
+            href={getInstagramProfileUrl(instagramHandle)}
+            rel="noreferrer"
+            target="_blank"
+          >
+            @{instagramHandle}
+          </a>
+        )}
         <p className="text-sm font-semibold text-[var(--homepage-panel-text)]">{getSentAtText(claim)}</p>
         {player.isDeleted ? (
           <p className="text-sm font-semibold text-destructive">
