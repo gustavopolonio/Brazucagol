@@ -33,8 +33,9 @@ const shirtPatternSchema = z.discriminatedUnion("type", [
     // Hoops that are strong under one arm and disappear on the way to the other one. They take turns, from top to bottom:
     // the first one starts under the left arm of the player and the second one, right below it, under the right arm.
     type: z.literal("fadingHoops"),
-    // Of the rest of the shirt
+    // Of the cloth, which is what is left where a hoop has disappeared
     color: colorSchema,
+    // Of a hoop where it is strongest, under the arm
     hoopColor: colorSchema,
     // How many times the two hoops are repeated from the shoulders to the hem
     repeats: z.int().min(1).max(12),

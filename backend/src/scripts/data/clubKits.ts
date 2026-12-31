@@ -767,7 +767,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://www.footyheadlines.com/team/Am%C3%A9rica-MG",
     ],
     notes:
-      "Front, shorts and socks seen in photos, of the back only the top. Its black band under the collar, the black lines of the shoulders and the rings of the socks are left out. The colors of the numbers are assumed.",
+      "Front, shorts and socks seen in photos, of the back only the top. Its black band under the collar, the black panels of the sides, the black lines of the shoulders and the rings of the socks are left out. The colors of the numbers are assumed.",
     kit: {
       shirt: {
         pattern: {
@@ -848,12 +848,12 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       shirt: {
         pattern: {
           type: "sash",
-          color: "#cf1d1f",
+          color: "#d91a19",
           bands: [{ color: "#1f2020", width: 1 }],
           width: 0.32,
         },
-        backColor: "#cf1d1f",
-        sleeveColor: "#cf1d1f",
+        backColor: "#d91a19",
+        sleeveColor: "#d91a19",
         cuffColor: "#1f2020",
         collarColor: "#1f2020",
         side: null,
@@ -868,7 +868,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
         sideColor: "#1f2020",
         numberColor: "#ffffff",
       },
-      socks: { color: "#cf1d1f", bandColor: "#cf1d1f" },
+      socks: { color: "#d91a19", bandColor: "#d91a19" },
     },
   },
   Avaí: {
@@ -879,7 +879,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://www.footyheadlines.com/team/Avai",
     ],
     notes:
-      "Front, back, shorts and socks seen in photos. The real back also has the stripes near the hem, which are left out. The colors of the numbers are assumed.",
+      "Front and back seen in photos. Shorts and socks seen only in a photo of the kit of the women: the one of the men is assumed to be the same. The real back also has the stripes near the hem, which are left out. The colors of the numbers are assumed.",
     kit: {
       shirt: {
         pattern: {
@@ -997,7 +997,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://www.tnh1.com.br/noticia/nid/com-festa-e-tacas-do-penta-crb-lanca-colecao-de-uniformes-2026-veja-fotos/",
     ],
     notes:
-      "Front seen in photos, back not: it is assumed to be white. The real band has wavy edges and drawings. The real collar is white, with red cloth under it. Shorts and socks from the news. The colors of the numbers are assumed.",
+      "Front seen in photos, back not: it is assumed to be white. The real band has wavy edges and drawings. The red cloth under the white collar is left out. Shorts and socks from the news, which does not say if the socks have a band. The colors of the numbers are assumed.",
     kit: {
       shirt: {
         pattern: {
@@ -1010,7 +1010,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
         backColor: "#ffffff",
         sleeveColor: "#ffffff",
         cuffColor: "#cf1429",
-        collarColor: "#cf1429",
+        collarColor: "#ffffff",
         side: null,
         numberColor: "#cf1429",
         numberOutlineColor: null,
@@ -1076,17 +1076,17 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://www.footyheadlines.com/pt/5816/lancada-a-camisa-titular-do-cuiaba-26-27-da-kappa.html",
     ],
     notes:
-      "Front, back and number of the back seen in photos. Shorts and socks from the news. The color of the number of the shorts is assumed.",
+      "Front, back and number of the back seen in photos. The real number has no outline: here it needs one to be read over the hoops. The green of the hoops is the darkest one near the sides of the shirt, sampled from the photo of the back in the changing room. Shorts and socks from the news. The color of the number of the shorts is assumed.",
     kit: {
       shirt: {
-        pattern: { type: "fadingHoops", color: "#f7ce06", hoopColor: "#17561f", repeats: 4 },
+        pattern: { type: "fadingHoops", color: "#f7ce06", hoopColor: "#194715", repeats: 4 },
         backColor: null,
         sleeveColor: "#f7ce06",
         cuffColor: "#0f6a1f",
         collarColor: "#0f6a1f",
         side: null,
         numberColor: "#0f6a1f",
-        numberOutlineColor: null,
+        numberOutlineColor: "#f7ce06",
         crestPosition: "leftChest",
         crestColor: null,
       },
@@ -1230,7 +1230,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://www.bonde.com.br/bondenews/londrina/londrina-ec-troca-fornecedora-e-vai-anunciar-novo-uniforme",
     ],
     notes:
-      "Front, back, number of the back, shorts and socks seen in photos. The blue changes a lot from one photo to the other: this one is in the middle. The real socks have only the band at the top. The color of the number of the shorts is assumed.",
+      "Front, back, number of the back, shorts and socks seen in photos. The blue changes a lot from one photo to the other: this one is in the middle. The shorts have the blue of the shirt, because both are equal in the photo of the players. The real socks have only the band at the top. The number of the shorts was not seen: white, because the red of the back can hardly be read over the blue.",
     kit: {
       shirt: {
         pattern: {
@@ -1420,7 +1420,7 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "https://abcdoabc.com.br/apos-4-anos-sao-bernardo-fc-novos-uniformes/",
     ],
     notes:
-      "Front, shorts and socks seen in photos, back not. The real socks have more black hoops, and the panels of the sides yellow details. The colors of the numbers are assumed.",
+      "Front, shorts and socks seen in photos, back not. The yellow is between the one of the shirt in the poster of the launch (#f9ec03) and the one in the photo of the shirt in the goal net (#ddbb02). The real socks have more black hoops, and the panels of the sides yellow details. The colors of the numbers are assumed.",
     kit: {
       shirt: {
         pattern: solid("#f5dc05"),
@@ -1498,9 +1498,9 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       "Front seen in photos, of the back only the top. The gold line of the sleeves and the red ones of the collar and of the cuffs are left out. Shorts and socks from the news. The colors of the numbers are assumed.",
     kit: {
       shirt: {
-        pattern: solid("#d92b34"),
+        pattern: solid("#e03740"),
         backColor: null,
-        sleeveColor: "#d92b34",
+        sleeveColor: "#e03740",
         cuffColor: "#d9b88f",
         collarColor: "#d9b88f",
         side: null,
@@ -1510,12 +1510,12 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
         crestColor: null,
       },
       shorts: {
-        pattern: solid("#d92b34"),
-        hemColor: "#d92b34",
-        sideColor: "#d92b34",
+        pattern: solid("#e03740"),
+        hemColor: "#e03740",
+        sideColor: "#e03740",
         numberColor: "#ffffff",
       },
-      socks: { color: "#d92b34", bandColor: "#d92b34" },
+      socks: { color: "#e03740", bandColor: "#e03740" },
     },
   },
   // Série D
