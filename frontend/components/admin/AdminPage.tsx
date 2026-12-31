@@ -10,12 +10,18 @@ import { AdminSeasons } from "@/components/admin/seasons/AdminSeasons";
 export function AdminPage() {
   return (
     <AdminLayout>
-      <nav aria-label="Outras telas da administração">
+      <nav aria-label="Outras telas da administração" className="flex flex-wrap gap-x-5 gap-y-2">
         <Link
           className="text-sm font-black text-[var(--homepage-highlight-label)] underline"
           href="/admin/pagamentos"
         >
           Pagamentos em análise
+        </Link>
+        <Link
+          className="text-sm font-black text-[var(--homepage-highlight-label)] underline"
+          href="/admin/compartilhamentos"
+        >
+          Compartilhamentos no Instagram
         </Link>
       </nav>
       {/* One next to the other instead of tabs, so that a post that is being written is never lost. */}

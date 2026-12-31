@@ -14,7 +14,7 @@ export async function getFirstEntries<Entry>(
   listName: string,
   isEntry: (value: unknown) => value is Entry,
   count: number,
-  { search, signal }: { search?: string; signal?: AbortSignal },
+  { search, signal, status }: { search?: string; signal?: AbortSignal; status?: string },
 ): Promise<ListStart<Entry>> {
   // The same in every request, because the server finds the start of a page with it.
   const limit = Math.min(count, MAX_ENTRIES_PER_REQUEST);
@@ -23,7 +23,7 @@ export async function getFirstEntries<Entry>(
 
   for (let page = 1; (page - 1) * limit < count; page += 1) {
     const response = await client.get<Unverified<Record<string, unknown>>>(path, {
-      query: { limit, page, search },
+      query: { limit, page, search, status },
       signal,
     });
 
