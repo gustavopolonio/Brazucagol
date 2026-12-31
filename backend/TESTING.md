@@ -135,6 +135,7 @@ The provider is a fake that follows its public documentation. No test calls the 
 
 - 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)
 - Save, list, change, equip and delete, only of the own player; limit and names, also concurrent (I)
+- An avatar stored before the background existed has the default one; saved, equipped and in the public profile (U, I)
 - A 2D avatar from before is answered as the default 3D one, in every route that shows an avatar (U, I)
 
 ### Admin panel: chat moderation and player lookup

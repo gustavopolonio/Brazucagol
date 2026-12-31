@@ -74,7 +74,9 @@ player sees "Crie seu jogador" (#181).
 - `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
   header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
   edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
-  opens again with it after a login. The look of a player that is not created yet is kept there too. Every option, color and default of `components/avatar3d` is also in
+  opens again with it after a login. The look of a player that is not created yet is kept there too. The background
+  ("Editar fundo") is one of the choices of the avatar, so each saved avatar has its own. Every option, color and default
+  of `components/avatar3d` is also in
   `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
@@ -184,9 +186,7 @@ Without PR #55 a player that the server took out of play only comes back with a 
   the one of `/ranking`, which counts only finished matches, and the goals include the match in progress. The profile of
   another player does not change by itself while it is open.
 - A deleted player has no profile: the screen says that the player was not found. The ranking of the home has no links.
-- The background of the avatar, chosen in "Editar fundo", is still kept only until the page is reloaded: the 3D
-  avatar of the API does not have it. The options that cost coins are not charged yet, and the API accepts them from
-  everyone (#42).
+- The options of the avatar that cost coins are not charged yet, and the API accepts them from everyone (#42).
 - "Minha conta" shows the VIP in Brasília time, but the message after using a VIP in the inventory uses the time zone
   of the device.
 - `/inventario` and the items of a club follow the items that expire, but not the ones that are received with the screen open.

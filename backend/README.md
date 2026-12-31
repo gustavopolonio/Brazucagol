@@ -307,6 +307,17 @@ The endpoints need the session of an admin. The logs have the prefix `[payment]`
 3. Start the API and the workers with the new version. The open orders older than one day expire. The webhook URLs of the old links have no
    token, so a late payment of one of them needs `reconcile`.
 
+## Avatars
+
+An avatar has every choice of the 3D editor, with the picture behind the player (`backgroundId`), in one JSON: `players.avatar`
+for the one in use and `player_saved_avatars.config` for the saved ones. `src/utils/avatarConfig.ts` has the choices, the same
+as `components/avatar3d` of the frontend (a test compares them). A write needs all of them and refuses an unknown id with a 400.
+A price is not checked.
+
+A new choice needs neither a migration nor another `AVATAR_CONFIG_VERSION`: `readStoredAvatarConfig` gives its default to
+the avatars stored without it. Deploy the API before the frontend that sends it, because the API refuses unknown fields. A
+tab with the previous frontend cannot save the avatar until it is reloaded.
+
 ## Public player profile
 
 `GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,

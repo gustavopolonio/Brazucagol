@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { ApiError, NO_RESPONSE_STATUS } from "./api-client.ts";
 import { getAvatarErrorFeedback, type AvatarAction } from "./avatar-messages.ts";
 
-const ACTIONS: AvatarAction[] = ["create", "delete", "equip", "save"];
+const ACTIONS: AvatarAction[] = ["changeBackground", "create", "delete", "equip", "save"];
 
 function getText(action: AvatarAction, status: number, serverMessage: string | null = null): string {
   return getAvatarErrorFeedback(action, new ApiError({ serverMessage, status })).text;
@@ -16,6 +16,7 @@ test("explains the refusals that the player can solve", () => {
   assert.match(getText("create", 400, "Invalid request data"), /não aceitou este nome ou este visual/);
   assert.match(getText("equip", 404, "Saved avatar not found."), /não existe mais/);
   assert.match(getText("save", 400, "Invalid request data"), /não aceitou este visual/);
+  assert.match(getText("changeBackground", 400, "Invalid request data"), /não aceitou este fundo/);
 });
 
 test("asks to try again when the session was refused or the server did not answer", () => {

@@ -16,7 +16,11 @@ import { protectedRoutes } from "@/plugins/protectedRoutes";
 import { publicClubsRoutes } from "@/routes/clubs";
 import { publicPlayersRoutes } from "@/routes/players";
 import { MAX_SAVED_AVATARS_PER_PLAYER } from "@/services/playerAvatars";
-import { DEFAULT_AVATAR_CONFIG, type PlayerAvatarConfig } from "@/utils/avatarConfig";
+import {
+  DEFAULT_AVATAR_CONFIG,
+  type PlayerAvatarConfig,
+  type StoredAvatarConfig,
+} from "@/utils/avatarConfig";
 
 const NOW = new Date("2026-03-10T15:30:00.000Z");
 const EQUIPPED_URL = "/players/me/avatar";
@@ -28,6 +32,7 @@ const LEFT_FOOTED_AVATAR: PlayerAvatarConfig = {
   dominantFoot: "left",
   hairId: "hair_afro",
   shirtNumber: 10,
+  backgroundId: "vestiario",
 };
 const BALD_AVATAR: PlayerAvatarConfig = { ...DEFAULT_AVATAR_CONFIG, hairId: "hair_bald" };
 const LEGACY_AVATAR = { bodyId: "avatar_01", hairId: "hair_01", noseId: "nose_02" };
@@ -102,11 +107,15 @@ async function getEquippedAvatar(player: TestPlayer) {
   return body.avatar as PlayerAvatarConfig | null;
 }
 
-async function storeLegacyAvatar({ playerId }: TestPlayer): Promise<string> {
-  await db.update(players).set({ avatar: LEGACY_AVATAR }).where(eq(players.id, playerId));
+/** Without the API, which only accepts the current avatars. */
+async function storeAvatarAsItIs(
+  { playerId }: TestPlayer,
+  config: StoredAvatarConfig
+): Promise<string> {
+  await db.update(players).set({ avatar: config }).where(eq(players.id, playerId));
   const [savedAvatar] = await db
     .insert(playerSavedAvatars)
-    .values({ playerId, name: "Old", config: LEGACY_AVATAR })
+    .values({ playerId, name: "Old", config })
     .returning({ id: playerSavedAvatars.id });
   return savedAvatar.id;
 }
@@ -127,6 +136,7 @@ test("an invalid avatar is a 400 in every route that writes one, and changes not
   const { id } = await saveAvatar(owner, "Valid");
   const invalidAvatars = [
     { ...LEFT_FOOTED_AVATAR, hairId: "hair_unknown" },
+    { ...LEFT_FOOTED_AVATAR, backgroundId: "background_unknown" },
     { ...LEFT_FOOTED_AVATAR, unknownField: true },
     { ...LEFT_FOOTED_AVATAR, version: undefined },
     LEGACY_AVATAR,
@@ -251,7 +261,7 @@ test("the avatar of another player is not found and does not change", async () =
 });
 
 test("a 2D avatar is answered as the default 3D one, and can be equipped and replaced", async () => {
-  const savedAvatarId = await storeLegacyAvatar(owner);
+  const savedAvatarId = await storeAvatarAsItIs(owner, LEGACY_AVATAR);
   const { name: ownerName } = await readPlayer(owner.playerId);
 
   assert.deepEqual(await getEquippedAvatar(owner), DEFAULT_AVATAR_CONFIG);
@@ -278,6 +288,27 @@ test("a 2D avatar is answered as the default 3D one, and can be equipped and rep
   const equipped = await send(owner, "POST", `${SAVED_URL}/${savedAvatarId}/equip`);
   assert.deepEqual(equipped.body, { avatar: DEFAULT_AVATAR_CONFIG });
   assert.deepEqual((await readPlayer(owner.playerId)).avatar, DEFAULT_AVATAR_CONFIG);
+});
+
+test("the avatars stored before the background existed have the default one, and can change it", async () => {
+  const { backgroundId, ...oldAvatar } = LEFT_FOOTED_AVATAR;
+  assert.notEqual(backgroundId, DEFAULT_AVATAR_CONFIG.backgroundId);
+  const expectedAvatar: PlayerAvatarConfig = { ...LEFT_FOOTED_AVATAR, backgroundId: "campo" };
+  const savedAvatarId = await storeAvatarAsItIs(owner, oldAvatar as PlayerAvatarConfig);
+
+  assert.deepEqual(await getEquippedAvatar(owner), expectedAvatar);
+  assert.deepEqual((await getSavedAvatars(owner))[0].config, expectedAvatar);
+  const { body: profile } = await send(null, "GET", `/players/${owner.playerId}/profile`);
+  assert.deepEqual(profile.avatar, expectedAvatar);
+
+  await send(owner, "PUT", EQUIPPED_URL, { avatar: LEFT_FOOTED_AVATAR });
+  assert.deepEqual(await getEquippedAvatar(owner), LEFT_FOOTED_AVATAR);
+  const { body: changedProfile } = await send(null, "GET", `/players/${owner.playerId}/profile`);
+  assert.deepEqual(changedProfile.avatar, LEFT_FOOTED_AVATAR);
+
+  const equipped = await send(owner, "POST", `${SAVED_URL}/${savedAvatarId}/equip`);
+  assert.deepEqual(equipped.body, { avatar: expectedAvatar });
+  assert.deepEqual((await readPlayer(owner.playerId)).avatar, expectedAvatar);
 });
 
 test("every route is a 401 without a session, a 403 for an admin and a 404 without a player", async () => {

@@ -381,66 +381,6 @@ export const EYEBROW_COLOR_OPTIONS = [
   "#7c2d12",
 ];
 
-const avatarBodyIds = new Set(AVATAR_BODY_OPTIONS.map((option) => option.id));
-const avatarBackgroundIds = new Set(
-  AVATAR_BACKGROUND_OPTIONS.map((option) => option.id),
-);
-const avatarHairIds = new Set(AVATAR_HAIR_OPTIONS.map((option) => option.id));
-const avatarEyebrowIds = new Set(
-  AVATAR_EYEBROW_OPTIONS.map((option) => option.id),
-);
-const avatarEyeIds = new Set(AVATAR_EYE_OPTIONS.map((option) => option.id));
-const avatarNoseIds = new Set(AVATAR_NOSE_OPTIONS.map((option) => option.id));
-const avatarMouthIds = new Set(AVATAR_MOUTH_OPTIONS.map((option) => option.id));
-
-function isHexColor(value: unknown): value is string {
-  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-}
-
-export function normalizePlayerAvatarConfig(
-  value: unknown,
-): PlayerAvatarConfig {
-  if (!value || typeof value !== "object") {
-    return DEFAULT_PLAYER_AVATAR_CONFIG;
-  }
-
-  const candidate = value as Partial<PlayerAvatarConfig>;
-
-  return {
-    backgroundId: avatarBackgroundIds.has(
-      candidate.backgroundId as AvatarBackgroundOptionId,
-    )
-      ? (candidate.backgroundId as AvatarBackgroundOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.backgroundId,
-    bodyId: avatarBodyIds.has(candidate.bodyId as AvatarBodyOptionId)
-      ? (candidate.bodyId as AvatarBodyOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.bodyId,
-    eyebrowColor: isHexColor(candidate.eyebrowColor)
-      ? candidate.eyebrowColor
-      : DEFAULT_PLAYER_AVATAR_CONFIG.eyebrowColor,
-    eyebrowId: avatarEyebrowIds.has(
-      candidate.eyebrowId as AvatarEyebrowOptionId,
-    )
-      ? (candidate.eyebrowId as AvatarEyebrowOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.eyebrowId,
-    eyeColor: isHexColor(candidate.eyeColor)
-      ? candidate.eyeColor
-      : DEFAULT_PLAYER_AVATAR_CONFIG.eyeColor,
-    eyeId: avatarEyeIds.has(candidate.eyeId as AvatarEyeOptionId)
-      ? (candidate.eyeId as AvatarEyeOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.eyeId,
-    hairId: avatarHairIds.has(candidate.hairId as AvatarHairOptionId)
-      ? (candidate.hairId as AvatarHairOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.hairId,
-    mouthId: avatarMouthIds.has(candidate.mouthId as AvatarMouthOptionId)
-      ? (candidate.mouthId as AvatarMouthOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.mouthId,
-    noseId: avatarNoseIds.has(candidate.noseId as AvatarNoseOptionId)
-      ? (candidate.noseId as AvatarNoseOptionId)
-      : DEFAULT_PLAYER_AVATAR_CONFIG.noseId,
-  };
-}
-
 export function getAvatarBackgroundOption(
   backgroundId: AvatarBackgroundOptionId,
 ) {

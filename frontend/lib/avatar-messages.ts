@@ -2,7 +2,7 @@ import { ApiError, NO_RESPONSE_STATUS } from "./api-client.ts";
 import { isSessionRefusal } from "./session-refusal.ts";
 import type { ActionFeedback } from "./transfer-messages.ts";
 
-export type AvatarAction = "create" | "delete" | "equip" | "save";
+export type AvatarAction = "changeBackground" | "create" | "delete" | "equip" | "save";
 
 /** The errors that the player can understand. The keys are the messages of the server. */
 const KNOWN_ERROR_TEXTS = new Map([
@@ -13,6 +13,7 @@ const KNOWN_ERROR_TEXTS = new Map([
 ]);
 
 const REFUSED_TEXTS: Record<AvatarAction, string> = {
+  changeBackground: "O servidor não aceitou este fundo. Escolha outro.",
   create: "O servidor não aceitou este nome ou este visual. Mude um deles e tente novamente.",
   delete: "Não foi possível excluir este avatar.",
   equip: "Não foi possível equipar este avatar.",
@@ -21,6 +22,7 @@ const REFUSED_TEXTS: Record<AvatarAction, string> = {
 
 /** Without a clear answer the action may have been done. */
 const UNKNOWN_RESULT_TEXTS: Record<AvatarAction, string> = {
+  changeBackground: "Não foi possível confirmar a troca do fundo. Tente novamente.",
   create: "Não foi possível confirmar se o avatar foi guardado. Confira a lista antes de tentar de novo.",
   delete: "Não foi possível confirmar a exclusão. Confira a lista antes de tentar de novo.",
   equip: "Não foi possível confirmar a troca do avatar. Tente novamente.",

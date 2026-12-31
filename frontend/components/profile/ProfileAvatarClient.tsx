@@ -8,26 +8,20 @@ import {
   type Avatar3dConfig,
 } from "@/components/avatar3d/avatar3dConfig";
 import { Avatar3dEditor } from "@/components/avatar3d/Avatar3dEditor";
+import { getAvatar3dBackgroundImageUrl } from "@/components/avatar3d/avatar3dOptions";
 import { Avatar3dViewer } from "@/components/avatar3d/Avatar3dViewer";
 import { useAvatarDraftStore } from "@/stores/avatarDraftStore";
 import { usePlayerAvatar3dStore } from "@/stores/playerAvatar3dStore";
 
-import {
-  AVATAR_BACKGROUND_OPTIONS,
-  DEFAULT_PLAYER_AVATAR_CONFIG,
-  normalizePlayerAvatarConfig,
-  type PlayerAvatarConfig,
-} from "@/components/avatar/avatarOptions";
 import { PlayerAvatarBackgroundEditor } from "@/components/avatar/PlayerAvatarBackgroundEditor";
 import { ProfileAvatarActionMenu } from "@/components/profile/ProfileAvatarActionMenu";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
 import { ServerFailure } from "@/components/ui/ServerDataContent";
 import { getAvatarClient } from "@/lib/avatar";
-import { getAvatarErrorFeedback } from "@/lib/avatar-messages";
+import { getAvatarErrorFeedback, type AvatarAction } from "@/lib/avatar-messages";
 import { SERVER_URL } from "@/lib/server-url";
 import { isSessionRefusal } from "@/lib/session-refusal";
 import type { ActionFeedback } from "@/lib/transfer-messages";
-import { usePlayerAvatarStore } from "@/stores/playerAvatarStore";
 
 type ProfileAvatarClientProps = {
   /** Of another player. The own one comes from its store. */
@@ -55,14 +49,6 @@ export function ProfileAvatarClient({
   const [restoredDraft, setRestoredDraft] = useState(() => (isViewingOwnProfile ? getDraft(userId) : null));
   const [isBackgroundEditorOpen, setIsBackgroundEditorOpen] = useState(false);
   const [isEditorOpen, setIsEditorOpen] = useState(restoredDraft !== null);
-  const currentPlayerAvatarConfig = usePlayerAvatarStore(
-    (state) => state.avatarConfig,
-  );
-  const setAvatarConfig = usePlayerAvatarStore((state) => state.setAvatarConfig);
-  const avatarConfig = isViewingOwnProfile
-    ? currentPlayerAvatarConfig
-    : DEFAULT_PLAYER_AVATAR_CONFIG;
-
   const avatar3dConfig = usePlayerAvatar3dStore((state) => state.avatar3dConfig);
   const failure = usePlayerAvatar3dStore((state) => state.failure);
   const isLoaded = usePlayerAvatar3dStore((state) => state.isLoaded);
@@ -70,13 +56,6 @@ export function ProfileAvatarClient({
   const setAvatar3dConfig = usePlayerAvatar3dStore((state) => state.setAvatar3dConfig);
   const buyAvatar3dOption = usePlayerAvatar3dStore((state) => state.buyOption);
   const displayedAvatar3dConfig = isViewingOwnProfile ? avatar3dConfig : otherPlayerAvatar3dConfig;
-  const backgroundImageUrl =
-    AVATAR_BACKGROUND_OPTIONS.find((option) => option.id === avatarConfig.backgroundId)?.imageUrl ??
-    AVATAR_BACKGROUND_OPTIONS[0].imageUrl;
-
-  function handleSaveAvatarConfig(nextConfig: PlayerAvatarConfig) {
-    setAvatarConfig(normalizePlayerAvatarConfig(nextConfig));
-  }
 
   function handleCloseEditor() {
     clearDraft();
@@ -90,7 +69,7 @@ export function ProfileAvatarClient({
     }
   }
 
-  async function handleSaveAvatar3dConfig(nextConfig: Avatar3dConfig): Promise<ActionFeedback | null> {
+  async function saveAvatar3dConfig(action: AvatarAction, nextConfig: Avatar3dConfig): Promise<ActionFeedback | null> {
     const avatarClient = getAvatarClient();
 
     if (!avatarClient) {
@@ -107,7 +86,7 @@ export function ProfileAvatarClient({
         reloadSession();
       }
 
-      return getAvatarErrorFeedback("save", error);
+      return getAvatarErrorFeedback(action, error);
     }
   }
 
@@ -141,7 +120,7 @@ export function ProfileAvatarClient({
   return (
     <>
       <ProfileAvatarActionMenu
-        isPlayerEditable={isLoaded}
+        isAvatarEditable={isLoaded}
         isViewingOwnProfile={isViewingOwnProfile}
         onEditBackground={() => setIsBackgroundEditorOpen(true)}
         onEditPlayer={() => setIsEditorOpen(true)}
@@ -150,9 +129,14 @@ export function ProfileAvatarClient({
       />
 
       <div className={`relative aspect-square w-full overflow-hidden ${avatarClassName ?? ""}`}>
-        {backgroundImageUrl ? (
-          <Image alt="" className="object-cover" fill priority sizes="360px" src={backgroundImageUrl} />
-        ) : null}
+        <Image
+          alt=""
+          className="object-cover"
+          fill
+          priority
+          sizes="360px"
+          src={getAvatar3dBackgroundImageUrl(displayedAvatar3dConfig)}
+        />
         {renderAvatar()}
       </div>
 
@@ -164,7 +148,7 @@ export function ProfileAvatarClient({
           onClose={handleCloseEditor}
           onDraftChange={handleDraftChange}
           onEquipped={clearDraft}
-          onSave={handleSaveAvatar3dConfig}
+          onSave={(nextConfig) => saveAvatar3dConfig("save", nextConfig)}
           open
           ownedOptionIds={ownedOptionIds}
           restoredDraft={restoredDraft}
@@ -172,11 +156,11 @@ export function ProfileAvatarClient({
         />
       ) : null}
 
-      {isViewingOwnProfile && isBackgroundEditorOpen ? (
+      {isViewingOwnProfile && isBackgroundEditorOpen && isLoaded ? (
         <PlayerAvatarBackgroundEditor
-          currentConfig={avatarConfig}
+          currentBackgroundId={avatar3dConfig.backgroundId}
           onClose={() => setIsBackgroundEditorOpen(false)}
-          onSave={handleSaveAvatarConfig}
+          onSave={(backgroundId) => saveAvatar3dConfig("changeBackground", { ...avatar3dConfig, backgroundId })}
           open
         />
       ) : null}
