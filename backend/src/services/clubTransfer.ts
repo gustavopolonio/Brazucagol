@@ -1,3 +1,4 @@
+import { TRANSFER_PROPOSAL_LIFETIME_SECONDS } from "@/config/transfers";
 import { db } from "@/lib/drizzle";
 import { decrementClubItemQuantity } from "@/repositories/clubItemsRepository";
 import {
@@ -24,7 +25,6 @@ import { resolveTransferProposalWithRefund } from "@/services/transferProposalRe
 import { syncPlayerClubChatRoom } from "@/sockets/chatRooms";
 import { syncPlayerClubRoom } from "@/sockets/clubRooms";
 
-const TRANSFER_PROPOSAL_EXPIRATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 const TRANSFER_PASS_ITEM_TYPE = "transfer_pass";
 const TRANSFER_PROPOSAL_ACCEPTED_USAGE_REASON = "transfer_proposal_accepted";
 
@@ -58,7 +58,7 @@ type AcceptTransferProposalResult = ClubTransferResult & {
 };
 
 function resolveProposalExpirationDate(currentDate: Date): Date {
-  return new Date(currentDate.getTime() + TRANSFER_PROPOSAL_EXPIRATION_MS);
+  return new Date(currentDate.getTime() + TRANSFER_PROPOSAL_LIFETIME_SECONDS * 1000);
 }
 
 export async function createTransferProposal({

@@ -48,6 +48,13 @@ export const STANDARD_CUP_RULES: ReadonlyMap<string, CupRules> = new Map([
   ],
 ]);
 
+// In a cup with squads:
+export const MAX_CUP_SQUAD_PLAYERS = 11;
+
+// What happens to the goals of a club with an empty squad, which includes clubs that never picked
+// one: false = they do not add to the club score, true = every goal does.
+export const EMPTY_SQUAD_ADDS_CLUB_GOALS: boolean = false;
+
 const RULES_OF_OTHER_OLD_CUPS: StoredCupRules = { prizes: [], usesSquads: false };
 
 interface GetCupRulesProps {

@@ -4,7 +4,13 @@ import { test } from "node:test";
 import { ApiError, createApiClient } from "./api-client.ts";
 import { createPlayerProfileApi } from "./player-profile-api.ts";
 
-const CLUB = { id: "club-id", logoUrl: "https://crests.test/club.png", name: "Aurora Paulista", role: "captain" };
+const CLUB = {
+  id: "club-id",
+  logoUrl: "https://crests.test/club.png",
+  name: "Aurora Paulista",
+  primaryColor: "#112233",
+  role: "captain",
+};
 const LEVEL = { goalsToNextLevel: 38, iconUrl: "level-1", id: 1, name: "Peneira", nextLevelRequiredTotalGoals: 50 };
 const RESPONSE = {
   club: CLUB,
@@ -87,6 +93,7 @@ test("rejects a profile that it cannot read", async () => {
     { ...RESPONSE, club: { ...CLUB, id: undefined } },
     { ...RESPONSE, club: { ...CLUB, name: null } },
     { ...RESPONSE, club: { ...CLUB, logoUrl: 1 } },
+    { ...RESPONSE, club: { ...CLUB, primaryColor: 1 } },
   ];
 
   for (const response of unreadableResponses) {

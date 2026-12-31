@@ -1,5 +1,6 @@
 import type { SeasonRecord } from "@/lib/competitions-api";
 
+import { formatBrasiliaDateTime } from "../../lib/brasiliaTime.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
 
 export type SeasonRecordCard = {
@@ -11,17 +12,19 @@ export type SeasonRecordCard = {
     id: string;
     playerName: string;
   }[];
+  /** Date and time in Brasília. */
+  recordedAtText: string;
   title: string;
   type: SeasonRecord["type"];
 };
 
-const recordTitleByType: Record<SeasonRecord["type"], string> = {
+export const recordTitleByType: Record<SeasonRecord["type"], string> = {
   hour_goals: "Recorde da hora",
   round_goals: "Recorde da rodada",
 };
 
 export function toSeasonRecordCards(records: SeasonRecord[]): SeasonRecordCard[] {
-  return records.map(({ goals, holders, type }) => ({
+  return records.map(({ goals, holders, recordedAt, type }) => ({
     goals,
     holders: holders.map(({ club, id, name }) => ({
       clubImageUrl: getImageUrl(club?.logoUrl ?? null),
@@ -29,6 +32,7 @@ export function toSeasonRecordCards(records: SeasonRecord[]): SeasonRecordCard[]
       id,
       playerName: name,
     })),
+    recordedAtText: formatBrasiliaDateTime(new Date(recordedAt)),
     title: recordTitleByType[type],
     type,
   }));

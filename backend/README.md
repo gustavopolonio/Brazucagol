@@ -158,6 +158,22 @@ To add or delete a cup of the new season, send `cancel-start`, create or delete 
 5. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
    `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
 
+### Season and round for the clients
+
+These endpoints are public: they need no session.
+
+- `GET /game/status` answers `{ season, round, serverTime }`, for the clock of the header:
+  - `round` is the round in progress or, when there is none, the next one: `{ number, status, startsAt, endsAt }`. It is null
+    when no other round has a date. Clients count to `endsAt` when `status` is `in_progress`, and to `startsAt` when it is
+    `pending`.
+  - `season` is `{ id, name }` of that round. Without a round it is the current season, or null when no season has dates.
+  - `serverTime` is the time of the answer. Clients count from it, and not from the clock of the device.
+  - The status changes when the match lifecycle worker sees the time of the round
+    (`MATCH_LIFECYCLE_WORKER_INTERVAL_MS`), so for some seconds the round can be the previous one with its time over. No
+    socket event tells the change.
+- `GET /seasons/:seasonId/records` answers the hour and round records with `recordedAt`, when the value was saved: after the hour
+  or the round ended. A player who ties the record joins the `holders` and does not change the date.
+
 ## VIP expiry and active VIP limit
 
 Each row of `player_items` and `club_items` is a lot: items of one kind that expire together.
@@ -204,6 +220,28 @@ fail instead of being sent. An unknown or deleted player is a 404, and an id tha
 - `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
   match of the competition started.
 - `transfers` are the last 50 completed ones, newest first.
+
+## Rules and prizes
+
+`GET /game-rules` answers the rules and the prizes for `/regras` and `/premiacoes`. It is public, the same for everybody,
+and cached for one minute (`Cache-Control: public, max-age=60`), so a change can take that long to show up. Durations are in seconds.
+
+| Field           | What it has                                                                        | Where it is changed                              |
+| --------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `actions`       | Cooldowns, normal and with VIP, and the coins of each goal                         | `COOLDOWN_*` in the environment, `config/goals.ts` |
+| `vip`           | Limit of active VIP, durations of the VIP items and how each kind of VIP expires   | `config/vip.ts`, `store_items`                   |
+| `transfers`     | Free passes of a new player and time to answer a proposal                          | `config/transfers.ts`                            |
+| `rounds`        | Start hour, time zone and duration                                                 | `utils/index.ts`                                 |
+| `rankings`      | Prizes by placement of the hour, the round and the season                          | `config/playerPrizes.ts`                         |
+| `seasonRecords` | Prizes of the season records                                                       | `config/playerPrizes.ts`                         |
+| `league`        | Prizes by division and placement, win and draw bonus, clubs, promotions            | `config/clubPrizes.ts`, `config/league.ts`       |
+| `cupSquads`     | Limit of a squad, and what an empty one does                                       | `config/cupRules.ts`                             |
+| `currentSeason` | Cups of the season of `GET /seasons/current`, with their stored prizes and `usesSquads`. `null` without a season | `PATCH /admin/seasons/:seasonId/cups/:competitionId` |
+
+- These are the same constants and rows that the game uses to pay, so the screens follow a change without a change in the frontend.
+  A change in `config/` or in the environment needs a restart of the API **and** of the workers, which pay the prizes.
+- The prizes of a ranking have placements from 1, without gaps: the last one in the list is the last one that is paid. Each
+  VIP duration needs a VIP item in `seed-store-items.ts`, or nobody in that ranking is paid.
 
 ## Tests
 

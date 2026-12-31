@@ -60,6 +60,17 @@ player sees "Crie seu jogador" (#181).
   `stores/playerProfileStore.ts` and loads again after each goal. `PlayerLink.tsx` is the link to it, in `/ranking`, in
   the members of a club and in the header of a private chat. "Mensagem privada" sends with the chat client, with the same
   draft of that chat. With mock data there is only one profile, so no name is a link.
+- `lib/game-status.ts`: `getGameStatusClient()` keeps `stores/gameStatusStore.ts` equal to `GET /game/status` (season, round
+  and time of the server), for the top bar (`components/layout/RoundClock.tsx`). The clock counts to the end of the round, or
+  to the start of the next one. How long is left comes only from the dates of the server, so a device with a wrong clock shows
+  the right time. No event of the socket tells that a round changed: the status is loaded again when the time of the round is
+  over, then every 10 s until the workers of the server change it, once a minute while the tab is visible, and after a
+  reconnection. After a failure the clock goes on until the time of the round is over.
+- `components/homepage/SeasonRecordBox.tsx`: the records of the current season (`GET /seasons/:seasonId/records`) below the
+  rankings of the hour and of the round, loaded again once a minute while the tab is visible. The date is when the server saved
+  the record, right after the hour or the round ended. Of the players with the same record it shows the first 3, by name.
+- The top bar and the season records need a backend with `GET /game/status` and `recordedAt` in the records (#233). Without
+  them the top bar and the records, also in `/premiacoes`, show an error.
 - `lib/avatar.ts`: `getAvatarClient()` keeps `stores/playerAvatar3dStore.ts` equal to `GET /players/me/avatar`, for the
   header, `/perfil` and the kick scenes. Its `save()` and `equip()` change it. Until it is loaded the avatar cannot be
   edited, and a kick uses the default one. The editor keeps what was not saved in `stores/avatarDraftStore.ts`, and
@@ -110,6 +121,8 @@ player sees "Crie seu jogador" (#181).
   purchases of the player. The names with `coinPriceCents` are whole coins, not cents. `buy-store-item.ts` buys with coins,
   here and in "Comprar passe" of `/trocar-time`, and then updates the header and the profile. A type of item that the app
   does not know is shown in "Outros". The cart is only in the mock data (`MockStore.tsx`), for the purchase in real money.
+- `components/rules/useGameRules.ts`: the rules and the prizes of `GET /game-rules`, for `/regras` and `/premiacoes`. No value is
+  copied here: `game-rules-data.ts` is only the mock data. The server lets the browser keep the answer for one minute.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -150,8 +163,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
   say their action. So two tabs that take the same kick at the same moment show the same (real, counted once)
   result, and an answer such as `cooldown` of another tab can end the wait of a scene: it then shows the message
   instead of the kick, and the action bar shows the real result.
-- The header hides the round and the hour goals with real data, because `GET /players/me` does not have them. The
-  season, the round and the clock of the top bar, and the color of the shirt next to the name, are still mock (#120).
+- The header hides the round and the hour goals with real data, because `GET /players/me` does not have them. The search of
+  the top bar does nothing yet (#120).
+- The top bar calls the season by its name ("Temporada 2026/2027"), because the API does not number the seasons.
+- When the clock of the device is changed with the game open, the clock of the round is wrong for up to a minute.
 - The profile does not show the representative of the club nor the bio, which the backend does not have. The position is
   the one of `/ranking`, which counts only finished matches, and the goals include the match in progress. The profile of
   another player does not change by itself while it is open.
@@ -230,9 +245,8 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - The screen locks the squad when the bracket of the cup has a match of the club in progress. It does not change by
   itself when the match starts or ends, but the server refuses a late change.
 - The leaderboards of the home and the crest of the header do not open the page of the club.
-- No endpoint has the prizes and the rules. The values of `/premiacoes` and `/regras` are copies of the ones in
-  `backend/src/config/clubPrizes.ts`, `backend/src/services/*RewardsService.ts` and of the default cooldowns in
-  `backend/src/env/index.ts`: change `components/awards/awards-data.ts` and `components/rules/game-rules.ts` with them.
+- In `/regras` only the numbers and the cups come from the server. The sentences are of the app: a new kind of rule, and the 3
+  points of a win and the 1 of a draw, are changed in `components/rules/game-rules-view.ts`.
 - `/mercado` shows the transfer proposals with real data. The table with the latest transfers of the game is only
   in the mock data, because no endpoint has them.
 - `/mercado` does not use `GET /clubs/:clubId/transfer-proposals`, the list of the proposals that a club sent (#160).
@@ -258,7 +272,6 @@ Without PR #55 a player that the server took out of play only comes back with a 
   `connected` for some milliseconds first.
 - The names and the clubs of the leaderboards need a backend that contains PR #133. Without it, and for deleted
   players, the home shows a label like "Jogador CF3349" and a generic icon.
-- The season records of the home are hidden, because no event has them.
 - The season leaderboard is sent only while a match is in progress, so the home cannot tell a pause between rounds
   from no season at all: both show "Disponível durante as rodadas.".
 - The server sends nothing when a socket connects: the first count can take `ONLINE_PLAYERS_COUNT_INTERVAL_MS`
