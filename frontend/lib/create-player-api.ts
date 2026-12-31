@@ -1,6 +1,7 @@
 import type { Avatar3dConfig } from "../components/avatar3d/avatar3dConfig.ts";
 import { apiClient, type createApiClient } from "./api-client.ts";
 import { toAvatarPayload } from "./avatar-api.ts";
+import { readClubKit, type ClubKit } from "./club-kit.ts";
 import { readList, type Unverified } from "./game-data-api.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "get" | "post">;
@@ -21,6 +22,8 @@ export type JoinableClub = {
   /** `null` when the club is in no league of the current season. */
   division: ClubDivision | null;
   id: string;
+  /** `null` when the club has none or when it cannot be read. */
+  kit: ClubKit | null;
   logoUrl: string | null;
   name: string;
   primaryColor: string;
@@ -109,7 +112,7 @@ export function createCreatePlayerApi(client: ApiClient) {
         }
       }
 
-      return readList(clubs, isJoinableClub);
+      return readList(clubs, isJoinableClub).map((club) => ({ ...club, kit: readClubKit(club.kit) }));
     },
 
     async getClubDetails(clubId: string, signal?: AbortSignal): Promise<ClubDetails> {

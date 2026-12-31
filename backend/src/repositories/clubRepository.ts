@@ -66,7 +66,7 @@ export async function listActiveClubs({ db }: ListActiveClubsProps): Promise<Clu
 
 export type ClubSummaryRow = Pick<
   Club,
-  "id" | "name" | "logoUrl" | "stadium" | "region" | "primaryColor" | "secondaryColor"
+  "id" | "name" | "logoUrl" | "stadium" | "region" | "primaryColor" | "secondaryColor" | "kit"
 >;
 
 const CLUB_SUMMARY_COLUMNS = {
@@ -77,6 +77,7 @@ const CLUB_SUMMARY_COLUMNS = {
   region: clubs.region,
   primaryColor: clubs.primaryColor,
   secondaryColor: clubs.secondaryColor,
+  kit: clubs.kit,
 };
 
 function buildActiveClubsFilter(search: string | undefined) {
@@ -297,11 +298,12 @@ export async function upsertClubsByName({
         logoUrl: sql`excluded.logo_url`,
         primaryColor: sql`excluded.primary_color`,
         secondaryColor: sql`excluded.secondary_color`,
+        kit: sql`excluded.kit`,
       },
       setWhere: sql`
-        (${clubs.stadium}, ${clubs.city}, ${clubs.region}, ${clubs.logoUrl}, ${clubs.primaryColor}, ${clubs.secondaryColor})
+        (${clubs.stadium}, ${clubs.city}, ${clubs.region}, ${clubs.logoUrl}, ${clubs.primaryColor}, ${clubs.secondaryColor}, ${clubs.kit})
         is distinct from
-        (excluded.stadium, excluded.city, excluded.region, excluded.logo_url, excluded.primary_color, excluded.secondary_color)
+        (excluded.stadium, excluded.city, excluded.region, excluded.logo_url, excluded.primary_color, excluded.secondary_color, excluded.kit)
       `,
     })
     .returning({

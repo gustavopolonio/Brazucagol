@@ -559,7 +559,7 @@ export async function countPlayersByName({ db, search }: CountPlayersByNameProps
 type PlayerProfileClub = Pick<Club, "id" | "name" | "logoUrl">;
 
 export type PlayerProfileRow = Pick<Player, "id" | "name" | "level" | "coins" | "vipExpiresAt"> & {
-  club: (PlayerProfileClub & Pick<Club, "primaryColor">) | null;
+  club: (PlayerProfileClub & Pick<Club, "primaryColor" | "kit">) | null;
   clubRole: ClubMember["role"] | null;
   nextClub: PlayerProfileClub | null;
 };
@@ -586,6 +586,7 @@ export async function getPlayerProfileByUserId({
         name: clubs.name,
         logoUrl: clubs.logoUrl,
         primaryColor: clubs.primaryColor,
+        kit: clubs.kit,
       },
       clubRole: clubMembers.role,
       nextClub: { id: nextClubs.id, name: nextClubs.name, logoUrl: nextClubs.logoUrl },
@@ -606,7 +607,7 @@ export type PublicPlayerProfileRow = Pick<
 > & {
   levelName: Level["title"] | null;
   levelIconUrl: Level["iconUrl"] | null;
-  club: PlayerProfileClub | null;
+  club: (PlayerProfileClub & Pick<Club, "kit">) | null;
   clubRole: ClubMember["role"] | null;
 };
 
@@ -630,7 +631,7 @@ export async function getPublicPlayerProfileById({
       level: players.level,
       levelName: levels.title,
       levelIconUrl: levels.iconUrl,
-      club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl },
+      club: { id: clubs.id, name: clubs.name, logoUrl: clubs.logoUrl, kit: clubs.kit },
       clubRole: clubMembers.role,
     })
     .from(players)

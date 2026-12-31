@@ -170,6 +170,14 @@ The provider is a fake that follows its public documentation. No test calls the 
 - Achievements, placements of the paid rankings, transfers of the player only; titles only for who was in the club when the
   last match started, and never of a league in progress (I)
 
+### Club kits
+
+- Schema: every pattern, wrong colors and patterns, an unknown field; same file as the frontend (U)
+- Every club of Série A and XV de Jaú have a valid kit with sources, and a number that can be read on the back (U)
+- `GET /clubs`, `GET /clubs/:clubId`, `GET /players/me` and the public profile: the kit, or null without one that can be
+  read (I)
+- `seed:clubs` fills the kits, keeps the rows of the clubs and changes nothing when it runs again (I)
+
 ### Avatars
 
 - 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)

@@ -23,6 +23,7 @@ import { ROUND_LEADERBOARD_REWARD_REASON } from "@/services/roundLeaderboardRewa
 import { SEASON_LEADERBOARD_REWARD_REASON } from "@/services/seasonLeaderboardRewardsService";
 import { toZonedHourKey } from "@/utils";
 import { avatarConfigSchema, readStoredAvatarConfig } from "@/utils/avatarConfig";
+import { clubKitSchema, readClubKit } from "@/utils/clubKit";
 
 const MAX_PROFILE_TRANSFERS = 50;
 
@@ -56,7 +57,13 @@ export const publicPlayerProfileSchema = z.strictObject({
     name: z.string().nullable(),
     iconUrl: z.string().nullable(),
   }),
-  club: clubSchema.extend({ role: z.enum(clubRoleEnum.enumValues) }).nullable(),
+  club: clubSchema
+    .extend({
+      role: z.enum(clubRoleEnum.enumValues),
+      // Null when the club has none: the avatar wears the default one
+      kit: clubKitSchema.nullable(),
+    })
+    .nullable(),
   stats: z.strictObject({
     // The position in GET /rankings/all-time, which only counts finished matches
     rankingPosition: z.number().int().positive().nullable(),
@@ -192,7 +199,9 @@ export async function getPublicPlayerProfile({
     isDeleted,
     avatar: isDeleted ? null : player.avatar && readStoredAvatarConfig(player.avatar),
     level: { id: player.level, name: player.levelName, iconUrl: player.levelIconUrl },
-    club: player.club ? { ...player.club, role: player.clubRole } : null,
+    club: player.club
+      ? { ...player.club, kit: readClubKit(player.club.kit), role: player.clubRole }
+      : null,
     stats: {
       rankingPosition,
       totalGoals: stats.autoGoal + stats.penaltyGoal + stats.freeKickGoal + stats.trailGoal,

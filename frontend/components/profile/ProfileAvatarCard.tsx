@@ -49,6 +49,7 @@ export function ProfileAvatarCard({
         <ProfileAvatarClient
           avatarClassName="xl:h-full xl:aspect-auto"
           avatar3dConfig={profileData.avatar3dConfig}
+          clubKit={profileData.avatar3dKit}
           isCaptain={profileData.isCaptain ?? false}
           isDeleted={profileData.isDeleted ?? false}
           isViewingOwnProfile={isViewingOwnProfile}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { toAvatar3dKit } from "@/components/avatar3d/avatar3dKit";
 import { getAvatar3dBackgroundImageUrl } from "@/components/avatar3d/avatar3dOptions";
 import { useInviteLink } from "@/components/invite/useInvite";
 import { shareStory, STORY_FILE_NAME, type StoryPlayer } from "@/components/share/share-view";
@@ -32,7 +33,11 @@ function downloadImage({ url }: StoryImage): void {
 
 /** Makes the image when the picture of the avatar arrives, and again when what it says about the player changes. */
 export function useStoryImage({ avatar3dConfig, inviteCode, profile }: StoryPlayer) {
-  const [avatarPicture, setAvatarPicture] = useState<HTMLCanvasElement | null>(null);
+  const clubKit = toAvatar3dKit(profile.club);
+  const kitText = JSON.stringify(clubKit);
+  const [drawnAvatar, setDrawnAvatar] = useState<{ kitText: string; picture: HTMLCanvasElement } | null>(null);
+  // The profile is loaded again when the screen opens: the player may have another club.
+  const avatarPicture = drawnAvatar?.kitText === kitText ? drawnAvatar.picture : null;
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [image, setImage] = useState<StoryImage | null>(null);
@@ -84,6 +89,8 @@ export function useStoryImage({ avatar3dConfig, inviteCode, profile }: StoryPlay
   }, [image]);
 
   return {
+    /** To draw the avatar with. Use `kitText` as the `key` of the picture, which is drawn only once. */
+    clubKit,
     download: () => {
       if (image) {
         downloadImage(image);
@@ -94,7 +101,8 @@ export function useStoryImage({ avatar3dConfig, inviteCode, profile }: StoryPlay
     imageUrl: image?.url ?? null,
     /** The picture of the avatar is still missing: the screen has to render `Avatar3dPicture`. */
     isAvatarNeeded: !avatarPicture && !hasFailed,
-    onAvatarDrawn: setAvatarPicture,
+    kitText,
+    onAvatarDrawn: (picture: HTMLCanvasElement) => setDrawnAvatar({ kitText, picture }),
     onAvatarFailed: () => setHasFailed(true),
     retry: () => setHasFailed(false),
     share: async () => {

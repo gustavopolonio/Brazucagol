@@ -83,6 +83,11 @@ player sees "Crie seu jogador" (#181).
   ("Editar fundo") is one of the choices of the avatar, so each saved avatar has its own. Every option, color and default
   of `components/avatar3d` is also in
   `backend/src/utils/avatarConfig.ts`: change both, or a test of the backend fails.
+- `lib/club-kit.ts`: the kit of a club, the same file as `backend/src/utils/clubKit.ts` (change both). It comes with the club,
+  never with the avatar. `components/avatar3d/avatar3dKit.ts` adds the crest and gives the default kit to a player without a club
+  or in a club without a kit; `usePlayerClubKit.ts` does it for the logged in player. `avatar3dTextures.ts` and
+  `avatar3dMaterials.ts` draw it. `useCrestPicture.ts` loads the crest through the image optimizer of Next and removes the
+  white box that some have. A crest that does not load is left out.
 - `lib/screen-refresh.ts` and `lib/keep-last-data.ts`: for a screen that loads its data again after an event of the
   socket (`/noticias` after `news:published`, `/conquistas` after an unlocked achievement) and after a reconnection.
   When that fails, the screen keeps what it had and offers to try again.
@@ -304,10 +309,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - `/convidar` does not change by itself when a friend creates a player: the reward shows up when the screen is opened again. The
   notification arrives at once. The copy button needs https or localhost: in another address the player copies the link by hand.
 - `/compartilhar` does not change by itself when an admin decides: the player opens it again. An approval also sends a notification, a
-  rejection does not. The share sheet needs https, and nothing tells the app if the player really posted the image. The avatar
-  has the default kit, not the colors of the club, as in the other screens.
-- Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
-  there, because a new player has no coins.
+  rejection does not. The share sheet needs https, and nothing tells the app if the player really posted the image.
+- Only the clubs of `backend/src/scripts/data/clubKits.ts` have a kit: the players of the others wear the default one, like
+  everyone with mock data. In the kick scenes the goalkeeper and the wall always have generic colors.
+- Create player: the options with a price cannot be chosen there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
 - Create player: a store without the transfer pass item (`seed:store-items` not run) gives no free pass. Only the answer
   of `POST /players` says it (`freeTransferPass`), so the screen shows it after the creation and waits for "Entrar em

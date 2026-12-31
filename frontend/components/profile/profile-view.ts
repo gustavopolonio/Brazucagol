@@ -9,6 +9,7 @@ import type { ClubTitle, PlacementCount, ProfileClub, PublicPlayerProfile } from
 import { formatBrasiliaDate, formatBrasiliaDateTime } from "../../lib/brasiliaTime.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
 import { toAchievementItem } from "../achievements/achievements-view.ts";
+import { toAvatar3dKit } from "../avatar3d/avatar3dKit.ts";
 
 export const PLAYER_PANEL_ID = "jogador";
 
@@ -58,6 +59,7 @@ export function toPlayerProfileData({
   return {
     achievements: achievements.map(toAchievementItem),
     avatar3dConfig: avatar,
+    avatar3dKit: toAvatar3dKit(club),
     clubId: club?.id,
     clubImageUrl: getImageUrl(club?.logoUrl ?? null),
     clubName: club?.name ?? null,

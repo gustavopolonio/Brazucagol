@@ -20,11 +20,13 @@ const Avatar3dPicture = dynamic(
 
 export function StoryImageBox({ player }: Readonly<{ player: StoryPlayer }>) {
   const {
+    clubKit,
     download,
     feedback,
     hasFailed,
     imageUrl,
     isAvatarNeeded,
+    kitText,
     onAvatarDrawn,
     onAvatarFailed,
     retry,
@@ -35,8 +37,10 @@ export function StoryImageBox({ player }: Readonly<{ player: StoryPlayer }>) {
     <div className="space-y-3">
       {isAvatarNeeded ? (
         <Avatar3dPicture
+          clubKit={clubKit}
           config={player.avatar3dConfig}
           isCaptain={player.profile.club?.role === "captain"}
+          key={kitText}
           onDrawn={onAvatarDrawn}
           onFailure={onAvatarFailed}
         />

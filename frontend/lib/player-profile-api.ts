@@ -1,4 +1,5 @@
 import type { createApiClient } from "./api-client.ts";
+import { readClubKit, type ClubKit } from "./club-kit.ts";
 import type { Unverified } from "./game-data-api.ts";
 
 type ApiClient = Pick<ReturnType<typeof createApiClient>, "get">;
@@ -10,6 +11,8 @@ export type PlayerProfile = {
   /** `null` when the player has no club. */
   club: {
     id: string;
+    /** `null` when the club has none, when it cannot be read and in an older backend. */
+    kit: ClubKit | null;
     logoUrl: string | null;
     name: string;
     /** Any text, or missing in an older backend: check it before it goes to a style. */
@@ -87,7 +90,7 @@ export function createPlayerProfileApi(client: ApiClient) {
       const { club, id, isVipActive, level, name, seasonGoals, totalGoals, vipExpiresAt } = response;
 
       return {
-        club,
+        club: club && { ...club, kit: readClubKit(club.kit) },
         id,
         isVipActive,
         level,

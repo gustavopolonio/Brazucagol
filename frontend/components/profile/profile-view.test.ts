@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_CLUB_KIT } from "../avatar3d/avatar3dConfig.ts";
 import { completeAvatar3dConfig } from "../avatar3d/avatar3dOptions.ts";
 import type { PublicPlayerProfile } from "../../lib/public-profile-api.ts";
 import { getPlayerHref, toPlayerProfileData } from "./profile-view.ts";
 
-const CLUB = { id: "club-id", logoUrl: "https://crests.test/club.png", name: "Aurora Paulista", role: "captain" };
+const CLUB = { id: "club-id", kit: null, logoUrl: "https://crests.test/club.png", name: "Aurora Paulista", role: "captain" };
 const PROFILE: PublicPlayerProfile = {
   achievements: [
     {
@@ -62,6 +63,7 @@ test("maps the profile of the API to the one of the screen", () => {
       },
     ],
     avatar3dConfig: PROFILE.avatar,
+    avatar3dKit: DEFAULT_CLUB_KIT,
     clubId: "club-id",
     clubImageUrl: "https://crests.test/club.png",
     clubName: "Aurora Paulista",
@@ -104,6 +106,13 @@ test("maps the profile of the API to the one of the screen", () => {
     overallTopRank: 12,
     playerName: "Canhotinha10",
   });
+});
+
+test("the avatar wears the kit of the club, or the default one", () => {
+  const kit = { ...DEFAULT_CLUB_KIT, socks: { bandColor: "#ffffff", color: "#112233" } };
+
+  assert.deepEqual(toPlayerProfileData({ ...PROFILE, club: { ...CLUB, kit } }).avatar3dKit, { ...kit, crestUrl: CLUB.logoUrl });
+  assert.equal(toPlayerProfileData({ ...PROFILE, club: null }).avatar3dKit, DEFAULT_CLUB_KIT);
 });
 
 test("shows only the roles that the screen knows", () => {

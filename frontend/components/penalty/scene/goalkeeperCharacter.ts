@@ -9,6 +9,20 @@ import { keepAlwaysDrawn } from "./characterPose";
 import { disposeSkeletons, getPartOfModel, usePenaltyModel } from "./penaltyModel";
 
 const NUMBER_MATERIAL = "number";
+const SHIRT_NUMBER_NAME = "Shirt_number";
+
+/** The number on the chest and the one on the back are one mesh, but no shirt of the game has a number on the chest. */
+function removeChestNumber(geometry: THREE.BufferGeometry) {
+  // Every copy shares the geometry.
+  if (!geometry.index || geometry.userData.hasNoChestNumber) return;
+  geometry.userData.hasNoChestNumber = true;
+  geometry.computeBoundingBox();
+  const middle = geometry.boundingBox!.getCenter(new THREE.Vector3()).z;
+  const { position } = geometry.attributes;
+  const vertexIndexes = Array.from(geometry.index.array);
+  // Three vertices make a triangle: they are all on the same side.
+  geometry.setIndex(vertexIndexes.filter((_, index) => position.getZ(vertexIndexes[index - (index % 3)]) < middle));
+}
 
 /**
  * A copy of the goalkeeper with the avatar's materials. Far from the camera nobody sees the details of the cloth, so they
@@ -19,6 +33,7 @@ function createCharacter(model: THREE.Object3D): THREE.Object3D {
   const character = cloneSkeleton(getPartOfModel(model, "goalkeeper"));
   character.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+    if (object.name === SHIRT_NUMBER_NAME) removeChestNumber(object.geometry);
     const { name, color, map } = object.material;
     const material = createAvatar3dMaterial(name, object.name, object.geometry.hasAttribute("color"), "low");
     material.color.copy(color);
@@ -62,7 +77,7 @@ export function useGoalkeeperCharacter(colors: Record<string, string>, shirtNumb
 
   useEffect(() => {
     if (shirtNumber === null) return undefined;
-    const numberTexture = createShirtNumberTexture(shirtNumber);
+    const numberTexture = createShirtNumberTexture(shirtNumber, "#ffffff");
     forEachMaterial(character, (material) => {
       if (material.name === NUMBER_MATERIAL) material.map = numberTexture;
     });

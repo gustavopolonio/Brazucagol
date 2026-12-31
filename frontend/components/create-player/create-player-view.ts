@@ -1,9 +1,10 @@
-import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
+import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
 import type { JoinableClub } from "@/lib/create-player-api";
 
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
 import { getAvatarErrorFeedback } from "../../lib/avatar-messages.ts";
 import { getImageUrl } from "../../lib/image-url.ts";
+import { toAvatar3dKit } from "../avatar3d/avatar3dKit.ts";
 import {
   AVATAR_3D_BEARD_OPTIONS,
   AVATAR_3D_BOOT_OPTIONS,
@@ -28,6 +29,8 @@ export type CreatePlayerStep = "nickname" | "club" | "avatar" | "review" | "crea
 export const CREATE_PLAYER_STEPS = ["nickname", "club", "avatar", "review"] as const satisfies CreatePlayerStep[];
 
 export type ClubChoice = {
+  /** Only in the real data: the avatar has the default kit with the mock data. */
+  avatar3dKit?: Avatar3dKit;
   /** Only #RRGGBB values. */
   colors: string[];
   divisionName: string | null;
@@ -109,6 +112,7 @@ export function getPlayerCreatedAnswer(isFreeTransferPassGranted: boolean | null
 export function toClubChoice({
   division,
   id,
+  kit,
   logoUrl,
   name,
   primaryColor,
@@ -117,6 +121,7 @@ export function toClubChoice({
   stadium,
 }: JoinableClub): ClubChoice {
   return {
+    avatar3dKit: toAvatar3dKit({ kit, logoUrl }),
     colors: [primaryColor, secondaryColor].filter((color) => HEX_COLOR_PATTERN.test(color)),
     divisionName: division?.name ?? null,
     id,

@@ -16,6 +16,7 @@ import {
 import { and, isNull, sql } from "drizzle-orm";
 import { type StoredCupRules } from "@/config/cupRules";
 import { type StoredAvatarConfig } from "@/utils/avatarConfig";
+import { type ClubKit } from "@/utils/clubKit";
 
 export const matchTypeEnum = pgEnum("match_type", ["league", "cup", "friendly"]);
 export const matchStatusEnum = pgEnum("match_status", ["pending", "in_progress", "finished"]);
@@ -498,6 +499,8 @@ export const clubs = pgTable(
     coins: integer("coins").default(0).notNull(),
     primaryColor: text("primary_color").notNull(),
     secondaryColor: text("secondary_color").notNull(),
+    // Null: the avatars of the club wear the default kit of the app
+    kit: jsonb("kit").$type<ClubKit>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },

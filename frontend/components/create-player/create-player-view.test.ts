@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
-import { DEFAULT_AVATAR_3D_CONFIG, type Avatar3dConfig } from "../avatar3d/avatar3dConfig.ts";
+import { DEFAULT_AVATAR_3D_CONFIG, DEFAULT_CLUB_KIT, type Avatar3dConfig } from "../avatar3d/avatar3dConfig.ts";
 import {
   filterClubs,
   getClubRegions,
@@ -18,6 +18,7 @@ import {
 const API_CLUB = {
   division: { name: "Série A", number: 1 },
   id: "aurora-id",
+  kit: null,
   logoUrl: "https://crests.test/aurora.png",
   name: "Aurora",
   primaryColor: "#112233",
@@ -38,6 +39,7 @@ function getNames(clubs: ClubChoice[]): string[] {
 
 test("maps a club to the screen, with only http(s) crests and safe colors", () => {
   assert.deepEqual(toClubChoice(API_CLUB), {
+    avatar3dKit: DEFAULT_CLUB_KIT,
     colors: ["#112233", "#FFFFFF"],
     divisionName: "Série A",
     id: "aurora-id",
@@ -58,6 +60,12 @@ test("maps a club to the screen, with only http(s) crests and safe colors", () =
   assert.equal(unsafeClub.imageUrl, undefined);
   assert.deepEqual(unsafeClub.colors, []);
   assert.equal(unsafeClub.divisionName, null);
+});
+
+test("the avatar wears the kit of the chosen club", () => {
+  const kit = { ...DEFAULT_CLUB_KIT, socks: { bandColor: "#ffffff", color: "#112233" } };
+
+  assert.deepEqual(toClubChoice({ ...API_CLUB, kit }).avatar3dKit, { ...kit, crestUrl: API_CLUB.logoUrl });
 });
 
 test("checks the nickname with the limits of the server, without the spaces around it", () => {

@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 
 import type { AchievementItem } from "@/components/achievements/achievements-view";
-import type { Avatar3dConfig } from "@/components/avatar3d/avatar3dConfig";
+import type { Avatar3dConfig, Avatar3dKit } from "@/components/avatar3d/avatar3dConfig";
 
 export type LevelData = {
   /** Only in the mock data: the API sends `iconImageUrl`. */
@@ -78,6 +78,8 @@ export type PlayerProfileData = {
   achievements?: AchievementItem[];
   /** Only in the real data. The own profile shows the avatar of `usePlayerAvatar3dStore` instead. */
   avatar3dConfig?: Avatar3dConfig;
+  /** Only in the real data: the avatar has the default kit with the mock data. */
+  avatar3dKit?: Avatar3dKit;
   playerName: string;
   clubId?: string;
   /** `null` when the player has no club. */
