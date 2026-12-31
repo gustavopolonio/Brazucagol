@@ -13,6 +13,7 @@ import {
   HOUR_IN_SECONDS,
   readClubCoins,
   readClubItemQuantity,
+  readClubLotExpiries,
   readMatch,
   readNotifications,
   readPayouts,
@@ -144,6 +145,9 @@ test("a finished round pays the players and the winner club and starts the next 
     await readClubItemQuantity(homeClubId, await getVipItemId(WIN_BONUS_VIP_SECONDS)),
     1
   );
+  assert.deepEqual(await readClubLotExpiries(homeClubId), [
+    { expiresAt: null, expiresAfterSeasonId: seasonId },
+  ]);
   assert.deepEqual(
     (await readPayouts()).sort((payout, otherPayout) =>
       payout.type.localeCompare(otherPayout.type)

@@ -13,7 +13,7 @@ import {
   foreignKey,
   jsonb,
 } from "drizzle-orm/pg-core";
-import { isNull, sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
 import { type StoredCupRules } from "@/config/cupRules";
 import { type StoredAvatarConfig } from "@/utils/avatarConfig";
 
@@ -435,6 +435,10 @@ export const storeItems = pgTable(
   ]
 );
 
+// Each row of player_items and club_items is a lot: items of one kind that expire together. A lot
+// expires at `expiresAt`, or at the end of the season after `expiresAfterSeasonId` (that date is not
+// stored because it is only known when the next season is scheduled, and can still change), or never
+// when both are null. Only VIPs given as prizes expire.
 export const playerItems = pgTable(
   "player_items",
   {
@@ -446,13 +450,30 @@ export const playerItems = pgTable(
       .notNull()
       .references(() => storeItems.id, { onDelete: "cascade" }),
     quantity: integer("quantity").default(1).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    expiresAfterSeasonId: uuid("expires_after_season_id").references(() => seasons.id),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [uniqueIndex("player_items_player_item_unique").on(table.playerId, table.itemId)]
+  (table) => [
+    // One index for each way to expire. Two null dates are never the same for a unique index.
+    uniqueIndex("player_items_never_expires_unique")
+      .on(table.playerId, table.itemId)
+      .where(and(isNull(table.expiresAt), isNull(table.expiresAfterSeasonId))),
+    uniqueIndex("player_items_expires_at_unique").on(table.playerId, table.itemId, table.expiresAt),
+    uniqueIndex("player_items_expires_after_season_unique").on(
+      table.playerId,
+      table.itemId,
+      table.expiresAfterSeasonId
+    ),
+    check(
+      "player_items_single_expiry_check",
+      sql`${table.expiresAt} IS NULL OR ${table.expiresAfterSeasonId} IS NULL`
+    ),
+  ]
 );
 
 export const clubItems = pgTable(
@@ -466,13 +487,30 @@ export const clubItems = pgTable(
       .notNull()
       .references(() => storeItems.id, { onDelete: "cascade" }),
     quantity: integer("quantity").default(1).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    expiresAfterSeasonId: uuid("expires_after_season_id").references(() => seasons.id),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [uniqueIndex("club_items_club_item_unique").on(table.clubId, table.itemId)]
+  (table) => [
+    // One index for each way to expire. Two null dates are never the same for a unique index.
+    uniqueIndex("club_items_never_expires_unique")
+      .on(table.clubId, table.itemId)
+      .where(and(isNull(table.expiresAt), isNull(table.expiresAfterSeasonId))),
+    uniqueIndex("club_items_expires_at_unique").on(table.clubId, table.itemId, table.expiresAt),
+    uniqueIndex("club_items_expires_after_season_unique").on(
+      table.clubId,
+      table.itemId,
+      table.expiresAfterSeasonId
+    ),
+    check(
+      "club_items_single_expiry_check",
+      sql`${table.expiresAt} IS NULL OR ${table.expiresAfterSeasonId} IS NULL`
+    ),
+  ]
 );
 
 export const itemPurchaseLogs = pgTable(

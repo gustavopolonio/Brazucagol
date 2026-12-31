@@ -187,12 +187,17 @@ before(async () => {
   const clubItemsRepository = await import("@/repositories/clubItemsRepository");
   mockModule("../repositories/clubItemsRepository.ts", {
     ...clubItemsRepository,
-    getClubItemQuantityForUpdate: async (props: { clubId: string; itemId: string }) => ({
-      quantity: getItemQuantity(props.clubId, props.itemId),
-    }),
-    setClubItemQuantity: async (props: { clubId: string; itemId: string; quantity: number }) => {
-      database.itemQuantities[`${props.clubId}:${props.itemId}`] = props.quantity;
-      return { quantity: props.quantity };
+    listClubItemLotsForUpdate: async (props: { clubId: string; itemId: string }) => [
+      {
+        id: `${props.clubId}:${props.itemId}`,
+        quantity: getItemQuantity(props.clubId, props.itemId),
+        expiresAt: null,
+        expiresAfterSeasonId: null,
+      },
+    ],
+    decrementClubItemLot: async (props: { lotId: string; quantityToDecrease: number }) => {
+      database.itemQuantities[props.lotId] -= props.quantityToDecrease;
+      return { quantity: database.itemQuantities[props.lotId] };
     },
     upsertClubItemQuantityIncrease: async (props: {
       clubId: string;

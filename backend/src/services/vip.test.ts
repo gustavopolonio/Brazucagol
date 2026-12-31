@@ -11,6 +11,7 @@ const HOUR_VIP_ID = "hour-vip";
 const capCooldowns = mock.fn(async (_playerId: string) => {});
 let vipExpiresAt: Date | null;
 let itemQuantity: number;
+let vipItemHours: number;
 let vipService: typeof import("@/services/vip");
 
 before(async () => {
@@ -25,8 +26,11 @@ before(async () => {
     insertPlayerItemUsageLog: async () => {},
   });
   mockModule("../repositories/playerItemsRepository.ts", {
-    getPlayerItemQuantityForUpdate: async () => ({ quantity: itemQuantity }),
-    decrementPlayerItemQuantity: async ({ quantityToDecrease }: { quantityToDecrease: number }) => {
+    listPlayerItemLotsForUpdate: async () => [
+      { id: "expired-lot", quantity: 9, expiresAt: new Date(), expiresAfterSeasonId: null },
+      { id: "lot", quantity: itemQuantity, expiresAt: null, expiresAfterSeasonId: null },
+    ],
+    decrementPlayerItemLot: async ({ quantityToDecrease }: { quantityToDecrease: number }) => {
       itemQuantity -= quantityToDecrease;
       return { quantity: itemQuantity };
     },
@@ -41,7 +45,7 @@ before(async () => {
   mockModule("../repositories/storeItemsRepository.ts", {
     getStoreItemById: async ({ storeItemId }: { storeItemId: string }) =>
       storeItemId === HOUR_VIP_ID
-        ? { id: HOUR_VIP_ID, type: "vip", durationSeconds: 3600 }
+        ? { id: HOUR_VIP_ID, type: "vip", durationSeconds: vipItemHours * 3600 }
         : { id: storeItemId, type: "transfer_pass", durationSeconds: null },
   });
   mockModule("./achievements.ts", { unlockAchievement: async () => {} });
@@ -55,6 +59,7 @@ beforeEach(() => {
   capCooldowns.mock.resetCalls();
   vipExpiresAt = null;
   itemQuantity = 5;
+  vipItemHours = 1;
 });
 
 afterEach(() => {
@@ -121,4 +126,31 @@ test("refuses invalid quantities, missing items and items that are not a VIP", a
   assert.equal(vipExpiresAt, null);
   assert.equal(itemQuantity, 5);
   assert.equal(capCooldowns.mock.callCount(), 0);
+});
+
+test("up to 21 days can be active, and an activation that goes above is refused whole", async () => {
+  const activate15Days = () =>
+    vipService.consumeVipItem({ playerId: PLAYER_ID, itemId: HOUR_VIP_ID });
+  const activeDays = (days: number, extraMilliseconds = 0) =>
+    new Date(NOW_MILLISECONDS + days * 24 * HOUR_IN_MILLISECONDS + extraMilliseconds);
+  const refusedWith = (availableSeconds: number) => ({
+    statusCode: 409,
+    payload: {
+      error: "active_vip_limit_exceeded",
+      message: "The activation would exceed the limit of active VIP time.",
+      maxActiveVipSeconds: 21 * 24 * 3600,
+      availableSeconds,
+    },
+  });
+  vipItemHours = 15 * 24;
+
+  vipExpiresAt = activeDays(6, 1);
+  await assert.rejects(activate15Days(), refusedWith(15 * 24 * 3600 - 1));
+  vipExpiresAt = activeDays(30); // From before the limit
+  await assert.rejects(activate15Days(), refusedWith(0));
+  assert.equal(itemQuantity, 5);
+
+  vipExpiresAt = activeDays(6);
+  await activate15Days();
+  assert.deepEqual([vipExpiresAt, itemQuantity], [activeDays(21), 4]);
 });

@@ -1,6 +1,7 @@
 import { db } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import { evaluateRankAchievements } from "@/services/achievements";
+import { getPlayerPrizeVipExpiry, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 import { buildHourlyLeaderboardKey } from "@/redis/keys/leaderboard";
 import { incrementPlayerCoins } from "@/repositories/playerRepository";
@@ -126,6 +127,7 @@ export async function processHourLeaderboardRewards(
     };
   }
 
+  const vipExpiry = getPlayerPrizeVipExpiry(new Date());
   const rewardedPlayers = await db.transaction(async (transaction) => {
     const isPayoutCreated = await tryCreateRewardPayout({
       db: transaction,
@@ -184,6 +186,7 @@ export async function processHourLeaderboardRewards(
         playerId: winner.playerId,
         itemId: vipItemId,
         quantityToIncrease: 1,
+        expiry: vipExpiry,
       });
 
       paidWinners.push(winner);
@@ -210,6 +213,7 @@ export async function processHourLeaderboardRewards(
         payload: {
           itemId: rewardedPlayer.vipItemId,
           quantity: 1,
+          lots: [toItemLot({ ...vipExpiry, quantity: 1 })],
           reason: HOUR_LEADERBOARD_REWARD_REASON,
           hourKey,
           placement: rewardedPlayer.placement,

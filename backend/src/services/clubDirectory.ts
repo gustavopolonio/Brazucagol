@@ -77,7 +77,7 @@ async function getClubResourcesForUser({ clubId, userId }: GetClubResourcesForUs
 
   const [club, vipsCount] = await Promise.all([
     getClubCoinsById(clubId),
-    getClubVipsCount({ db, clubId }),
+    getClubVipsCount({ db, clubId, now: new Date() }),
   ]);
 
   return club ? { coins: club.coins, vipsCount } : null;

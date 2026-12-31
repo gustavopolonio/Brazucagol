@@ -8,6 +8,7 @@ import { createModuleMocker } from "@/testSupport/mockModule";
 const mockModule = createModuleMocker(import.meta.url);
 const HOUR_IN_SECONDS = 60 * 60;
 const DELETED_CLUB_ID = "deleted-club";
+const SEASON_ID = "season";
 const TRANSACTION = {} as Transaction;
 const LEAGUE_MATCH = {
   id: "match",
@@ -58,7 +59,9 @@ before(async () => {
       clubId: string;
       itemId: string;
       quantityToIncrease: number;
+      expiry: object;
     }) => {
+      assert.deepEqual(item.expiry, { expiresAt: null, expiresAfterSeasonId: SEASON_ID });
       const reward = rewardByClubId.get(item.clubId);
       reward.vipHours = Number(item.itemId) / HOUR_IN_SECONDS;
       reward.vipQuantity = item.quantityToIncrease;
@@ -86,6 +89,7 @@ before(async () => {
   });
   mockModule("../repositories/seasonRepository.ts", {
     getSeasonById: async () => null, // Imported by the cup service, never called here
+    getSeasonIdByCompetitionId: async () => SEASON_ID,
     getSeasonCompetitionsBySeasonId: async () => [
       { id: "league", type: "league" },
       { id: "cup", type: "cup" },
@@ -151,8 +155,8 @@ test("league: the first four of each division are paid once and their leaders no
     }))
   );
 
-  const result = await clubPrizesService.processLeaguePrizes("season");
-  const secondResult = await clubPrizesService.processLeaguePrizes("season");
+  const result = await clubPrizesService.processLeaguePrizes(SEASON_ID);
+  const secondResult = await clubPrizesService.processLeaguePrizes(SEASON_ID);
 
   assert.deepEqual([result.paidPrizesCount, secondResult.paidPrizesCount], [8, 0]);
   assert.deepEqual(
@@ -177,14 +181,14 @@ test("league: a prize that fails does not undo the others, and the next run pays
   finalStandings = ["first", "second", "third"].map((clubId) => ({ clubId, divisionNumber: 1 }));
   failingClubId = "second";
 
-  await assert.rejects(clubPrizesService.processLeaguePrizes("season"), /Database is down/);
+  await assert.rejects(clubPrizesService.processLeaguePrizes(SEASON_ID), /Database is down/);
   assert.deepEqual([...rewardByClubId.keys()], ["first"]);
   assert.equal(notify.mock.calls[0].arguments[0].length, 1);
 
   // The transaction of the failed prize was rolled back, which this fake database does not do
   paidPeriods.delete("league_prize league:1:2");
   failingClubId = null;
-  const result = await clubPrizesService.processLeaguePrizes("season");
+  const result = await clubPrizesService.processLeaguePrizes(SEASON_ID);
   assert.equal(result.paidPrizesCount, 2);
 });
 
@@ -196,6 +200,7 @@ test("cup: champion, finalist and third place are paid, whatever side the champi
     rewardByClubId.clear();
     await clubPrizesService.processCupPrizes({
       competitionId: `cup-won-by-${winnerClubId}`,
+      seasonId: SEASON_ID,
       cupName: "Copa Brazuca",
       cupRules: storedCupRules,
       clubHomeId: "home",
@@ -218,6 +223,7 @@ test("cup: champion, finalist and third place are paid, whatever side the champi
 test("cup: a deleted club is skipped and the others are paid", async () => {
   const result = await clubPrizesService.processCupPrizes({
     competitionId: "cup",
+    seasonId: SEASON_ID,
     cupName: "Copa do Brasil",
     cupRules: storedCupRules,
     clubHomeId: DELETED_CLUB_ID,
@@ -235,6 +241,7 @@ test("cup: the stored prizes are paid, whatever the name, and a placement withou
     storedCupRules = { prizes, usesSquads: false };
     return clubPrizesService.processCupPrizes({
       competitionId,
+      seasonId: SEASON_ID,
       cupName: "Copa Brazuca",
       cupRules: storedCupRules,
       clubHomeId: "home",

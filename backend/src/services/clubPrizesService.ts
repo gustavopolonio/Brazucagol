@@ -19,9 +19,13 @@ import {
 import { listLeagueFinalStandings } from "@/repositories/leagueStandingsRepository";
 import { type FinalizableMatch } from "@/repositories/matchFinalizationRepository";
 import { hasRewardPayout, tryCreateRewardPayout } from "@/repositories/rewardPayoutsRepository";
-import { getSeasonCompetitionsBySeasonId } from "@/repositories/seasonRepository";
+import {
+  getSeasonCompetitionsBySeasonId,
+  getSeasonIdByCompetitionId,
+} from "@/repositories/seasonRepository";
 import { getStoreItemByTypeAndDurationSeconds } from "@/repositories/storeItemsRepository";
 import { CLUB_VIP_MANAGER_ROLES } from "@/services/clubEconomy";
+import { toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationsBestEffort } from "@/services/notification";
 
 type DbClient = (typeof import("@/lib/drizzle"))["db"];
@@ -32,6 +36,7 @@ interface ClubPrizePayout {
   type: ClubPrizeType;
   periodKey: string;
   clubId: string;
+  seasonId: string; // The season of the prize. Its VIPs expire at the end of the next one.
   prize: ClubPrize;
   // What the prize is for, added to the notification of the club leaders
   context: Record<string, unknown>;
@@ -54,7 +59,7 @@ interface PayClubPrizeProps {
 
 // Returns null when nothing was credited: the prize was already paid or the club was deleted.
 async function payClubPrize({ db, payout }: PayClubPrizeProps): Promise<PaidClubPrize | null> {
-  const { type, periodKey, clubId, prize } = payout;
+  const { type, periodKey, clubId, seasonId, prize } = payout;
   const isPayoutCreated = await tryCreateRewardPayout({ db, type, periodKey });
 
   if (!isPayoutCreated) {
@@ -87,6 +92,7 @@ async function payClubPrize({ db, payout }: PayClubPrizeProps): Promise<PaidClub
     clubId,
     itemId: vipItem.id,
     quantityToIncrease: prize.vipQuantity,
+    expiry: { expiresAt: null, expiresAfterSeasonId: seasonId },
   });
 
   return { ...payout, vipItemId: vipItem.id };
@@ -106,7 +112,7 @@ export async function notifyClubLeadersOfPrizes(paidPrizes: PaidClubPrize[]): Pr
     });
 
     await createAndDeliverNotificationsBestEffort(
-      paidPrizes.flatMap(({ type, clubId, prize, context, vipItemId }) =>
+      paidPrizes.flatMap(({ type, clubId, seasonId, prize, context, vipItemId }) =>
         clubLeaders
           .filter((clubLeader) => clubLeader.clubId === clubId)
           .map((clubLeader) => ({
@@ -121,6 +127,13 @@ export async function notifyClubLeadersOfPrizes(paidPrizes: PaidClubPrize[]): Pr
               itemId: vipItemId,
               vipDurationSeconds: prize.vipDurationSeconds,
               vipQuantity: prize.vipQuantity,
+              lots: [
+                toItemLot({
+                  quantity: prize.vipQuantity,
+                  expiresAt: null,
+                  expiresAfterSeasonId: seasonId,
+                }),
+              ],
             },
           }))
       )
@@ -186,6 +199,7 @@ async function listLeaguePrizePayouts({
           type: "league_prize",
           periodKey: `${league.id}:${divisionNumber}:${placement}`,
           clubId: standing.clubId,
+          seasonId,
           prize: { ...prize, vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS },
           context: { seasonId, competitionId: league.id, divisionNumber, placement },
         });
@@ -209,7 +223,7 @@ function listCupPodiumClubIds({
 }
 
 function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
-  const { competitionId, cupName } = finishedCup;
+  const { competitionId, seasonId, cupName } = finishedCup;
   const { prizes } = getCupRules(finishedCup);
 
   // The cup can have fewer prizes than placements.
@@ -222,6 +236,7 @@ function buildCupPrizePayouts(finishedCup: FinishedCupRow): ClubPrizePayout[] {
         type: "cup_prize",
         periodKey: `${competitionId}:${placement}`,
         clubId,
+        seasonId,
         prize: {
           ...prizes[index],
           vipDurationSeconds: PLACEMENT_PRIZE_VIP_DURATION_SECONDS,
@@ -339,6 +354,7 @@ export async function payLeagueMatchBonuses({
 }: PayLeagueMatchBonusesProps): Promise<PaidClubPrize[]> {
   const clubIds = winnerClubId ? [winnerClubId] : [match.clubHomeId, match.clubAwayId];
   const prize = winnerClubId ? LEAGUE_MATCH_WIN_BONUS : LEAGUE_MATCH_DRAW_BONUS;
+  const seasonId = await getSeasonIdByCompetitionId({ db, competitionId: match.competitionId });
   const paidPrizes: PaidClubPrize[] = [];
 
   for (const clubId of clubIds) {
@@ -348,6 +364,7 @@ export async function payLeagueMatchBonuses({
         type: "league_match_bonus",
         periodKey: `${match.id}:${clubId}`,
         clubId,
+        seasonId,
         prize,
         context: { matchId: match.id, matchResult: winnerClubId ? "win" : "draw" },
       },

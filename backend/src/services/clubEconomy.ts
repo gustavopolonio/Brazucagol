@@ -2,8 +2,8 @@ import { type ClubRoleValue } from "@/repositories/clubMembersRepository";
 import { db } from "@/lib/drizzle";
 import { getClubMembershipByPlayerAndClubForUpdate } from "@/repositories/clubMembersRepository";
 import {
-  getClubItemQuantityForUpdate,
-  setClubItemQuantity,
+  decrementClubItemLot,
+  listClubItemLotsForUpdate,
   upsertClubItemQuantityIncrease,
 } from "@/repositories/clubItemsRepository";
 import { decrementClubCoins, getClubCoinsForUpdate } from "@/repositories/clubRepository";
@@ -12,6 +12,7 @@ import { insertItemTransferLog } from "@/repositories/itemTransferLogsRepository
 import { upsertPlayerItemQuantityIncrease } from "@/repositories/playerItemsRepository";
 import { getStoreItemById } from "@/repositories/storeItemsRepository";
 import { assertClubManagementRoleAccess } from "@/services/clubAccess";
+import { isLotExpired, sumLotQuantities, takeFromLots, toItemLot } from "@/services/itemLots";
 import { createAndDeliverNotificationBestEffort } from "@/services/notification";
 import { assertPositiveInteger, assertStoreItemAllowsCoins } from "@/utils/validation";
 
@@ -203,34 +204,45 @@ export async function giveClubItemToPlayer({
       assertActorCanManageVipItems(actorMembership.role);
     }
 
-    const currentClubItem = await getClubItemQuantityForUpdate({
+    const clubLots = await listClubItemLotsForUpdate({
       db: transaction,
       clubId,
       itemId,
     });
+    const currentDate = new Date(); // After the locks: a lot can expire while waiting for them.
+    const usableClubLots = clubLots.filter((lot) => !isLotExpired(lot, currentDate));
+    const givenLots = takeFromLots({ lots: usableClubLots, quantity });
 
-    if (!currentClubItem || currentClubItem.quantity < quantity) {
+    if (!givenLots) {
       throw new Error("Club does not have enough item quantity.");
     }
 
-    const newQuantity = currentClubItem.quantity - quantity;
-    const updatedClubItem = await setClubItemQuantity({
-      db: transaction,
-      clubId,
-      itemId,
-      quantity: newQuantity,
-    });
+    for (const { lot, quantity: givenQuantity } of givenLots) {
+      const updatedClubLot = await decrementClubItemLot({
+        db: transaction,
+        lotId: lot.id,
+        quantityToDecrease: givenQuantity,
+      });
 
-    if (!updatedClubItem) {
-      throw new Error("Unable to update club item quantity.");
+      if (!updatedClubLot) {
+        throw new Error("Unable to update club item quantity.");
+      }
+
+      // The lot of the player expires with the one of the club. When it expires with a season, the
+      // season is copied and not its date, which can still change.
+      await upsertPlayerItemQuantityIncrease({
+        db: transaction,
+        playerId: targetPlayerId,
+        itemId,
+        quantityToIncrease: givenQuantity,
+        expiry: {
+          expiresAt: lot.expiresAfterSeasonId ? null : lot.expiresAt,
+          expiresAfterSeasonId: lot.expiresAfterSeasonId,
+        },
+      });
     }
 
-    const updatedPlayerItem = await upsertPlayerItemQuantityIncrease({
-      db: transaction,
-      playerId: targetPlayerId,
-      itemId,
-      quantityToIncrease: quantity,
-    });
+    const previousClubQuantity = sumLotQuantities(usableClubLots);
 
     await insertItemTransferLog({
       db: transaction,
@@ -244,7 +256,7 @@ export async function giveClubItemToPlayer({
     });
 
     console.log(
-      `[club_economy] give_club_item_to_player actorPlayerId=${actorPlayerId} targetPlayerId=${targetPlayerId} clubId=${clubId} itemId=${itemId} transferredQuantity=${quantity} previousClubQuantity=${currentClubItem.quantity} newClubQuantity=${updatedClubItem.quantity} newPlayerQuantity=${updatedPlayerItem.quantity} reason=${reason}`
+      `[club_economy] give_club_item_to_player actorPlayerId=${actorPlayerId} targetPlayerId=${targetPlayerId} clubId=${clubId} itemId=${itemId} transferredQuantity=${quantity} previousClubQuantity=${previousClubQuantity} newClubQuantity=${previousClubQuantity - quantity} reason=${reason}`
     );
 
     return {
@@ -252,6 +264,9 @@ export async function giveClubItemToPlayer({
       actorPlayerId,
       targetPlayerId,
       itemType: storeItem.type,
+      lots: givenLots.map(({ lot, quantity: givenQuantity }) =>
+        toItemLot({ ...lot, quantity: givenQuantity })
+      ),
     };
   });
 
@@ -264,6 +279,7 @@ export async function giveClubItemToPlayer({
         itemId,
         quantity,
         reason,
+        lots: transactionResult.lots,
       },
     });
   } else if (transactionResult.itemType === "transfer_pass") {

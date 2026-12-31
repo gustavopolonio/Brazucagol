@@ -158,6 +158,35 @@ To add or delete a cup of the new season, send `cancel-start`, create or delete 
 5. If the worker of the rollover is not running, send the rollover with `confirm: true`, or run
    `pnpm rollover-season -- <seasonId>`. It is safe to repeat: only one next season is created.
 
+## VIP expiry and active VIP limit
+
+Each row of `player_items` and `club_items` is a lot: items of one kind that expire together.
+
+| How the VIP was received                          | When it expires                                                 | `expiryType`         |
+| ------------------------------------------------- | --------------------------------------------------------------- | -------------------- |
+| Hour, round and season rankings, season records   | 30 days after the player receives it                            | `fixed_date`         |
+| Prize of a club: league, cup or match bonus       | At the end of the season after the one of the prize             | `end_of_next_season` |
+| Given by the club to a player                     | With the lot of the club: giving it does not renew it           | The one of the lot   |
+| Purchased                                         | Never. Items that are not a VIP do not expire either            | `never`              |
+
+- The end of the next season is read from its dates, so it follows a pause or a new start. While that season has no
+  dates, `expiresAt` is null and the VIP can be used.
+- `GET /players/items` and `GET /clubs/:clubId/items` answer `{ items, expiredItems }`. In both lists each item has its
+  `quantity` and its `lots`, `{ quantity, expiresAt, expiryType }`, first the one that expires first. `items` only has
+  what can be used. `GET /players/me` has the same `items`.
+- Using a VIP and giving one to a player take the lots that expire first, and never the expired ones.
+- The `vip_received` notifications of prizes and gifts, and the ones of the prizes of the club, also have `lots`.
+- At most 21 days of VIP can be active. `POST /players/items/vip/consume` refuses the whole request above it, with 409 and
+  `{ error: "active_vip_limit_exceeded", message, maxActiveVipSeconds, availableSeconds }`, where `availableSeconds` is how
+  much can still be activated.
+
+### Upgrade of a database from before the expiry
+
+1. Stop the API and the workers: the previous version cannot add items after the next step.
+2. `pnpm db:push` adds `expires_at` and `expires_after_season_id` to the two tables, both empty, and replaces their unique
+   indexes. No row is changed or deleted: the VIPs that already exist never expire.
+3. Start the API and the workers with the new version.
+
 ## Tests
 
 What is covered, and what is not, is listed in [TESTING.md](./TESTING.md). Run every command from

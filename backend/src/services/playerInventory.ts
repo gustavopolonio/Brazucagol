@@ -1,5 +1,6 @@
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
-import { listPlayerInventoryItemsByPlayerId } from "@/repositories/playerItemsRepository";
+import { listPlayerInventoryLotsByPlayerId } from "@/repositories/playerItemsRepository";
+import { buildInventory } from "@/services/itemLots";
 import { db } from "@/lib/drizzle";
 
 export interface GetLoggedPlayerInventoryParams {
@@ -16,12 +17,10 @@ export async function getLoggedPlayerInventory({ userId }: GetLoggedPlayerInvent
     throw new Error("Player not found.");
   }
 
-  const items = await listPlayerInventoryItemsByPlayerId({
+  const lots = await listPlayerInventoryLotsByPlayerId({
     db,
     playerId: player.id,
   });
 
-  return {
-    items,
-  };
+  return buildInventory(lots, new Date());
 }

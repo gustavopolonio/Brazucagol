@@ -439,6 +439,23 @@ export async function getSeasonCompetitionsBySeasonId({
   return seasonCompetitions;
 }
 
+interface GetSeasonIdByCompetitionIdProps {
+  db: Transaction | DbClient;
+  competitionId: string;
+}
+
+export async function getSeasonIdByCompetitionId({
+  db,
+  competitionId,
+}: GetSeasonIdByCompetitionIdProps): Promise<string> {
+  const [competition] = await db
+    .select({ seasonId: competitions.seasonId })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+
+  return competition.seasonId;
+}
+
 interface GetSeasonMatchesStatsBySeasonIdProps {
   db: Transaction;
   seasonId: string;
