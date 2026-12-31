@@ -101,6 +101,10 @@ player sees "Crie seu jogador" (#181).
 - `components/inventory/vip-time.ts`: the 21 days of active VIP are a copy of `backend/src/config/vip.ts`, only to show how
   much still fits. The server refuses the VIP above it, with `active_vip_limit_exceeded`, and the message uses its numbers.
   With mock data, `/inventario` has 7 days of active VIP, so the VIP of 15 days shows that refusal, and an expired VIP.
+- `components/store/ServerStore.tsx`: `/loja` with the items and the prices of `GET /store/items`, the coins and the
+  purchases of the player. The names with `coinPriceCents` are whole coins, not cents. `buy-store-item.ts` buys with coins,
+  here and in "Comprar passe" of `/trocar-time`, and then updates the header and the profile. A type of item that the app
+  does not know is shown in "Outros". The cart is only in the mock data (`MockStore.tsx`), for the purchase in real money.
 - `components/achievements/AchievementUnlockNotice.tsx`: tells about an unlocked achievement in any screen, with a
   link to `/conquistas`. It stays below the kick scenes, which must not show the result of the kick too early.
 - `components/create-player/CreatePlayerScreen.tsx`: nickname, club, avatar and confirmation for a logged in user without
@@ -231,7 +235,13 @@ Without PR #55 a player that the server took out of play only comes back with a 
   know which ones were already answered.
 - The header shows the new club right after a transfer. When the transfer waits for the end of the round, no event
   tells that it happened: the header shows the previous club until the profile is loaded again.
-- "Comprar passe" in `/trocar-time` does nothing: the store has no real data yet (#120).
+- Nothing can be bought in real money yet: `/loja` shows the prices in R$ with "Em breve" (#153). So the VIPs, which have
+  no price in coins, cannot be bought, and "Comprar passe" in `/trocar-time` only uses coins.
+- The rename item (#33) and the avatar items show up in `/loja` when `GET /store/items` has them, but nothing uses them yet.
+- `POST /store/purchases` does not take the price that the player saw. If it changes while the store is open, the server
+  charges the new one.
+- `GET /players/purchases` has no pages: `/loja` gets every purchase and shows 20 at a time. It has only what the player
+  bought, not the free transfer pass nor the prizes.
 - Create player: the avatar is not sent, because `POST /players` only accepts the 2D one (#152). The look stays in the
   memory of the browser until the page is reloaded, with the default kit and not the colors of the club. The options with
   a price cannot be chosen there, because a new player has no coins.

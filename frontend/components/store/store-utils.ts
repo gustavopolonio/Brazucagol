@@ -93,31 +93,42 @@ export function getCartQuantityKey(
   return `${paymentMethod}:${storeItemId}`;
 }
 
-export function getStoreItemDescription(storeItem: StoreItem): string {
-  if (storeItem.type === "vip") {
-    return `Inclui 1 VIP com duração de ${formatStoreDuration(storeItem.durationSeconds)}.`;
-  }
+/** `null` for a type that this version of the app does not know. */
+export function getStoreItemDescription({
+  durationSeconds,
+  type,
+}: {
+  durationSeconds?: number | null;
+  type: string;
+}): string | null {
+  switch (type) {
+  case "avatar_item":
+    return "Item para o visual do seu jogador.";
 
-  return "Inclui 1 passe para trocar de time.";
+  case "transfer_pass":
+    return "Inclui 1 passe para trocar de time.";
+
+  case "vip":
+    return durationSeconds ? `Inclui 1 VIP com duração de ${formatStoreDuration(durationSeconds)}.` : "Inclui 1 VIP.";
+
+  default:
+    return null;
+  }
 }
 
-function formatStoreDuration(durationSeconds?: number): string {
-  if (!durationSeconds) {
-    return "VIP";
-  }
+/** In the biggest unit that does not hide a part of the duration. */
+function formatStoreDuration(durationSeconds: number): string {
+  const minutes = Math.floor(durationSeconds / 60);
 
-  const totalMinutes = Math.floor(durationSeconds / 60);
-  const days = Math.floor(totalMinutes / (24 * 60));
-  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-  const minutes = totalMinutes % 60;
-
-  if (days > 0) {
+  if (minutes % (24 * 60) === 0) {
+    const days = minutes / (24 * 60);
     return `${days} ${days === 1 ? "dia" : "dias"}`;
   }
 
-  if (hours > 0) {
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
     return `${hours} ${hours === 1 ? "hora" : "horas"}`;
   }
 
-  return `${minutes} minutos`;
+  return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
 }

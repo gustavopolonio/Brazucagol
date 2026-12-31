@@ -481,6 +481,16 @@ test("loads the current match again when it is asked to, for example after a tra
   assert.equal(useGameplayStore.getState().currentMatch?.id, "match-of-the-new-club");
 });
 
+test("loads the coins again when it is asked to, for example after a purchase", async () => {
+  const { client, requestCounts, server } = await createPlayingClient();
+  server.coins = 40;
+  client.refreshCoins();
+  await letRequestsFinish();
+
+  assert.equal(requestCounts.coins, 2);
+  assert.equal(useGameplayStore.getState().coins, 40);
+});
+
 test("stopping leaves no listener, request or value behind", async () => {
   const { client, listeners, requestCounts, setConnection } = await createPlayingClient();
   const outcome = client.attemptGoal("free_kick");

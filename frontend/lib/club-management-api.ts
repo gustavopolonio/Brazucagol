@@ -111,7 +111,7 @@ function isItemTransfer(value: unknown): value is ClubItemTransfer {
   );
 }
 
-function isPurchase(value: unknown): value is ClubPurchase {
+export function isPurchase(value: unknown): value is ClubPurchase {
   const purchase = value as Unverified<ClubPurchase>;
 
   return (

@@ -1,3 +1,5 @@
+import type { TransferPassOffer } from "@/components/switch-club/switch-club-view";
+
 export type TransferClub = {
   id: string;
   imageUrl?: string;
@@ -27,6 +29,19 @@ export const currentPlayerClub: TransferClub = {
 };
 
 export const playerTransferPassesCount = 2;
+
+export const transferPassOffer: TransferPassOffer = {
+  coins: 42_800,
+  item: {
+    coinPrice: 35_000,
+    durationSeconds: null,
+    id: "transfer-pass",
+    name: "Passe de transferência",
+    realMoneyPriceCents: 499,
+    type: "transfer_pass",
+  },
+  status: "onSale",
+};
 
 export const availableTransferClubs: TransferClub[] = [
   currentPlayerClub,
