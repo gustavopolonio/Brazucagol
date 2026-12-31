@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useReducer, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { STORY_VIDEO_FILE_NAME } from "@/components/share/share-view";
 import { createStoryFile, downloadStoryFile, shareStoryFile } from "@/components/share/story-file";
-import { getNextVideoState, getStoryVideoMimeType, type StoryVideoFailure } from "@/components/share/story-video";
+import { getStoryVideoMimeType, type StoryVideoFailure } from "@/components/share/story-video";
+import { createStoryVideoStore } from "@/components/share/story-video-store";
 import type { ActionFeedback } from "@/lib/transfer-messages";
 import { useAvatar3dQualityStore } from "@/stores/avatar3dQualityStore";
 
@@ -20,7 +21,8 @@ function getMimeTypeOfBrowser(): string | null {
 
 /** The video is only recorded when the player asks. The screen records it with `StoryVideoRecorder`, and says how it ended. */
 export function useStoryVideo() {
-  const [state, dispatch] = useReducer(getNextVideoState, { status: "idle" });
+  const [{ dispatch, getState, subscribe }] = useState(() => createStoryVideoStore());
+  const state = useSyncExternalStore(subscribe, getState, getState);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   // `undefined` on the server, which does not know the browser.
   const mimeType = useSyncExternalStore(subscribeToNothing, getMimeTypeOfBrowser, () => undefined);
@@ -36,13 +38,9 @@ export function useStoryVideo() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [isRecording]);
+  }, [dispatch, isRecording]);
 
-  useEffect(() => () => {
-    if (video) {
-      URL.revokeObjectURL(video.url);
-    }
-  }, [video]);
+  useEffect(() => () => dispatch({ type: "left" }), [dispatch]);
 
   return {
     /** Only stops a recording: a video that is ready stays. */

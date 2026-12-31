@@ -35,10 +35,11 @@ const FRAME_TIME_TOLERANCE = 4;
 const SECONDS_BEFORE_SPEED_CHECK = 1.5;
 
 /**
- * H.264 of the profiles high, main and baseline, in the first level that has 1080x1920 at 30 pictures per second.
- * The codec is always asked for: with only "video/mp4" some browsers save VP9 or AV1, which Instagram refuses.
+ * H.264 in the profiles high, main and baseline, all of level 4.0: the lowest one with 1080x1920 at 30 pictures per second.
+ * The last one leaves the profile and the level to the browser. The codec is always asked for: with only "video/mp4" the
+ * browser may save another one in the file.
  */
-const VIDEO_MIME_TYPES = ["avc1.640028", "avc1.4D0028", "avc1.42E028", "avc1.42E01E", "avc1"].map(
+const VIDEO_MIME_TYPES = ["avc1.640028", "avc1.4D0028", "avc1.42E028", "avc1"].map(
   (codec) => `${VIDEO_FILE_TYPE};codecs=${codec}`,
 );
 
@@ -108,6 +109,8 @@ export type StoryVideoState =
 export type StoryVideoEvent =
   | { quality: Avatar3dQuality; type: "start" }
   | { type: "cancel" }
+  /** The player left the screen: nothing is kept. */
+  | { type: "left" }
   | { type: "page-hidden" }
   | { type: "page-shown" }
   | { failure: StoryVideoFailure; type: "failed" }
@@ -121,6 +124,10 @@ function createAttempt(id: number, quality: Avatar3dQuality): StoryVideoAttempt 
 export function getNextVideoState(state: StoryVideoState, event: StoryVideoEvent): StoryVideoState {
   if (event.type === "start") {
     return { attempt: createAttempt(1, event.quality), isPageHidden: false, notice: null, status: "recording" };
+  }
+
+  if (event.type === "left") {
+    return { status: "idle" };
   }
 
   // The browser could not play its own video: nobody should post it.

@@ -34,13 +34,15 @@ function getRecording(...events: StoryVideoEvent[]) {
 test("records only MP4 with H.264, which Instagram accepts", () => {
   assert.equal(getStoryVideoMimeType(() => true), "video/mp4;codecs=avc1.640028");
   assert.equal(
-    getStoryVideoMimeType((mimeType) => mimeType === "video/mp4;codecs=avc1.42E01E"),
-    "video/mp4;codecs=avc1.42E01E",
+    getStoryVideoMimeType((mimeType) => mimeType === "video/mp4;codecs=avc1.42E028"),
+    "video/mp4;codecs=avc1.42E028",
   );
 
   // Firefox, an old Chrome, and a browser that saves MP4 only with another codec.
   assert.equal(getStoryVideoMimeType((mimeType) => mimeType.startsWith("video/webm")), null);
   assert.equal(getStoryVideoMimeType((mimeType) => ["video/mp4", "video/mp4;codecs=vp09.00.10.08"].includes(mimeType)), null);
+  // Level 3.0 is too low for the size of the video.
+  assert.equal(getStoryVideoMimeType((mimeType) => mimeType === "video/mp4;codecs=avc1.42E01E"), null);
   assert.equal(getStoryVideoMimeType(null), null);
 });
 
