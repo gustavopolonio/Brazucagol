@@ -157,12 +157,13 @@ player sees "Crie seu jogador" (#181).
   without saying so, and a `ref` that is not a code is never kept. Without `localStorage` the code stays in the address.
 - `components/invite/InvitePage.tsx`: `/convidar`, with the link of the player and how many rewards it already gave
   (`GET /players/me/invite`). "Compartilhar" is only in the browsers that have it. See "Invite a friend" in `backend/README.md`.
-- `components/share/SharePage.tsx`: `/compartilhar`, with the image for the Story, the account to tag, and the `@` that the player
+- `components/share/SharePage.tsx`: `/compartilhar`, with the image or the video for the Story, the account to tag, and the `@` that the player
   sends to an admin. `lib/instagram.ts` is the only place with the official account. The image (PNG, 1080x1920) is made in the browser:
   `components/avatar3d/Avatar3dPicture.tsx` draws the avatar once in a hidden canvas, and `story-image.ts` puts it on the
   background of the player with the texts. The crest comes through the image optimizer of Next, because the browser refuses to
   save a canvas with an image of another site. A crest that does not load is left out. On a phone the button opens the share
   sheet with the file; anywhere else, or if the browser refuses, it downloads the image.
+- `components/share/StoryVideoRecorder.tsx`: the video for the Story, recorded in the browser. See "Video for the Story".
 - `components/penalty/penaltyResult.ts`: turns that outcome into what a kick scene shows, for any action type. The
   scene of the penalty or of the free kick sends its only attempt when the player chooses a direction, and the
   run-up starts with the answer: an answer without a kick (cooldown, offline...) becomes a message. After 8 s the scene gives up, and a result
@@ -304,8 +305,10 @@ Without PR #55 a player that the server took out of play only comes back with a 
 - `/convidar` does not change by itself when a friend creates a player: the reward shows up when the screen is opened again. The
   notification arrives at once. The copy button needs https or localhost: in another address the player copies the link by hand.
 - `/compartilhar` does not change by itself when an admin decides: the player opens it again. An approval also sends a notification, a
-  rejection does not. The share sheet needs https, and nothing tells the app if the player really posted the image. The avatar
+  rejection does not. The share sheet needs https, and nothing tells the app if the player really posted it. The avatar
   has the default kit, not the colors of the club, as in the other screens.
+- The video of `/compartilhar` was not tried on a real phone yet, nor posted on Instagram. Browsers write it as a fragmented MP4, which
+  video players open, but only Instagram can say that it accepts it.
 - Create player: the avatar has the default kit, not the colors of the club. The options with a price cannot be chosen
   there, because a new player has no coins.
 - Create player: a name that is taken is only known after the confirmation, which then goes back to the nickname.
@@ -335,6 +338,34 @@ Without PR #55 a player that the server took out of play only comes back with a 
   the first letter of their name.
 - A transfer proposal notification does not say which club it is, and has no button to answer it: the server
   sends only ids.
+
+## Video for the Story
+
+The second option of `/compartilhar`: the avatar of the player juggling for 7.2 s (two loops of the clip), with the same
+texts as the image. Nothing is sent to a server. It only starts, and only downloads `public/avatar/juggle-animations.glb`, when
+the player touches "Gravar vídeo".
+
+- `components/avatar3d/Avatar3dJuggler.tsx` draws the avatar and the ball in a hidden canvas. `story-film.ts` puts each picture
+  between the background and the texts, in the canvas that the player sees, and `MediaRecorder` records that canvas. A
+  recorder follows the real time, so the pose does too: a slow device gives fewer pictures, never a slower player.
+- `story-video.ts` has the rules: formats, sizes, messages, and what happens after each event (`getNextVideoState`).
+
+| | |
+| --- | --- |
+| Format | MP4 with H.264, no sound, 30 pictures per second. Instagram does not accept WebM |
+| Size | 1080x1920 at 8 Mbit/s (about 6 MB). 720x1280 at 5 Mbit/s when the full one does not work |
+| Expected to work | Chrome and Edge from about version 126, when the device can encode H.264, and Safari |
+| No video | Firefox, older versions of Chrome, Chromium without H.264: a text explains it, and the image is the way to share |
+
+- The app never looks at the version: `MediaRecorder.isTypeSupported` decides. Tried in Chrome and in a WebKit view of macOS.
+- The browser is asked for `video/mp4` **with** the codec `avc1`. With only `video/mp4`, a browser may save VP9 or AV1 in the file.
+- 720x1280 is used from the start on a weak device (the `low` quality of `stores/avatar3dQualityStore.ts`), and in a second try when the
+  device refuses 1080x1920 or draws fewer than 20 pictures per second. It also uses the simple lights of `low`. With
+  fewer than 12 per second in this size too, there is no video.
+- A browser does not draw a page that is not on the screen. The recording stops there, and another one starts when the player
+  is back, with a notice.
+- Cancelling, changing to "Imagem" or leaving the screen stops the recording and frees the canvases and the GPU. A video that is
+  ready stays while the player is in the screen.
 
 ## Checking against a throwaway backend
 
