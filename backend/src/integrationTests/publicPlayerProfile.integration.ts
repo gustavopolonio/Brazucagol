@@ -104,7 +104,7 @@ test("a new player has a profile with zeros and empty lists", async () => {
     isDeleted: false,
     avatar: null,
     level: { id: 1, name: "Level 1", iconUrl: "level-1" },
-    club: { id: clubId, name: "Aurora", logoUrl: null, role: "captain" },
+    club: { id: clubId, name: "Aurora", logoUrl: null, kit: null, role: "captain" },
     stats: {
       rankingPosition: 1,
       totalGoals: 0,

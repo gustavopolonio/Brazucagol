@@ -6,6 +6,7 @@ import { getPlayerProfileByUserId } from "@/repositories/playerRepository";
 import { getPlayerGoals } from "@/repositories/playerTotalStatsRepository";
 import { getLatestStartedSeason } from "@/repositories/seasonRepository";
 import { buildInventory } from "@/services/itemLots";
+import { readClubKit } from "@/utils/clubKit";
 import { isVipActive } from "@/utils/gameplay";
 
 interface GetLoggedPlayerProfileParams {
@@ -50,7 +51,9 @@ export async function getLoggedPlayerProfile({ userId }: GetLoggedPlayerProfileP
     coins: player.coins,
     vipExpiresAt: player.vipExpiresAt,
     isVipActive: isVipActive(player.vipExpiresAt, currentDate),
-    club: player.club ? { ...player.club, role: player.clubRole } : null,
+    club: player.club
+      ? { ...player.club, kit: readClubKit(player.club.kit), role: player.clubRole }
+      : null,
     // Club of a scheduled transfer, joined when the current round ends.
     nextClub: player.nextClub,
     items: buildInventory(lots, currentDate).items,

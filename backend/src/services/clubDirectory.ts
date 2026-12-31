@@ -16,6 +16,7 @@ import {
 import { listClubDivisionsInSeason } from "@/repositories/leagueRepository";
 import { getPlayerIdByUserId } from "@/repositories/playerRepository";
 import { getCurrentSeason } from "@/repositories/seasonRepository";
+import { readClubKit } from "@/utils/clubKit";
 import { getPaginationOffset, type Pagination } from "@/utils/pagination";
 
 type ClubDivision = { number: number; name: string };
@@ -49,7 +50,11 @@ export async function getClubsPage({ search, page, limit }: GetClubsPageParams) 
   const divisionByClubId = await getCurrentDivisionByClubId(clubs.map((club) => club.id));
 
   return {
-    clubs: clubs.map((club) => ({ ...club, division: divisionByClubId.get(club.id) ?? null })),
+    clubs: clubs.map((club) => ({
+      ...club,
+      kit: readClubKit(club.kit),
+      division: divisionByClubId.get(club.id) ?? null,
+    })),
     page,
     limit,
     total,
@@ -109,6 +114,7 @@ export async function getClubDetails({ clubId, userId }: GetClubDetailsParams) {
 
   return {
     ...club,
+    kit: readClubKit(club.kit),
     division: divisionByClubId.get(clubId) ?? null,
     membersCount,
     president: findLeader(leaders, "president"),

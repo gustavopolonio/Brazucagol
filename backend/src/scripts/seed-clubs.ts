@@ -1,6 +1,7 @@
 import { db } from "@/lib/drizzle";
 import { deleteUnusedClubsByNames, upsertClubsByName } from "@/repositories/clubRepository";
 import { brazilianClubs } from "@/scripts/data/brazilianClubs";
+import { clubKits } from "@/scripts/data/clubKits";
 import { fictionalClubNames } from "@/scripts/data/fictionalClubs";
 
 async function seedClubs() {
@@ -18,6 +19,8 @@ async function seedClubs() {
         logoUrl: club.logoUrl,
         primaryColor: club.primaryColor,
         secondaryColor: club.secondaryColor,
+        // The clubs without one in the file have none in the database either.
+        kit: clubKits[club.name]?.kit ?? null,
       })),
     });
     const insertedCount = upsertedClubs.filter((club) => club.wasInserted).length;

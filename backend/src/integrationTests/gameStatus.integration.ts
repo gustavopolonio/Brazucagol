@@ -160,6 +160,7 @@ test("the profile of the player has the color of the club", async () => {
     name: "Home",
     logoUrl: null,
     primaryColor: "#ffffff",
+    kit: null,
     role: "player",
   });
 });
