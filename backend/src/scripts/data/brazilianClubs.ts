@@ -820,15 +820,15 @@ export const brazilianClubs: BrazilianClub[] = [
     secondaryColor: "#1A1A1A",
   },
   {
-    name: "Noroeste",
-    city: "Bauru",
+    name: "XV de Jaú",
+    city: "Jaú",
     state: "SP",
-    stadium: "Alfredão",
+    stadium: "Zezinho Magalhães",
     division: "D",
     logoUrl:
-      "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Esporte_Clube_Noroeste.svg/330px-Esporte_Clube_Noroeste.svg.png",
-    primaryColor: "#FF1010",
-    secondaryColor: "#FFFFFF",
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/XV_de_Ja%C3%BA.svg/330px-XV_de_Ja%C3%BA.svg.png",
+    primaryColor: "#00843D",
+    secondaryColor: "#FFD700",
   },
   {
     name: "Portuguesa",
