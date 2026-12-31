@@ -1,11 +1,13 @@
 "use client";
 
 import { Minus, Plus, RotateCcw } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 
 import type { Avatar3dAnimation, Avatar3dConfig, Avatar3dKit } from "./avatar3dConfig";
+import { getAvatar3dBackgroundImageUrl } from "./avatar3dOptions";
 import { Avatar3dViewer } from "./Avatar3dViewer";
 import { changeZoomLevel, DEFAULT_AVATAR_3D_ZOOM, getZoomView, MIN_ZOOM_LEVEL, moveZoomFocus, resetZoom, turnZoom } from "./avatar3dZoom";
 
@@ -172,9 +174,10 @@ export function Avatar3dZoomPreview({ animation, clubKit, config, isCaptain }: R
 
   return (
     <div className="relative overflow-hidden rounded-[18px] border border-[var(--homepage-panel-divider)] bg-white touch-none" ref={previewRef}>
+      <Image alt="" className="object-cover" fill sizes="360px" src={getAvatar3dBackgroundImageUrl(config)} />
       <div
         aria-label="Prévia do jogador. Use as teclas mais e menos para o zoom e as setas para subir ou descer a imagem."
-        className="cursor-grab rounded-[18px] outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--homepage-highlight-border)]"
+        className="relative cursor-grab rounded-[18px] outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--homepage-highlight-border)]"
         onKeyDown={handleKeyDown}
         onLostPointerCapture={handlePointerEnd}
         onPointerCancel={handlePointerEnd}

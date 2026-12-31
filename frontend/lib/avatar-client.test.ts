@@ -7,7 +7,7 @@ import { ApiError, NO_RESPONSE_STATUS } from "./api-client.ts";
 import { createAvatarClient, type AvatarClient } from "./avatar-client.ts";
 
 const SAVED_CONFIG: Avatar3dConfig = { ...DEFAULT_AVATAR_3D_CONFIG, dominantFoot: "left" };
-const OTHER_CONFIG: Avatar3dConfig = { ...DEFAULT_AVATAR_3D_CONFIG, hairId: "hair_afro" };
+const OTHER_CONFIG: Avatar3dConfig = { ...DEFAULT_AVATAR_3D_CONFIG, backgroundId: "vestiario", hairId: "hair_afro" };
 
 let startedClient: AvatarClient | null = null;
 

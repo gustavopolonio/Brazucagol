@@ -5,7 +5,13 @@ import { DEFAULT_AVATAR_3D_CONFIG, type Avatar3dConfig } from "../components/ava
 import { ApiError, createApiClient } from "./api-client.ts";
 import { createAvatarApi } from "./avatar-api.ts";
 
-const CONFIG: Avatar3dConfig = { ...DEFAULT_AVATAR_3D_CONFIG, dominantFoot: "left", hairId: "hair_afro", shirtNumber: 10 };
+const CONFIG: Avatar3dConfig = {
+  ...DEFAULT_AVATAR_3D_CONFIG,
+  backgroundId: "vestiario",
+  dominantFoot: "left",
+  hairId: "hair_afro",
+  shirtNumber: 10,
+};
 const PAYLOAD = { ...CONFIG, version: 2 };
 
 function createTestApi(responseBody: unknown, status = 200) {
@@ -34,6 +40,12 @@ test("reads the avatar in use, without the version", async () => {
 
 test("a player without an avatar has the default one", async () => {
   assert.deepEqual(await createTestApi({ avatar: null }).api.getAvatar(), DEFAULT_AVATAR_3D_CONFIG);
+});
+
+test("an avatar without a background, or with an unknown one, has the default one and keeps the rest", async () => {
+  for (const backgroundId of [undefined, "removed"]) {
+    assert.deepEqual(await createTestApi({ avatar: { ...PAYLOAD, backgroundId } }).api.getAvatar(), { ...CONFIG, backgroundId: "campo" });
+  }
 });
 
 test("an avatar that cannot be read is an error, never the default one", async () => {

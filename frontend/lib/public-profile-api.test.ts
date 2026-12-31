@@ -21,7 +21,7 @@ const RESPONSE = {
   achievements: [
     { code: "first_goal", description: "", iconKey: "first_goal", isUnlocked: false, name: "Gol", unlockedAt: null },
   ],
-  avatar: { shirtNumber: 7, version: 2 },
+  avatar: { backgroundId: "vestiario", shirtNumber: 7, version: 2 },
   club: { ...CLUB, role: "captain" },
   clubTitles: [{ competitionName: "Copa do Brasil", competitionType: "cup", titlesCount: 1 }],
   id: "player-id",
@@ -51,7 +51,7 @@ test("reads the profile of a player", async () => {
 
   assert.deepEqual(await publicProfileApi.getPublicProfile("player-id"), {
     ...RESPONSE,
-    avatar: completeAvatar3dConfig({ shirtNumber: 7 }),
+    avatar: completeAvatar3dConfig({ backgroundId: "vestiario", shirtNumber: 7 }),
   });
   assert.deepEqual(urls, ["http://api.test/players/player-id/profile"]);
 });

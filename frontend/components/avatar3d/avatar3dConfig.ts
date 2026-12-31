@@ -65,6 +65,8 @@ export type Avatar3dConfig = {
   bootId: "boot_01" | "boot_02" | "boot_03";
   // 0 to 99, printed on the chest, back and shorts.
   shirtNumber: number;
+  // The picture behind the player. It is chosen in "Editar fundo", not with the other options.
+  backgroundId: "campo" | "vestiario";
 };
 
 export const MAX_SHIRT_NUMBER = 99;
@@ -91,6 +93,7 @@ export const DEFAULT_AVATAR_3D_CONFIG: Avatar3dConfig = {
   sockLengthId: "shin",
   bootId: "boot_01",
   shirtNumber: 7,
+  backgroundId: "campo",
 };
 
 // Used until the clubs API sends the kit of the player's club.

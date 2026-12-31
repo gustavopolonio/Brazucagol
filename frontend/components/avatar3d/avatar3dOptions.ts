@@ -92,6 +92,11 @@ export const AVATAR_3D_BOOT_OPTIONS: Array<Avatar3dOption<Avatar3dConfig["bootId
   { id: "boot_03", label: "Cano alto", priceCoins: 300 },
 ];
 
+export const AVATAR_3D_BACKGROUND_OPTIONS: Array<Avatar3dOption<Avatar3dConfig["backgroundId"]> & { imageUrl: string }> = [
+  { id: "campo", imageUrl: "/images/profile/campo.png", label: "Campo", priceCoins: 0 },
+  { id: "vestiario", imageUrl: "/images/profile/vestiario.png", label: "Vestiário", priceCoins: 0 },
+];
+
 export const AVATAR_3D_SKIN_TONES = ["#f6c9a2", "#efb985", "#d99a68", "#b9784f", "#8b5638", "#6f3f2b", "#4b2a1d"];
 // The model darkens the hair roots, so these are the colors of the tips.
 export const AVATAR_3D_HAIR_COLORS = ["#2b2523", "#6b4226", "#a86a35", "#e8b878", "#f3d489", "#e4e4e4", "#c8372a", "#3f7fe0", "#e667b0"];
@@ -123,6 +128,7 @@ const VALID_CHOICES: { [Key in Exclude<keyof Avatar3dConfig, "shirtNumber">]: Re
   bootColor: AVATAR_3D_BOOT_COLORS,
   bootAccentColor: AVATAR_3D_BOOT_ACCENT_COLORS,
   guardColor: AVATAR_3D_GUARD_COLORS,
+  backgroundId: AVATAR_3D_BACKGROUND_OPTIONS.map((option) => option.id),
 };
 
 function isValidShirtNumber(value: unknown): value is number {
@@ -156,7 +162,12 @@ export function completeAvatar3dConfig(savedConfig: Partial<Record<keyof Avatar3
     bootAccentColor: pickValid("bootAccentColor"),
     guardColor: pickValid("guardColor"),
     shirtNumber: isValidShirtNumber(savedChoices.shirtNumber) ? savedChoices.shirtNumber : DEFAULT_AVATAR_3D_CONFIG.shirtNumber,
+    backgroundId: pickValid("backgroundId"),
   };
+}
+
+export function getAvatar3dBackgroundImageUrl({ backgroundId }: Avatar3dConfig): string {
+  return (AVATAR_3D_BACKGROUND_OPTIONS.find((option) => option.id === backgroundId) ?? AVATAR_3D_BACKGROUND_OPTIONS[0]).imageUrl;
 }
 
 export function isSameAvatar3dConfig(firstConfig: Avatar3dConfig, secondConfig: Avatar3dConfig): boolean {
