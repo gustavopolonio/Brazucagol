@@ -330,6 +330,13 @@ crest goes. Null means the default kit of the frontend. `GET /clubs`, `GET /club
 - `src/scripts/data/clubKits.ts` has the kits, with the sources and what is simplified or not confirmed in each one. They have no
   number on the chest, no sponsor and no brand. `pnpm seed:clubs` writes them, also in the clubs that already exist, and
   removes the kit of a club that is not in the file. It is safe to repeat.
+- The clubs of Série A and Série B, and XV de Jaú, have a kit. The biggest simplifications of Série B, with the rest in the
+  `notes` of each club:
+  - Atlético Goianiense: the band painted with a brush is a clean sash. CRB: the wavy band is straight.
+  - Avaí, Novorizontino: the back has no stripes near the hem. Ceará, Operário-PR: nor at its sides.
+  - Ponte Preta: no thin vertical lines. Juventude: plain sleeves. São Bernardo: plain panels at the sides.
+  - Criciúma, Londrina: the avatar has more bands in the socks than the real one at the top.
+  - Athletic: the shirt of 2025, with a back and socks that were not seen.
 
 ### Upgrade of a database from before the kits
 

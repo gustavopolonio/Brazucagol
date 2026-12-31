@@ -19,13 +19,14 @@ test("every kit is valid, belongs to a club and says where it was checked", () =
   }
 });
 
-test("every club of Série A and XV de Jaú have a kit", () => {
+test("every club of Série A and Série B, and XV de Jaú, have a kit", () => {
   const clubsWithoutKit = brazilianClubs.filter(
-    (club) => (club.division === "A" || club.name === "XV de Jaú") && !clubKits[club.name]
+    (club) =>
+      (["A", "B"].includes(club.division) || club.name === "XV de Jaú") && !clubKits[club.name]
   );
 
   assert.deepEqual(clubsWithoutKit, []);
-  assert.equal(Object.keys(clubKits).length, 21);
+  assert.equal(Object.keys(clubKits).length, 41);
 });
 
 test("the number of the back can be read over the color or the pattern behind it", () => {

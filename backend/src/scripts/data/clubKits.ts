@@ -19,6 +19,7 @@ export interface ClubKitData {
 const solid = (color: string) => ({ type: "solid" as const, color });
 
 export const clubKits: Partial<Record<string, ClubKitData>> = {
+  // Série A
   "Athletico Paranaense": {
     season: "2026",
     confidence: "high",
@@ -756,6 +757,768 @@ export const clubKits: Partial<Record<string, ClubKitData>> = {
       socks: { color: "#000000", bandColor: "#d90a2e" },
     },
   },
+  // Série B
+  "América Mineiro": {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://www.mktesportivo.com/2026/04/america-mg-apresenta-nova-camisa-1-para-2026/",
+      "https://mantosdofutebol.com.br/2026/04/america-mineiro-volt-nova-camisa-titular-2026/",
+      "https://www.footyheadlines.com/team/Am%C3%A9rica-MG",
+    ],
+    notes:
+      "Front, shorts and socks seen in photos, of the back only the top. Its black band under the collar, the black lines of the shoulders and the rings of the socks are left out. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#1a1a1a", width: 1 },
+            { color: "#3fb65c", width: 1 },
+          ],
+          repeats: 8,
+        },
+        backColor: null,
+        sleeveColor: "#3fb65c",
+        cuffColor: "#ffffff",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#1a1a1a"),
+        hemColor: "#3fb65c",
+        sideColor: "#1a1a1a",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#ffffff", bandColor: "#3fb65c" },
+    },
+  },
+  Athletic: {
+    season: "2025",
+    confidence: "low",
+    sources: [
+      "https://mantosdofutebol.com.br/2024/12/camisas-athletic-club-2025-kickball/",
+      "https://www.footyheadlines.com/league/Brasileir%C3%A3o%20Serie%20B",
+    ],
+    notes:
+      "Front and shorts seen in photos of 2025; a drawing of 2026 has the same shirt. The back, the socks and the colors of the numbers are assumed. The black strip on the sleeves is left out. The number has an outline to be read over the stripes.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#ffffff", width: 1 },
+            { color: "#222222", width: 1 },
+          ],
+          repeats: 8,
+        },
+        backColor: null,
+        sleeveColor: "#ffffff",
+        cuffColor: "#222222",
+        collarColor: "#222222",
+        side: null,
+        numberColor: "#222222",
+        numberOutlineColor: "#ffffff",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#222222"),
+        hemColor: "#222222",
+        sideColor: "#222222",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#222222", bandColor: "#222222" },
+    },
+  },
+  "Atlético Goianiense": {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/05/camisas-atletico-goianiense-2026-2027-dragao-premium/",
+      "https://www.footyheadlines.com/team/Atletico%20Goianiense",
+    ],
+    notes:
+      "Front and shorts seen in photos. The real band looks painted with a brush, with more strokes on the shoulder and near the hem: here it is one clean sash. The back and the colors of the numbers are assumed. Socks from the news.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "sash",
+          color: "#cf1d1f",
+          bands: [{ color: "#1f2020", width: 1 }],
+          width: 0.32,
+        },
+        backColor: "#cf1d1f",
+        sleeveColor: "#cf1d1f",
+        cuffColor: "#1f2020",
+        collarColor: "#1f2020",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#1f2020"),
+        hemColor: "#1f2020",
+        sideColor: "#1f2020",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#cf1d1f", bandColor: "#cf1d1f" },
+    },
+  },
+  Avaí: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/avai-nova-camisa-titular-2026-volt-sport/",
+      "https://www.footyheadlines.com/team/Avai",
+    ],
+    notes:
+      "Front, back, shorts and socks seen in photos. The real back also has the stripes near the hem, which are left out. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#0a62c2", width: 1 },
+            { color: "#ffffff", width: 1 },
+          ],
+          repeats: 8,
+        },
+        backColor: "#0a62c2",
+        sleeveColor: "#0a62c2",
+        cuffColor: "#ffffff",
+        collarColor: "#0a62c2",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#0a62c2"),
+        hemColor: "#ffffff",
+        sideColor: "#0a62c2",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#0a62c2", bandColor: "#ffffff" },
+    },
+  },
+  "Botafogo-SP": {
+    season: "2026",
+    confidence: "high",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/01/camisa-titular-botafogo-sp-2026-volt-sport/",
+      "https://www.footyheadlines.com/team/Botafogo-SP",
+    ],
+    notes:
+      "Front, back and shorts seen in photos. The real cuffs and collar are white with thin red and black lines, and the hem of the shirt has a red line. The news says that the socks are white with black and red. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "chestBands",
+          color: "#f4f4f4",
+          bands: [
+            { color: "#ca1011", width: 50 },
+            { color: "#f4f4f4", width: 5 },
+            { color: "#242424", width: 46 },
+          ],
+          top: 0.3,
+          height: 0.18,
+        },
+        backColor: "#f4f4f4",
+        sleeveColor: "#f4f4f4",
+        cuffColor: "#ca1011",
+        collarColor: "#f4f4f4",
+        side: { color: "#ca1011", width: 0.012 },
+        numberColor: "#242424",
+        numberOutlineColor: null,
+        crestPosition: "center",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#f4f4f4"),
+        hemColor: "#ca1011",
+        sideColor: "#f4f4f4",
+        numberColor: "#242424",
+      },
+      socks: { color: "#f4f4f4", bandColor: "#ca1011" },
+    },
+  },
+  Ceará: {
+    season: "2026",
+    confidence: "high",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/09/camisas-ceara-sc-2026-2027-diadora/",
+      "https://mais.opovo.com.br/jornal/esportes/2026/09/02/com-atraso-de-meses-ceara-lanca-novos-uniformes-para-2026.html",
+      "https://www.footyheadlines.com/league/Brasileir%C3%A3o%20Serie%20B",
+    ],
+    notes:
+      "Front and back seen in photos. The thin lines inside of the outer stripes, the white line of the shoulders and the stripes at the sides of the back are left out. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#111111", width: 1 },
+            { color: "#ffffff", width: 1 },
+          ],
+          repeats: 8,
+        },
+        backColor: "#111111",
+        sleeveColor: "#111111",
+        cuffColor: "#ffffff",
+        collarColor: "#111111",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#111111"),
+        hemColor: "#111111",
+        sideColor: "#111111",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#111111", bandColor: "#111111" },
+    },
+  },
+  CRB: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/crb-regatas-novas-camisas-2026/",
+      "https://www.tnh1.com.br/noticia/nid/com-festa-e-tacas-do-penta-crb-lanca-colecao-de-uniformes-2026-veja-fotos/",
+    ],
+    notes:
+      "Front seen in photos, back not: it is assumed to be white. The real band has wavy edges and drawings. The real collar is white, with red cloth under it. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "chestBands",
+          color: "#ffffff",
+          bands: [{ color: "#cf1429", width: 1 }],
+          top: 0.265,
+          height: 0.25,
+        },
+        backColor: "#ffffff",
+        sleeveColor: "#ffffff",
+        cuffColor: "#cf1429",
+        collarColor: "#cf1429",
+        side: null,
+        numberColor: "#cf1429",
+        numberOutlineColor: null,
+        crestPosition: "center",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#cf1429"),
+        hemColor: "#cf1429",
+        sideColor: "#cf1429",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#ffffff", bandColor: "#ffffff" },
+    },
+  },
+  Criciúma: {
+    season: "2026",
+    confidence: "high",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/criciuma-volt-camisa-titular-2026-inspirada-titulo-1986/",
+      "https://www.4oito.com.br/noticia/nova-camisa-do-criciuma-homenageia-titulo-historico-e-ja-esta-a-venda-85976",
+      "https://portalmakingof.com.br/criciuma-lanca-camisa-1-para-2026-inspirada-no-historico-titulo-estadual-de-1986/",
+    ],
+    notes:
+      "Front, back, number of the back, shorts and socks seen in photos. The real socks have only the band at the top. The color of the number of the shorts is assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "hoops",
+          stripes: [
+            { color: "#121212", width: 13 },
+            { color: "#ffffff", width: 2 },
+            { color: "#fbd726", width: 17 },
+            { color: "#ffffff", width: 2 },
+            { color: "#121212", width: 29 },
+            { color: "#ffffff", width: 37 },
+          ],
+          repeats: 1,
+        },
+        backColor: null,
+        sleeveColor: "#fbd726",
+        cuffColor: "#121212",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: "#121212",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#121212"),
+        hemColor: "#ffffff",
+        sideColor: "#121212",
+        numberColor: "#fbd726",
+      },
+      socks: { color: "#121212", bandColor: "#fbd726" },
+    },
+  },
+  Cuiabá: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://www.footyheadlines.com/pt/5816/lancada-a-camisa-titular-do-cuiaba-26-27-da-kappa.html",
+    ],
+    notes:
+      "Front, back and number of the back seen in photos. Shorts and socks from the news. The color of the number of the shorts is assumed.",
+    kit: {
+      shirt: {
+        pattern: { type: "fadingHoops", color: "#f7ce06", hoopColor: "#17561f", repeats: 4 },
+        backColor: null,
+        sleeveColor: "#f7ce06",
+        cuffColor: "#0f6a1f",
+        collarColor: "#0f6a1f",
+        side: null,
+        numberColor: "#0f6a1f",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#0f6a1f"),
+        hemColor: "#0f6a1f",
+        sideColor: "#0f6a1f",
+        numberColor: "#f7ce06",
+      },
+      socks: { color: "#f7ce06", bandColor: "#f7ce06" },
+    },
+  },
+  Fortaleza: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/fortaleza-camisa-titular-2026-2027-volt-sport/",
+      "https://diariodonordeste.verdesmares.com.br/jogada/fortaleza-lanca-novo-uniforme-para-a-temporada-2026-veja-imagens-1.3752965",
+    ],
+    notes:
+      "Front, back and shorts with their number seen in photos. The red strip and the gold line of the shoulders are left out. The real cuffs are red, white and blue. The number of the back has an outline to be read over the hoops, and its color is assumed. Socks from the news.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "hoops",
+          stripes: [
+            { color: "#0b50b0", width: 13 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#cf2531", width: 16 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#0b50b0", width: 10 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#cf2531", width: 10 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#0b50b0", width: 10 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#cf2531", width: 10 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#0b50b0", width: 10 },
+            { color: "#ffffff", width: 1.2 },
+            { color: "#cf2531", width: 13 },
+          ],
+          repeats: 1,
+        },
+        backColor: null,
+        sleeveColor: "#0b50b0",
+        cuffColor: "#ffffff",
+        collarColor: "#0b50b0",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: "#0b50b0",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#123f9a"),
+        hemColor: "#123f9a",
+        sideColor: "#123f9a",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#ffffff", bandColor: "#ffffff" },
+    },
+  },
+  Goiás: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/08/camisa-titular-goias-2026-2027-diadora/",
+      "https://www.footyheadlines.com/8810175433/goias-26-27-home-kit-released.html",
+      "https://www.mktesportivo.com/2026/08/goias-e-diadora-apresentam-novo-uniforme-para-a-temporada-26-27/",
+    ],
+    notes:
+      "Front seen in photos, of the back only the top. The white line of the sleeves is left out. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: solid("#217049"),
+        backColor: null,
+        sleeveColor: "#217049",
+        cuffColor: "#ffffff",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#ffffff"),
+        hemColor: "#ffffff",
+        sideColor: "#ffffff",
+        numberColor: "#217049",
+      },
+      socks: { color: "#217049", bandColor: "#217049" },
+    },
+  },
+  Juventude: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2025/11/camisas-ec-juventude-2026-19treze/",
+      "https://www.mktesportivo.com/2025/11/juventude-apresenta-nova-colecao-para-a-temporada-2026/",
+      "https://pt.wikipedia.org/w/index.php?title=Esporte_Clube_Juventude&action=raw",
+    ],
+    notes:
+      "Front seen in photos, back not. The real sleeves have stripes too, and the collar and the cuffs a green line. The number has an outline to be read over the stripes. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#2b7a41", width: 1 },
+            { color: "#ffffff", width: 1 },
+          ],
+          repeats: 8,
+        },
+        backColor: null,
+        sleeveColor: "#2b7a41",
+        cuffColor: "#ffffff",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: "#2b7a41",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#ffffff"),
+        hemColor: "#ffffff",
+        sideColor: "#ffffff",
+        numberColor: "#2b7a41",
+      },
+      socks: { color: "#ffffff", bandColor: "#ffffff" },
+    },
+  },
+  Londrina: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/londrina-athleta-nova-camisa-titular-2026/",
+      "https://www.folhadelondrina.com.br/esporte/com-idolos-do-clube-londrina-lanca-nova-camisa-3292387e.html",
+      "https://www.bonde.com.br/bondenews/londrina/londrina-ec-troca-fornecedora-e-vai-anunciar-novo-uniforme",
+    ],
+    notes:
+      "Front, back, number of the back, shorts and socks seen in photos. The blue changes a lot from one photo to the other: this one is in the middle. The real socks have only the band at the top. The color of the number of the shorts is assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#2f86dc", width: 1 },
+            { color: "#ffffff", width: 1 },
+          ],
+          repeats: 4,
+        },
+        backColor: null,
+        sleeveColor: "#2f86dc",
+        cuffColor: "#ffffff",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#c1121f",
+        numberOutlineColor: "#ffffff",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#2f86dc"),
+        hemColor: "#ffffff",
+        sideColor: "#2f86dc",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#ffffff", bandColor: "#2f86dc" },
+    },
+  },
+  Náutico: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/04/nautico-lanca-primeiras-camisas-assinadas-pela-reebok/",
+      "https://www.mktesportivo.com/2026/04/nautico-apresenta-novas-camisas-da-reebok-e-inicia-parceria-com-a-marca/",
+      "https://www.itatiaia.com.br/esportes/futebol/futebol-nacional/futebol-do-nordeste/nautico/com-nova-fornecedora-nautico-lanca-uniformes-para-temporada-2026/",
+    ],
+    notes:
+      "Front and back seen in photos. The blue line of the collar and the plain red top of the back are left out. The number has an outline to be read over the stripes. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#c20e22", width: 1 },
+            { color: "#ffffff", width: 1 },
+          ],
+          repeats: 12,
+        },
+        backColor: null,
+        sleeveColor: "#c20e22",
+        cuffColor: "#ffffff",
+        collarColor: "#c20e22",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: "#c20e22",
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#ffffff"),
+        hemColor: "#c20e22",
+        sideColor: "#ffffff",
+        numberColor: "#c20e22",
+      },
+      socks: { color: "#ffffff", bandColor: "#c20e22" },
+    },
+  },
+  Novorizontino: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/01/gremio-novorizontino-novas-camisas-2026-physicus/",
+      "https://www.sportbilly.com.br/camisetas/camisa-gremio-novorizontino-2026/",
+    ],
+    notes:
+      "Front and shorts seen in photos. By the news the back is yellow, with stripes only near the hem, which are left out. The hoops of the socks and the colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#1d1b1d", width: 8 },
+            { color: "#f0b92e", width: 0.8 },
+            { color: "#1d1b1d", width: 0.7 },
+            { color: "#f0b92e", width: 6.5 },
+            { color: "#1d1b1d", width: 0.7 },
+            { color: "#f0b92e", width: 0.8 },
+          ],
+          repeats: 6,
+        },
+        backColor: "#f0b92e",
+        sleeveColor: "#f0b92e",
+        cuffColor: "#f0b92e",
+        collarColor: "#1d1b1d",
+        side: null,
+        numberColor: "#1d1b1d",
+        numberOutlineColor: null,
+        crestPosition: "center",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#1d1b1d"),
+        hemColor: "#1d1b1d",
+        sideColor: "#1d1b1d",
+        numberColor: "#f0b92e",
+      },
+      socks: { color: "#1d1b1d", bandColor: "#f0b92e" },
+    },
+  },
+  "Operário-PR": {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/01/camisas-operario-ferroviario-2026-karilu/",
+      "https://www.umdoisesportes.com.br/futebol-paranaense/time-da-serie-b-abandona-estrategia-e-apresenta-camisa-revolucionaria/",
+    ],
+    notes:
+      "Front seen in photos, and the number in a close picture of the back. The white stripes at the sides of the back are left out. The real cuffs and collar are black with white lines. Shorts and socks from the news. The color of the number of the shorts is assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "verticalStripes",
+          stripes: [
+            { color: "#18171a", width: 5 },
+            { color: "#ececee", width: 3 },
+          ],
+          repeats: 7,
+        },
+        backColor: "#18171a",
+        sleeveColor: "#18171a",
+        cuffColor: "#ececee",
+        collarColor: "#18171a",
+        side: null,
+        numberColor: "#ececee",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#18171a"),
+        hemColor: "#18171a",
+        sideColor: "#18171a",
+        numberColor: "#ececee",
+      },
+      socks: { color: "#18171a", bandColor: "#18171a" },
+    },
+  },
+  "Ponte Preta": {
+    season: "2026",
+    confidence: "medium",
+    sources: ["https://mantosdofutebol.com.br/2026/03/camisas-ponte-preta-2026-diadora/"],
+    notes:
+      "Front seen in photos, back not: it is assumed to have no sash. The thin black vertical lines of the cloth and of the shoulders are left out. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "sash",
+          color: "#ffffff",
+          bands: [{ color: "#151213", width: 1 }],
+          width: 0.36,
+        },
+        backColor: "#ffffff",
+        sleeveColor: "#ffffff",
+        cuffColor: "#ffffff",
+        collarColor: "#ffffff",
+        side: null,
+        numberColor: "#151213",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#ffffff"),
+        hemColor: "#ffffff",
+        sideColor: "#ffffff",
+        numberColor: "#151213",
+      },
+      socks: { color: "#ffffff", bandColor: "#ffffff" },
+    },
+  },
+  "São Bernardo": {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/05/sao-bernardo-fc-junpe-novas-camisas-2026/",
+      "https://abcdoabc.com.br/apos-4-anos-sao-bernardo-fc-novos-uniformes/",
+    ],
+    notes:
+      "Front, shorts and socks seen in photos, back not. The real socks have more black hoops, and the panels of the sides yellow details. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: solid("#f5dc05"),
+        backColor: null,
+        sleeveColor: "#f5dc05",
+        cuffColor: "#17160e",
+        collarColor: "#17160e",
+        side: { color: "#17160e", width: 0.06 },
+        numberColor: "#17160e",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#17160e"),
+        hemColor: "#17160e",
+        sideColor: "#17160e",
+        numberColor: "#f5dc05",
+      },
+      socks: { color: "#f5dc05", bandColor: "#17160e" },
+    },
+  },
+  Sport: {
+    season: "2026",
+    confidence: "medium",
+    sources: [
+      "https://mantosdofutebol.com.br/2026/03/camisas-do-sport-recife-2026-2027-sao-lancadas-pela-kappa/",
+      "https://www.diariodepernambuco.com.br/esportes-dp/sport/2026/03/11709470-sport-apresenta-novos-uniformes-para-a-temporada-2026-em-parceria-com-a-kappa.html",
+    ],
+    notes:
+      "Front and back seen in photos. The red lines of the back and the yellow ones of the collar and of the cuffs are left out. Shorts and socks from the news, which does not say how the socks mix red and black. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: {
+          type: "hoops",
+          stripes: [
+            { color: "#171516", width: 14 },
+            { color: "#cc2720", width: 16 },
+            { color: "#171516", width: 8 },
+            { color: "#cc2720", width: 9 },
+            { color: "#171516", width: 8 },
+            { color: "#cc2720", width: 9 },
+            { color: "#171516", width: 8 },
+            { color: "#cc2720", width: 9 },
+            { color: "#171516", width: 8 },
+            { color: "#cc2720", width: 8 },
+            { color: "#171516", width: 3 },
+          ],
+          repeats: 1,
+        },
+        backColor: "#171516",
+        sleeveColor: "#171516",
+        cuffColor: "#cc2720",
+        collarColor: "#171516",
+        side: null,
+        numberColor: "#f0b31b",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#171516"),
+        hemColor: "#171516",
+        sideColor: "#171516",
+        numberColor: "#f0b31b",
+      },
+      socks: { color: "#cc2720", bandColor: "#171516" },
+    },
+  },
+  "Vila Nova": {
+    season: "2026",
+    confidence: "medium",
+    sources: ["https://mantosdofutebol.com.br/2026/04/camisa-titular-vila-nova-2026-2027-volt/"],
+    notes:
+      "Front seen in photos, of the back only the top. The gold line of the sleeves and the red ones of the collar and of the cuffs are left out. Shorts and socks from the news. The colors of the numbers are assumed.",
+    kit: {
+      shirt: {
+        pattern: solid("#d92b34"),
+        backColor: null,
+        sleeveColor: "#d92b34",
+        cuffColor: "#d9b88f",
+        collarColor: "#d9b88f",
+        side: null,
+        numberColor: "#ffffff",
+        numberOutlineColor: null,
+        crestPosition: "leftChest",
+        crestColor: null,
+      },
+      shorts: {
+        pattern: solid("#d92b34"),
+        hemColor: "#d92b34",
+        sideColor: "#d92b34",
+        numberColor: "#ffffff",
+      },
+      socks: { color: "#d92b34", bandColor: "#d92b34" },
+    },
+  },
+  // Série D
   "XV de Jaú": {
     season: "2024",
     confidence: "low",
