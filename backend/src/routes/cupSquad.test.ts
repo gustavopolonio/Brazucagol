@@ -40,7 +40,7 @@ function runQuery(sql: string, params: unknown[]): unknown[][] {
     return [[sessionPlayer.userId]];
   }
 
-  if (sql.startsWith('update "players" set "deleted_at"')) {
+  if (sql.startsWith('update "players"') && sql.includes('"deleted_at" = ')) {
     const deletedPlayers = findPlayers("userId");
     deletedPlayers.forEach((player) => (player.isDeleted = true));
     return deletedPlayers.map((player) => [player.id]);
@@ -64,7 +64,7 @@ function runQuery(sql: string, params: unknown[]): unknown[][] {
     return [];
   }
 
-  if (sql.startsWith('delete from "sessions"') || sql.startsWith('delete from "accounts"')) {
+  if (/^delete from "(sessions|accounts|player_saved_avatars)"/.test(sql)) {
     return [];
   }
 
@@ -142,7 +142,9 @@ before(async () => {
   // Mocking env also keeps the .env file from being loaded
   mockModule("../env/index.ts", { env: {} });
   mockModule("../lib/drizzle.ts", { db: fakeDb });
-  mockModule("../lib/redis.ts", { redisClient: { multi: () => fakeRedisTransaction } });
+  mockModule("../lib/redis.ts", {
+    redisClient: { multi: () => fakeRedisTransaction, scan: async () => ["0", []] },
+  });
   mockModule("../lib/auth.ts", {
     auth: {
       api: {

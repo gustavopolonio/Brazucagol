@@ -72,7 +72,7 @@ function ProfileContent({
               profileData={profileData}
             />
           ) : (
-            <InfoBox>Jogador não encontrado. Ele pode ter se aposentado.</InfoBox>
+            <InfoBox>Jogador não encontrado.</InfoBox>
           )
         }
       </ServerDataContent>

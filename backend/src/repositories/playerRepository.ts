@@ -400,6 +400,28 @@ export async function updatePlayerVipExpiresAt({
   return rows[0] ?? null;
 }
 
+type AnonymizePlayerByUserIdProps = {
+  db: Transaction;
+  userId: string;
+  deletedAt: Date;
+} & Pick<Player, "name">;
+
+// The reason of a mute is a free text of an admin, which can have the name of the player.
+export async function anonymizePlayerByUserId({
+  db,
+  userId,
+  name,
+  deletedAt,
+}: AnonymizePlayerByUserIdProps): Promise<PlayerIdRow | null> {
+  const rows = await db
+    .update(players)
+    .set({ name, avatar: null, chatMuteReason: null, deletedAt })
+    .where(and(eq(players.userId, userId), isNull(players.deletedAt)))
+    .returning({ id: players.id });
+
+  return rows[0] ?? null;
+}
+
 interface UpdatePlayerChatMuteProps {
   db: Transaction | DbClient;
   playerId: string;
@@ -578,7 +600,10 @@ export async function getPlayerProfileByUserId({
   return rows[0] ?? null;
 }
 
-export type PublicPlayerProfileRow = Pick<Player, "id" | "name" | "avatar" | "level"> & {
+export type PublicPlayerProfileRow = Pick<
+  Player,
+  "id" | "name" | "avatar" | "level" | "deletedAt"
+> & {
   levelName: Level["title"] | null;
   levelIconUrl: Level["iconUrl"] | null;
   club: PlayerProfileClub | null;
@@ -590,6 +615,7 @@ interface GetPublicPlayerProfileByIdProps {
   playerId: string;
 }
 
+// Deleted players are returned too: the caller must hide who they were.
 // Anyone can read these columns: never add the user, the coins, the VIP or the mute of the chat.
 export async function getPublicPlayerProfileById({
   db,
@@ -600,6 +626,7 @@ export async function getPublicPlayerProfileById({
       id: players.id,
       name: players.name,
       avatar: players.avatar,
+      deletedAt: players.deletedAt,
       level: players.level,
       levelName: levels.title,
       levelIconUrl: levels.iconUrl,
@@ -610,7 +637,7 @@ export async function getPublicPlayerProfileById({
     .leftJoin(levels, eq(players.level, levels.id))
     .leftJoin(clubMembers, and(eq(clubMembers.playerId, players.id), isNull(clubMembers.leftAt)))
     .leftJoin(clubs, and(eq(clubMembers.clubId, clubs.id), isNull(clubs.deletedAt)))
-    .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
+    .where(eq(players.id, playerId))
     .limit(1);
 
   return rows[0] ?? null;

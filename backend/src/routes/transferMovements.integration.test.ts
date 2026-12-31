@@ -169,7 +169,9 @@ describe(
 
       // Mocking env also keeps the .env file from being loaded
       mockModule("../env/index.ts", { env: { DATABASE_URL: databaseUrl } });
-      mockModule("../lib/redis.ts", { redisClient: { publish: async () => 0 } });
+      mockModule("../lib/redis.ts", {
+        redisClient: { publish: async () => 0, scan: async () => ["0", []] },
+      });
       mockModule("../lib/auth.ts", { auth: { api: { getSession: async () => session } } });
       // Side effects outside of this test: achievements, presence in Redis and sockets
       await replaceExports("../services/achievements.ts", { unlockAchievement: async () => {} });

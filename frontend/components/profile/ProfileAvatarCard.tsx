@@ -50,6 +50,7 @@ export function ProfileAvatarCard({
           avatarClassName="xl:h-full xl:aspect-auto"
           avatar3dConfig={profileData.avatar3dConfig}
           isCaptain={profileData.isCaptain ?? false}
+          isDeleted={profileData.isDeleted ?? false}
           isViewingOwnProfile={isViewingOwnProfile}
           playerId={playerId}
           playerName={profileData.playerName}
