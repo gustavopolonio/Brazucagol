@@ -126,6 +126,7 @@ export async function createInfinitePayCheckoutLink({
       handle: env.INFINITEPAY_HANDLE,
       order_nsu: orderNsu,
       redirect_url: env.INFINITEPAY_CHECKOUT_REDIRECT_URL,
+      // Only tells about paid orders. The other events, as `refunded`, need the `webhook` object: see README.md
       webhook_url: buildPaymentWebhookUrl(orderNsu),
       customer: {
         name: customerName,
