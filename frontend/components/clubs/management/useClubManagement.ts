@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { mockManagementLoaders } from "@/components/clubs/management/management-data";
 import { serverManagementLoaders } from "@/components/clubs/management/management-loaders";
+import { useRefreshedItems } from "@/components/inventory/useItemsRefresh";
 import { useServerAction } from "@/components/session/useServerAction";
 import { useServerData } from "@/components/session/useServerData";
 import { useServerList } from "@/components/session/useServerList";
@@ -77,7 +78,7 @@ export function useClubRoles(clubId: string) {
 export function useClubGifts(clubId: string) {
   const loadGifts = useCallback((signal: AbortSignal) => loaders.loadGifts(clubId, signal), [clubId]);
 
-  return useServerData(loadGifts, "Não foi possível carregar os itens do clube.");
+  return useRefreshedItems(loadGifts, "Não foi possível carregar os itens do clube.");
 }
 
 export function useStoreItems() {

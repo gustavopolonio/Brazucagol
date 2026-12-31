@@ -21,6 +21,7 @@ import {
 } from "@/components/clubs/club-view";
 import { getSquadCups, type LoadSeasonCompetitions } from "@/components/clubs/season-competitions";
 import { toRoundSchedules } from "@/components/rounds/rounds-view";
+import { useRefreshedItems, type RefreshedItems } from "@/components/inventory/useItemsRefresh";
 import { usePlayerProfile } from "@/components/session/usePlayerProfile";
 import { useServerData } from "@/components/session/useServerData";
 import { useServerList } from "@/components/session/useServerList";
@@ -158,20 +159,20 @@ function useMockClubSeason({ id }: ClubSummary): LoadedList<ClubSeason> {
 
 export const useClubSeason = SERVER_URL ? useServerClubSeason : useMockClubSeason;
 
-type LoadedClubItems = LoadedData<ItemInventory> & {
-  /** Loads them again and keeps the current ones on the screen until then. */
-  refresh: () => Promise<void>;
-};
-
-function useServerClubItems(clubId: string): LoadedClubItems {
+function useServerClubItems(clubId: string): RefreshedItems<ItemInventory> {
   const loadItems = useCallback((signal: AbortSignal) => clubsApi.getItems(clubId, signal), [clubId]);
 
-  return useServerData(loadItems, "Não foi possível carregar os itens do clube.");
+  return useRefreshedItems(loadItems, "Não foi possível carregar os itens do clube.");
 }
 
-export const useClubItems: (clubId: string) => LoadedClubItems = SERVER_URL
+export const useClubItems: (clubId: string) => RefreshedItems<ItemInventory> = SERVER_URL
   ? useServerClubItems
-  : () => ({ content: { data: mockClubInventory, status: "ready" }, refresh: async () => {}, reload: () => {} });
+  : () => ({
+    content: { data: mockClubInventory, status: "ready" },
+    isOutdated: false,
+    refresh: async () => {},
+    reload: () => {},
+  });
 
 function useServerSquadCups(loadSeasonCompetitions: LoadSeasonCompetitions): LoadedList<Cup> {
   const loadSquadCups = useCallback(

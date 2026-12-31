@@ -14,7 +14,8 @@ import {
 } from "@/components/clubs/management/useClubManagement";
 import { useConfirmation } from "@/components/clubs/management/useConfirmation";
 import { ItemLots } from "@/components/inventory/ItemLots";
-import { useItemExpiry } from "@/components/inventory/useItemExpiry";
+import { OutdatedItemsNotice } from "@/components/inventory/OutdatedItemsNotice";
+import { useItemsRefresh } from "@/components/inventory/useItemsRefresh";
 import { CLUB_ROLE_LABELS } from "@/components/switch-club/switch-club-view";
 import { Button } from "@/components/ui/Button";
 import { InfoBox } from "@/components/ui/InfoBox";
@@ -38,16 +39,20 @@ export function ClubGiftsTab({
   refreshClub: () => Promise<void>;
   viewerRole: string;
 }>) {
-  const { content, refresh, reload } = useClubGifts(clubId);
+  const { content, isOutdated, refresh, reload } = useClubGifts(clubId);
   const managementAction = getTabAction(refresh);
-  const currentDate = useItemExpiry(content.status === "ready" ? content.data.items : [], () => {
-    void refresh();
-    void refreshClub();
+  const currentDate = useItemsRefresh(content.status === "ready" ? content.data.items : [], () => {
+    // After an action the items are loaded anyway, and nothing can interrupt it.
+    if (!managementAction.isBusy) {
+      void refresh();
+      void refreshClub();
+    }
   });
 
   return (
     <div className="space-y-4">
       <ClubSection title="Dar um item a um jogador">
+        <OutdatedItemsNotice isOutdated={isOutdated} onRefresh={() => void refresh()} />
         <ServerDataContent content={content} onReload={reload}>
           {(data) => (
             <GiftForm

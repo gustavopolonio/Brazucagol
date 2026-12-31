@@ -4,7 +4,8 @@ import { canSeeClubItems, type ClubSummary } from "@/components/clubs/club-view"
 import { ClubSection } from "@/components/clubs/ClubSection";
 import { useClubItems, type useViewerClubRole } from "@/components/clubs/useClub";
 import { ItemLotsGrid } from "@/components/inventory/ItemLots";
-import { useItemExpiry } from "@/components/inventory/useItemExpiry";
+import { OutdatedItemsNotice } from "@/components/inventory/OutdatedItemsNotice";
+import { useItemsRefresh } from "@/components/inventory/useItemsRefresh";
 import { InfoBox } from "@/components/ui/InfoBox";
 import { ServerDataContent } from "@/components/ui/ServerDataContent";
 import { ServerListContent } from "@/components/ui/ServerListContent";
@@ -55,8 +56,8 @@ export function ClubResourcesTab({
 }
 
 function ClubItems({ clubId, refreshClub }: Readonly<{ clubId: string; refreshClub: () => Promise<void> }>) {
-  const { content, refresh, reload } = useClubItems(clubId);
-  const currentDate = useItemExpiry(content.status === "ready" ? content.data.items : [], () => {
+  const { content, isOutdated, refresh, reload } = useClubItems(clubId);
+  const currentDate = useItemsRefresh(content.status === "ready" ? content.data.items : [], () => {
     void refresh();
     void refreshClub();
   });
@@ -65,6 +66,7 @@ function ClubItems({ clubId, refreshClub }: Readonly<{ clubId: string; refreshCl
     <ServerDataContent content={content} onReload={reload}>
       {({ expiredItems, items }) => (
         <div className="space-y-4">
+          <OutdatedItemsNotice isOutdated={isOutdated} onRefresh={() => void refresh()} />
           {items.length > 0 ? (
             <ItemLotsGrid currentDate={currentDate} items={items} />
           ) : (

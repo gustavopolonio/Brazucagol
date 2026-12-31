@@ -6,10 +6,11 @@ import { Backpack, Clock3, Crown, Minus, Plus, Shirt, Ticket } from "lucide-reac
 
 import { PanelCard } from "@/components/layout/PanelCard";
 import type { InventoryItem } from "@/components/inventory/inventory-data";
-import { getActiveVipLimitText } from "@/components/inventory/inventory-view";
+import { getActiveVipLimitText, getChosenVipNotice } from "@/components/inventory/inventory-view";
 import { ItemLots, ItemLotsGrid } from "@/components/inventory/ItemLots";
+import { OutdatedItemsNotice } from "@/components/inventory/OutdatedItemsNotice";
 import { useActiveVip, useInventory } from "@/components/inventory/useInventory";
-import { useItemExpiry } from "@/components/inventory/useItemExpiry";
+import { useItemsRefresh } from "@/components/inventory/useItemsRefresh";
 import { getVipText } from "@/components/layout/player-summary-view";
 import { Button } from "@/components/ui/Button";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
@@ -57,16 +58,18 @@ export function InventoryPage() {
   const router = useRouter();
   const { consumeVip, content, feedback, itemIdInUse, refresh, reload } = useInventory();
   const items = content.status === "ready" ? content.items : [];
-  const currentDate = useItemExpiry(items, refresh);
-  const [vipItemIdToUse, setVipItemIdToUse] = useState<string | null>(null);
+  const currentDate = useItemsRefresh(items, refresh);
+  /** As it was when the player chose it. */
+  const [chosenVip, setChosenVip] = useState<InventoryItem | null>(null);
   const [chosenVipQuantity, setChosenVipQuantity] = useState(1);
   // Found again in the current items, because a VIP can expire while the player confirms.
-  const vipItemToUse = items.find(({ id }) => id === vipItemIdToUse) ?? null;
+  const vipItemToUse = items.find(({ id }) => id === chosenVip?.id) ?? null;
   const vipQuantityToUse = Math.min(chosenVipQuantity, vipItemToUse?.quantity ?? 1);
+  const chosenVipNotice = chosenVip && content.status === "ready" ? getChosenVipNotice(chosenVip, vipItemToUse) : null;
 
   function handleItemAction(inventoryItem: InventoryItem) {
     if (inventoryItem.type === "vip") {
-      setVipItemIdToUse(inventoryItem.id);
+      setChosenVip(inventoryItem);
       setChosenVipQuantity(1);
       return;
     }
@@ -81,12 +84,12 @@ export function InventoryPage() {
       consumeVip(vipItemToUse.id, vipQuantityToUse);
     }
 
-    setVipItemIdToUse(null);
+    setChosenVip(null);
     setChosenVipQuantity(1);
   }
 
   function handleCancelVipUse() {
-    setVipItemIdToUse(null);
+    setChosenVip(null);
     setChosenVipQuantity(1);
   }
 
@@ -131,6 +134,12 @@ export function InventoryPage() {
                 </div>
               ) : null}
 
+              {chosenVipNotice && !vipItemToUse ? (
+                <div role="status">
+                  <InfoBox>{chosenVipNotice}</InfoBox>
+                </div>
+              ) : null}
+
               {content.status === "loading" ? (
                 <p className="p-4 text-center font-bold text-[var(--homepage-panel-text)]" role="status">
                   Carregando...
@@ -150,6 +159,7 @@ export function InventoryPage() {
 
               {content.status === "ready" ? (
                 <>
+                  <OutdatedItemsNotice isOutdated={content.isOutdated} onRefresh={refresh} />
                   <ActiveVipSection currentDate={currentDate} />
                   {groupInventoryItemsByType(content.items).map(({ inventoryItemType, items }) => (
                     <InventoryTypeSection
@@ -185,6 +195,11 @@ export function InventoryPage() {
         onConfirm={handleConfirmVipUse}
         open={vipItemToUse !== null}
       >
+        {chosenVipNotice ? (
+          <p className="text-sm font-bold text-[var(--homepage-panel-text)]" role="status">
+            {chosenVipNotice}
+          </p>
+        ) : null}
         {vipItemToUse && vipItemToUse.quantity !== 1 ? (
           <div className="rounded-[18px] border border-[var(--homepage-panel-divider)] bg-[linear-gradient(180deg,var(--homepage-highlight-start)_0%,var(--homepage-highlight-end)_100%)] p-4">
             <div className="flex items-center justify-between gap-3">

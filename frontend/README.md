@@ -93,9 +93,11 @@ player sees "Crie seu jogador" (#181).
   the `lots` and `expiredItems` of `GET /players/items` and `GET /clubs/:clubId/items` (PR #230): without them these screens show
   an error. The server says what expired; the device only counts the days, in Brasília time. The notifications have their own
   text, with the date in place of the days, because they are read later.
-- `components/inventory/useItemExpiry.ts`: when an item expires with one of these screens open, it loads the items again, so
-  the item leaves the ones that can be used or given. While the server still sends it as valid (its clock can be behind the
-  one of the device), it asks again after 5 seconds and later once a minute, and the item says "venceu em".
+- `lib/items-refresh.ts` and `components/inventory/useItemsRefresh.ts`: while an item that can expire is on one of these
+  screens, the items are loaded again once a minute and when the tab is visible again. So an expired item can still be used
+  or given on the screen for up to a minute, and the server refuses it. The clock of the device decides nothing: only an item
+  that the server sends as expired says "venceu em", and one with a past date that the server still sends as valid says
+  "vencimento: ... (confirmando...)". When the items cannot be loaded again, the last ones stay with a notice.
 - `components/inventory/vip-time.ts`: the 21 days of active VIP are a copy of `backend/src/config/vip.ts`, only to show how
   much still fits. The server refuses the VIP above it, with `active_vip_limit_exceeded`, and the message uses its numbers.
   With mock data, `/inventario` has 7 days of active VIP, so the VIP of 15 days shows that refusal, and an expired VIP.

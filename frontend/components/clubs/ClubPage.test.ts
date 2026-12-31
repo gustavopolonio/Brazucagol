@@ -10,6 +10,7 @@ import type { ClubSummary } from "./club-view.ts";
 
 type TestGlobal = {
   testClub?: ClubSummary;
+  testIsOutdated?: boolean;
   testLoadedData?: string[];
   testSelectedTab?: string;
   testSquadCups?: ServerList<Cup>;
@@ -54,6 +55,7 @@ registerComponentLoader({
           },
           status: "ready",
         },
+        isOutdated: Boolean(globalThis.testIsOutdated),
         refresh: async () => {},
         reload: () => {},
       };
@@ -166,6 +168,15 @@ test("who leads the club sees its items with their expiry, and the expired ones 
     assert.match(html, /VIP 7 dias.*x3.*vence no fim da próxima temporada.*Vencidos.*VIP 7 dias.*x2.*venceu em 20\/12\/2026/);
     assert.deepEqual(loadedData, ["items"]);
   }
+});
+
+test("the items of the club stay on the screen, with a notice, when they could not be loaded again", () => {
+  testGlobal.testIsOutdated = true;
+  const { html } = renderTab("resources", "president");
+  testGlobal.testIsOutdated = false;
+
+  assert.match(html, /Não foi possível atualizar os itens\..*Tentar novamente.*VIP 7 dias.*x3/);
+  assert.doesNotMatch(renderTab("resources", "president").html, /Não foi possível atualizar/);
 });
 
 test("every member can open the management, with its own role", () => {

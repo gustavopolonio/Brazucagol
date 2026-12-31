@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { ApiError, NO_RESPONSE_STATUS } from "../../lib/api-client.ts";
 import {
   getActiveVipLimitText,
+  getChosenVipNotice,
   getInventoryLoadFailure,
   getVipUsedFeedback,
   getVipUseErrorFeedback,
@@ -105,4 +106,13 @@ test("shows the active VIP time and how much still fits", () => {
   assert.equal(getText("2026-12-20T12:00:00.000Z", false), "Você pode ativar até 21 dias de VIP.");
   assert.equal(getActiveVipLimitText({ isVipActive: false, vipExpiresAt: null }, currentDate), "Você pode ativar até 21 dias de VIP.");
   assert.equal(getActiveVipLimitText(null, currentDate), "Você pode ter até 21 dias de VIP ativo.");
+});
+
+test("tells when a VIP expired while the player confirmed its use", () => {
+  const chosenVip = { name: "VIP 7 dias", quantity: 3 };
+
+  assert.equal(getChosenVipNotice(chosenVip, { quantity: 3 }), null);
+  assert.equal(getChosenVipNotice(chosenVip, { quantity: 4 }), null);
+  assert.match(getChosenVipNotice(chosenVip, { quantity: 2 }) ?? "", /Uma parte destes VIPs venceu/);
+  assert.match(getChosenVipNotice(chosenVip, null) ?? "", /^VIP 7 dias: .*venceu/);
 });

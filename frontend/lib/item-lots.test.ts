@@ -34,11 +34,14 @@ test("the server says what expired, even when the clock of the device is late", 
   );
 });
 
-test("a date that passed never says that the lot still expires, even when the server did not say it", () => {
-  assert.equal(getText("fixed_date", "2026-12-31T00:59:59.000Z"), "venceu em 30/12/2026");
-  assert.equal(getText("fixed_date", CURRENT_DATE.toISOString()), "venceu em 30/12/2026");
-  assert.equal(getText("fixed_date", "2026-12-20T12:00:00.000Z"), "venceu em 20/12/2026");
-  assert.equal(getText("end_of_next_season", "2026-12-20T12:00:00.000Z"), "venceu em 20/12/2026, no fim da temporada");
+test("a date that passed is neutral until the server says that the lot expired", () => {
+  assert.equal(getText("fixed_date", "2026-12-31T00:59:59.000Z"), "vencimento: 30/12/2026 às 21:59 (Brasília) (confirmando...)");
+  assert.equal(getText("fixed_date", CURRENT_DATE.toISOString()), "vencimento: 30/12/2026 às 22:00 (Brasília) (confirmando...)");
+  assert.equal(
+    getText("end_of_next_season", "2026-12-20T12:00:00.000Z"),
+    "vencimento: 20/12/2026 às 09:00 (Brasília), no fim da temporada (confirmando...)",
+  );
+  assert.equal(getText("fixed_date", "2026-12-20T12:00:00.000Z", true), "venceu em 20/12/2026");
 });
 
 test("knows the lots that it can read", () => {

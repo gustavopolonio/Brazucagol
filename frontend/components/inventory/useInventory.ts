@@ -13,7 +13,9 @@ import {
 } from "@/components/inventory/inventory-view";
 import type { ActiveVipState } from "@/components/layout/player-summary-view";
 import { usePlayerSession } from "@/components/session/PlayerSessionProvider";
-import { inventoryApi } from "@/lib/inventory-api";
+import { inventoryApi, type ItemInventory } from "@/lib/inventory-api";
+import { keepLastItems } from "@/lib/items-refresh";
+import type { KeptData } from "@/lib/keep-last-data";
 import { getPlayerProfileClient } from "@/lib/player-profile";
 import { SERVER_URL } from "@/lib/server-url";
 import { usePlayerProfileStore } from "@/stores/playerProfileStore";
@@ -24,6 +26,8 @@ type InventoryContent =
   | { failure: InventoryLoadFailure; status: "failed" }
   | {
     expiredItems: InventoryItem[];
+    /** The items could not be loaded again, so one that expired or was used can still be on the screen. */
+    isOutdated: boolean;
     items: InventoryItem[];
     status: "ready";
   }
@@ -35,17 +39,25 @@ type Inventory = {
   feedback: InventoryFeedback | null;
   /** Nothing else can be used until the server answered and the items were loaded again. */
   itemIdInUse: string | null;
-  /** Loads the items again and keeps the current ones on the screen until then. */
+  /** Loads the items again and keeps the current ones on the screen, after a failure too. */
   refresh: () => void;
+  /** Loads the items again from the "loading" state, for the button that tries again after the first failure. */
   reload: () => void;
 };
 
-async function fetchContent(signal: AbortSignal): Promise<InventoryContent> {
+async function fetchContent(
+  loadKeptItems: (signal: AbortSignal) => Promise<KeptData<ItemInventory>>,
+  signal: AbortSignal,
+): Promise<InventoryContent> {
   try {
-    const { expiredItems, items } = await currentInventoryApi.getPlayerItems(signal);
+    const {
+      data: { expiredItems, items },
+      isOutdated,
+    } = await loadKeptItems(signal);
 
     return {
       expiredItems: toInventoryItems(expiredItems),
+      isOutdated,
       items: toInventoryItems(items),
       status: "ready",
     };
@@ -56,6 +68,7 @@ async function fetchContent(signal: AbortSignal): Promise<InventoryContent> {
 
 export function useInventory(): Inventory {
   const { reloadSession } = usePlayerSession();
+  const [loadKeptItems] = useState(() => keepLastItems((signal) => currentInventoryApi.getPlayerItems(signal)));
   const [content, setContent] = useState<InventoryContent>({ status: "loading" });
   const [feedback, setFeedback] = useState<InventoryFeedback | null>(null);
   const [itemIdInUse, setItemIdInUse] = useState<string | null>(null);
@@ -68,12 +81,12 @@ export function useInventory(): Inventory {
     const abortController = new AbortController();
     loadAbortControllerRef.current = abortController;
 
-    return fetchContent(abortController.signal).then((loadedContent) => {
+    return fetchContent(loadKeptItems, abortController.signal).then((loadedContent) => {
       if (!abortController.signal.aborted) {
         setContent(loadedContent);
       }
     });
-  }, []);
+  }, [loadKeptItems]);
 
   useEffect(() => {
     void loadItems();
@@ -115,7 +128,12 @@ export function useInventory(): Inventory {
     content,
     feedback,
     itemIdInUse,
-    refresh: () => void loadItems(),
+    refresh: () => {
+      // After a VIP is used the items are loaded anyway, and nothing can interrupt it.
+      if (!isUsingItemRef.current) {
+        void loadItems();
+      }
+    },
     reload: () => {
       setContent({ status: "loading" });
       void loadItems();

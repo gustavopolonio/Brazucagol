@@ -58,6 +58,23 @@ export function getInventoryLoadFailure(error: unknown): InventoryLoadFailure {
   return { message: "Não foi possível carregar o seu inventário.", reason: "failed" };
 }
 
+/**
+ * What to tell when the items changed while the player confirmed the use of a VIP. `currentVip` is `null` when there is
+ * none left, and then the confirmation closes.
+ */
+export function getChosenVipNotice(
+  chosenVip: Pick<InventoryItem, "name" | "quantity">,
+  currentVip: Pick<InventoryItem, "quantity"> | null,
+): string | null {
+  if (!currentVip) {
+    return `${chosenVip.name}: o que você ia usar venceu ou já foi usado.`;
+  }
+
+  return currentVip.quantity < chosenVip.quantity
+    ? "Uma parte destes VIPs venceu ou já foi usada. Confira a quantidade."
+    : null;
+}
+
 export function getVipUsedFeedback(vipExpiresAt: Date | null): InventoryFeedback {
   if (!vipExpiresAt) {
     return { text: "VIP ativado!", tone: "success" };

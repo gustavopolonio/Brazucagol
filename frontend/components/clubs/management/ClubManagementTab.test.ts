@@ -10,6 +10,7 @@ import type { ClubRolesData, CupSquadData } from "./management-view.ts";
 
 type TestGlobal = {
   testCupSquad?: CupSquadData;
+  testIsOutdated?: boolean;
   testLoadedData?: string[];
   testRoles?: ClubRolesData;
   testSelectedTab?: string;
@@ -34,7 +35,7 @@ registerComponentLoader({
       getTabAction: () => ({ isBusy: false, runAction: () => {}, runningActionId: null }),
     });
     export const useClubRoles = () => (load("roles"), toContent(globalThis.testRoles));
-    export const useClubGifts = () => (load("gifts"), toContent({
+    export const useClubGifts = () => (load("gifts"), { isOutdated: Boolean(globalThis.testIsOutdated), ...toContent({
       items: [
         {
           id: "vip",
@@ -55,7 +56,7 @@ registerComponentLoader({
         },
       ],
       members: globalThis.testRoles.members,
-    }));
+    }) });
     export const useStoreItems = () => (load("store"), toList([
       { coinPrice: 35000, id: "pass", name: "Passe à venda", type: "transfer_pass" },
       { coinPrice: 9000, id: "coin-vip", name: "VIP por moedas", type: "vip" },
@@ -211,6 +212,15 @@ test("each item that can be given shows when its first lot expires", () => {
   const { html } = renderTab("gifts", "president");
 
   assert.match(html, /\[12 no clube · x4 vence no fim da próxima temporada\]\[3 no clube · não expira\]/);
+});
+
+test("the give form stays on the screen, with a notice, when the items could not be loaded again", () => {
+  testGlobal.testIsOutdated = true;
+  const { html } = renderTab("gifts", "president");
+  testGlobal.testIsOutdated = false;
+
+  assert.match(html, /Não foi possível atualizar os itens\..*Tentar novamente.*Item do clube: VIP 7 dias; Passe guardado\./);
+  assert.doesNotMatch(renderTab("gifts", "president").html, /Não foi possível atualizar/);
 });
 
 test("the squad shows its rules, and is locked while the club plays the cup", () => {
