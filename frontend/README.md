@@ -353,8 +353,8 @@ the player touches "Gravar vídeo".
 | | |
 | --- | --- |
 | Format | MP4 with H.264, no sound, 30 pictures per second. Never WebM, which is not a format for a Story |
-| Full size | 1080x1920 at 8 Mbit/s: at most about 7 MB |
-| Smaller size | 720x1280 at 5 Mbit/s: at most about 4.5 MB |
+| Full size | 1080x1920, about 7 MB (target of 8 Mbit/s) |
+| Smaller size | 720x1280, about 4.5 MB (target of 5 Mbit/s) |
 
 - **The avatar has the default kit, not the one of the club**, as in the image and in the other screens. The kits of the clubs are
   a feature of their own.
