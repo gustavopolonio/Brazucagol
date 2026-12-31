@@ -38,14 +38,14 @@ export const demoPlayerProfileData: PlayerProfileData = {
   ],
   honors: {
     individualSeasonTopFinishes: [
-      { placement: 2, seasonNumber: 3 },
-      { placement: 10, seasonNumber: 1 },
+      { placement: 2, seasonLabel: "3ª temporada" },
+      { placement: 10, seasonLabel: "1ª temporada" },
     ],
-    clubAchievementCounts: {
-      leagueTitles: 2,
-      copaBrasilTitles: 1,
-      copaBrazucagolTitles: 3,
-    },
+    clubTitles: [
+      { color: "#d4a017", competitionName: "Liga Brazucagol", titlesCount: 2 },
+      { color: "#1f9d55", competitionName: "Copa do Brasil", titlesCount: 1 },
+      { color: "#2563eb", competitionName: "Copa Brazuca", titlesCount: 3 },
+    ],
     rankingHistory: {
       topHora: [
         { placement: 1, totalTimes: 12 },
@@ -87,31 +87,49 @@ export const demoPlayerProfileData: PlayerProfileData = {
     transferHistory: [
       {
         movedAt: "18/04/2026 21:40",
-        previousClubName: "Cruzeiro",
-        previousClubShortName: "CRU",
-        previousClubImageUrl: "https://escudosfc.com.br/images/cruzeiro.png",
-        arrivedClubName: "Palmeiras",
-        arrivedClubShortName: "PAL",
-        arrivedClubImageUrl:
-          "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/SE_Palmeiras_2025_crest.png/250px-SE_Palmeiras_2025_crest.png",
+        previousClub: {
+          id: getMockClubId("CRU"),
+          imageUrl: "https://escudosfc.com.br/images/cruzeiro.png",
+          name: "Cruzeiro",
+          shortName: "CRU",
+        },
+        arrivedClub: {
+          id: getMockClubId("PAL"),
+          imageUrl:
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/SE_Palmeiras_2025_crest.png/250px-SE_Palmeiras_2025_crest.png",
+          name: "Palmeiras",
+          shortName: "PAL",
+        },
       },
       {
         movedAt: "09/03/2026 18:15",
-        previousClubName: "Fluminense",
-        previousClubShortName: "FLU",
-        previousClubImageUrl: "https://escudosfc.com.br/images/fluminense.png",
-        arrivedClubName: "Cruzeiro",
-        arrivedClubShortName: "CRU",
-        arrivedClubImageUrl: "https://escudosfc.com.br/images/cruzeiro.png",
+        previousClub: {
+          id: getMockClubId("FLU"),
+          imageUrl: "https://escudosfc.com.br/images/fluminense.png",
+          name: "Fluminense",
+          shortName: "FLU",
+        },
+        arrivedClub: {
+          id: getMockClubId("CRU"),
+          imageUrl: "https://escudosfc.com.br/images/cruzeiro.png",
+          name: "Cruzeiro",
+          shortName: "CRU",
+        },
       },
       {
         movedAt: "27/01/2026 22:05",
-        previousClubName: "Bahia",
-        previousClubShortName: "BAH",
-        previousClubImageUrl: "https://escudosfc.com.br/images/bahia.png",
-        arrivedClubName: "Fluminense",
-        arrivedClubShortName: "FLU",
-        arrivedClubImageUrl: "https://escudosfc.com.br/images/fluminense.png",
+        previousClub: {
+          id: getMockClubId("BAH"),
+          imageUrl: "https://escudosfc.com.br/images/bahia.png",
+          name: "Bahia",
+          shortName: "BAH",
+        },
+        arrivedClub: {
+          id: getMockClubId("FLU"),
+          imageUrl: "https://escudosfc.com.br/images/fluminense.png",
+          name: "Fluminense",
+          shortName: "FLU",
+        },
       },
     ],
   },

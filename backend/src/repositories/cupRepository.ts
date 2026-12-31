@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type CupRules } from "@/config/cupRules";
 import {
+  clubMembers,
   competitions,
   cupRounds,
   matches,
@@ -326,4 +327,41 @@ export async function lockUnfinishedClubCupMatches({
       )
     )
     .for("share");
+}
+
+export type PlayerCupTitleRow = { competitionName: Competition["name"] };
+
+interface ListPlayerCupTitlesProps {
+  db: Transaction | DbClient;
+  playerId: string;
+}
+
+// One row per cup won by the club that the player was in when the final started.
+export async function listPlayerCupTitles({
+  db,
+  playerId,
+}: ListPlayerCupTitlesProps): Promise<PlayerCupTitleRow[]> {
+  return db
+    .select({ competitionName: competitions.name })
+    .from(matches)
+    .innerJoin(cupRounds, eq(matches.cupRoundId, cupRounds.id))
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .innerJoin(
+      clubMembers,
+      and(
+        eq(clubMembers.playerId, playerId),
+        eq(clubMembers.clubId, matches.winnerClubId),
+        lte(clubMembers.joinedAt, matches.date),
+        or(isNull(clubMembers.leftAt), gt(clubMembers.leftAt, matches.date))
+      )
+    )
+    .where(
+      and(
+        eq(matches.type, "cup"),
+        eq(matches.isThirdPlace, false),
+        eq(cupRounds.stage, FINAL_STAGE),
+        eq(matches.status, "finished")
+      )
+    )
+    .orderBy(asc(competitions.name));
 }

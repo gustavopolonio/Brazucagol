@@ -21,7 +21,7 @@ export function ServerMessagePanel({
 }: Readonly<{
   category: MessageCategory;
   layout?: "floating" | "page";
-  /** Called when the link of a notification opens in this tab. Must not change between renders. */
+  /** Called when the link of a notification or of a profile opens in this tab. Must not change between renders. */
   onLinkOpen?: () => void;
   /** Opens the private chat with the player, or none. Must not change between renders. */
   onPlayerSelect: (player: ChatPlayer | null) => void;
@@ -45,6 +45,7 @@ export function ServerMessagePanel({
     return (
       <PrivateConversations
         layout={layout}
+        onLinkOpen={onLinkOpen}
         onPlayerSelect={onPlayerSelect}
         player={privateChatPlayer}
         showChatBackground={showChatBackground}

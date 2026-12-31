@@ -1,14 +1,17 @@
+import { ProfileAchievementsSection } from "@/components/profile/ProfileAchievementsSection";
 import { ProfileAvatarCard } from "@/components/profile/ProfileAvatarCard";
 import { ProfileHonorsSection } from "@/components/profile/ProfileHonorsSection";
 import { ProfileStatsSection } from "@/components/profile/ProfileStatsSection";
 import type { PlayerProfileData } from "@/components/profile/profileTypes";
 
 export function PlayerProfile({
+  isViewingOwnProfile,
+  playerId,
   profileData,
-  isViewingOwnProfile = false,
 }: Readonly<{
+  isViewingOwnProfile: boolean;
+  playerId: string;
   profileData: PlayerProfileData;
-  isViewingOwnProfile?: boolean;
 }>) {
   return (
     <>
@@ -16,11 +19,13 @@ export function PlayerProfile({
         <ProfileStatsSection profileData={profileData} />
         <ProfileAvatarCard
           isViewingOwnProfile={isViewingOwnProfile}
+          playerId={playerId}
           profileData={profileData}
         />
       </div>
 
       {profileData.honors ? <ProfileHonorsSection honors={profileData.honors} /> : null}
+      {profileData.achievements ? <ProfileAchievementsSection achievementItems={profileData.achievements} /> : null}
     </>
   );
 }

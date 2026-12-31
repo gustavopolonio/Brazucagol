@@ -12,9 +12,11 @@ import { RemoteImage } from "@/components/ui/RemoteImage";
 export function ProfileAvatarCard({
   profileData,
   isViewingOwnProfile,
+  playerId,
 }: Readonly<{
   profileData: PlayerProfileData;
   isViewingOwnProfile: boolean;
+  playerId: string;
 }>) {
   const clubRolePresentation = profileData.clubRoleLabel
     ? getRolePresentation(profileData.clubRoleLabel)
@@ -46,8 +48,10 @@ export function ProfileAvatarCard({
 
         <ProfileAvatarClient
           avatarClassName="xl:h-full xl:aspect-auto"
+          avatar3dConfig={profileData.avatar3dConfig}
           isCaptain={profileData.isCaptain ?? false}
           isViewingOwnProfile={isViewingOwnProfile}
+          playerId={playerId}
           playerName={profileData.playerName}
         />
 

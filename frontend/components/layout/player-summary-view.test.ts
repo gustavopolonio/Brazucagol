@@ -6,6 +6,7 @@ import { getVipText, toHeaderSummary } from "./player-summary-view.ts";
 
 const PROFILE: PlayerProfile = {
   club: null,
+  id: "player-id",
   isVipActive: true,
   level: { iconUrl: "https://icons.test/5.png", id: 5, name: "Sub-14", nextLevelRequiredTotalGoals: 2800 },
   name: "Canhotinha10",

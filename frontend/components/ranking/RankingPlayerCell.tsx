@@ -3,6 +3,7 @@ import { Shield } from "lucide-react";
 import { ClubLink } from "@/components/clubs/ClubLink";
 import { ClubBadge } from "@/components/layout/ClubBadge";
 import { LevelIconBadge } from "@/components/layout/LevelIconBadge";
+import { PlayerLink } from "@/components/profile/PlayerLink";
 import { levelIconByName } from "@/components/ranking/ranking-level-utils";
 import type { RankingRow } from "@/components/ranking/ranking-view";
 import { RemoteImage } from "@/components/ui/RemoteImage";
@@ -12,6 +13,7 @@ export function RankingPlayerCell({
   clubImageUrl,
   clubName,
   clubShortName,
+  id,
   levelIconName,
   levelNumber,
   playerName,
@@ -56,7 +58,7 @@ export function RankingPlayerCell({
           className="line-clamp-2 text-base font-black wrap-anywhere text-[var(--homepage-panel-text-strong)] max-sm:text-sm max-sm:leading-tight"
           title={playerName}
         >
-          {playerName}
+          <PlayerLink playerId={id}>{playerName}</PlayerLink>
         </p>
       </div>
     </div>

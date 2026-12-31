@@ -3,6 +3,7 @@ import { clubMembers, clubs, players } from "@/db/schema";
 import { Transaction } from "@/lib/drizzle";
 import { redisClient } from "@/lib/redis";
 import {
+  buildHourlyLeaderboardKey,
   buildLeaderboardCacheRoundKey,
   LEADERBOARD_CACHE_HOUR_KEY,
   LEADERBOARD_CACHE_SEASON_KEY,
@@ -74,4 +75,16 @@ export async function getCachedRoundLeaderboard(
 
 export async function deleteCachedSeasonLeaderboard(): Promise<void> {
   await redisClient.del(LEADERBOARD_CACHE_SEASON_KEY);
+}
+
+interface GetPlayerHourGoalsProps {
+  playerId: string;
+  hourKey: string;
+}
+
+export async function getPlayerHourGoals({
+  playerId,
+  hourKey,
+}: GetPlayerHourGoalsProps): Promise<number> {
+  return Number((await redisClient.zscore(buildHourlyLeaderboardKey(hourKey), playerId)) ?? 0);
 }

@@ -93,6 +93,15 @@ code, so their queries do not belong in the `repositories` layer.
 - `PATCH /players/:playerId`: players that ask for the same name at the same time or one after the other, only one
   gets it, the other is a 409 and keeps its name (I)
 
+### Public player profile
+
+- `GET /players/:playerId/profile`: only public fields, also when the player has email, coins, items, VIP and a mute; 404
+  for an unknown or deleted player, 400 for an id that is not one (I)
+- Goals and attempts with the match in progress, goals of the round and of the hour, first match; same position as
+  `GET /rankings/all-time`, also in a tie (I)
+- Achievements, placements of the paid rankings, transfers of the player only; titles only for who was in the club when the
+  last match started, and never of a league in progress (I)
+
 ### Avatars
 
 - 3D avatar: every choice, unknown fields and the size of the request; same options as the frontend (U, I)
@@ -137,7 +146,7 @@ code, so their queries do not belong in the `repositories` layer.
 
 - Socket.IO: connection, authentication, rooms, `attempt_goal` and the subscribers that emit to the players
 - HTTP routes, except `GET /players/me/cooldowns`, `POST /players` (the success and the 409 of requests at the same
-  time), `PATCH /players/:playerId` (the same), the avatars, the chat moderation and the seasons of the admin panel, the start of the
+  time), `PATCH /players/:playerId` (the same), the public profile, the avatars, the chat moderation and the seasons of the admin panel, the start of the
   login and the return from Google; session and roles in the other routes
 - Payments: checkout, and the refusals of the webhook
 - Store purchases with coins

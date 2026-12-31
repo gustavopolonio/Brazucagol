@@ -187,6 +187,24 @@ Each row of `player_items` and `club_items` is a lot: items of one kind that exp
    indexes. No row is changed or deleted: the VIPs that already exist never expire.
 3. Start the API and the workers with the new version.
 
+## Public player profile
+
+`GET /players/:playerId/profile` needs no session and answers what anyone can know about a player: name, avatar, level,
+club and role, stats, achievements, titles and history. The response has a strict schema, in
+`src/services/publicPlayerProfile.ts`: a private field (user, email, coins, items, VIP, mute of the chat) makes the request
+fail instead of being sent. An unknown or deleted player is a 404, and an id that is not a UUID is a 400.
+
+- `stats.rankingPosition` is the position in `GET /rankings/all-time`, which counts only finished matches. The goals and the
+  attempts also have the match in progress, like in `GET /players/me`.
+- `stats.seasonGoals` is null when no season has started, and `stats.roundGoals` when no round is in progress.
+  `stats.hourGoals` comes from the leaderboard of the hour in Redis. `stats.firstMatchAt` is the start of the first match in
+  which the player tried a goal.
+- `rankingPlacements` and `seasonPlacements` count the rankings that paid the player (top 3 of the hour, top 10 of the round
+  and of the season). They are read from the reward notifications, the only place that keeps them.
+- `clubTitles` are the first division of a finished league and the cups won by the club that the player was in when the last
+  match of the competition started.
+- `transfers` are the last 50 completed ones, newest first.
+
 ## Tests
 
 What is covered, and what is not, is listed in [TESTING.md](./TESTING.md). Run every command from

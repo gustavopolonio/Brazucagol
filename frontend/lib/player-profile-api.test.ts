@@ -39,6 +39,7 @@ test("reads the profile of the logged in player", async () => {
 
   assert.deepEqual(await playerProfileApi.getPlayerProfile(), {
     club: CLUB,
+    id: "player-id",
     isVipActive: true,
     level: LEVEL,
     name: "Canhotinha10",
@@ -71,6 +72,7 @@ test("rejects a profile that it cannot read", async () => {
     "text",
     [],
     {},
+    { ...RESPONSE, id: undefined },
     { ...RESPONSE, name: null },
     { ...RESPONSE, totalGoals: "12" },
     { ...RESPONSE, seasonGoals: undefined },
